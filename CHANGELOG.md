@@ -5,6 +5,14 @@ All notable changes to Kunlun are listed here, newest first. The format follows
 and while the version is 0.x a minor version may contain incompatible changes. One version number covers the whole
 repository: the services, the SDKs, the tools and both desktop Apps.
 
+## [Unreleased]
+
+### Fixed
+
+- Quote subscriptions: a pushed batch numbered before a `sync` answer but arriving after it is delivered instead of
+  dropped. Its bars already came with the answer's catch-up; its notices (such as a degraded or recovered data
+  source) were lost, so marks could miss the fallback to the last trade.
+
 ## [0.1.0] - 2026-12-02
 
 The first public release.

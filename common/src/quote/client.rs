@@ -42,6 +42,11 @@
 //!   batches numbered below the answer's `next_push_seq`; numbering resumes at `next_push_seq`.
 //!   A `session_closed` notice held behind a gap therefore reaches the consumer after the bars
 //!   the gap hid.
+//! - The service sends its pushes apart from its answers, so a batch numbered below a `sync`
+//!   answer's `next_push_seq` can arrive after the answer. Its bars came with the catch-up (and
+//!   are dropped as delivered); its other events, which the answer does not carry, are delivered
+//!   then, its calendars only when the answer carried none. Any other batch numbered below the
+//!   expected one is dropped.
 //! - Each bar revision is delivered at most once: a bar whose `rev` is not newer than one already
 //!   delivered for the same `(symbol, bar_end_us)` is dropped. Bars of symbols that are no longer
 //!   desired and events of unknown markets are dropped.
@@ -370,6 +375,7 @@ impl SubscriptionClient {
             epoch: None,
             expected: None,
             held: BTreeMap::new(),
+            late: None,
             cursors: BTreeMap::new(),
             seen: BTreeMap::new(),
             need_sync: true,
@@ -463,6 +469,17 @@ struct Seen {
     forgotten_up_to: Option<i64>,
 }
 
+/// Push numbers `from..until` of one server epoch: below a `sync` answer's `next_push_seq`, their
+/// batches had not arrived when the answer was applied.
+#[derive(Debug, Clone, Copy)]
+struct Late {
+    epoch: u64,
+    from: u64,
+    until: u64,
+    /// Whether that answer carried a trading calendar (the calendars of these batches are older).
+    answered_calendar: bool,
+}
+
 struct Driver {
     requester: Arc<Requester>,
     events: mpsc::Sender<SubscriptionEvent>,
@@ -482,6 +499,8 @@ struct Driver {
     epoch: Option<u64>,
     expected: Option<u64>,
     held: BTreeMap<(u64, u64), QuoteEventBatch>,
+    /// Numbers the last `sync` answer covered before their batches arrived.
+    late: Option<Late>,
     cursors: BTreeMap<QuoteSymbol, i64>,
     seen: BTreeMap<QuoteSymbol, Seen>,
     need_sync: bool,
@@ -653,6 +672,13 @@ impl Driver {
         if !self.report_link(true, String::new()).await {
             return false;
         }
+        // The first number of this epoch not delivered yet: batches from there up to the answer's
+        // number may still be on their way.
+        let due_from = self
+            .late
+            .filter(|l| l.epoch == ack.server_epoch)
+            .map(|l| l.from)
+            .or(self.expected.filter(|_| self.epoch == Some(ack.server_epoch)));
         let epoch_changed = self.epoch.is_some_and(|e| e != ack.server_epoch);
         self.epoch = Some(ack.server_epoch);
         self.mirror = ack.active.iter().cloned().collect();
@@ -672,6 +698,7 @@ impl Driver {
         // others continue the stream. A calendar sent before the answer is not newer than the
         // answer's own, so it is not delivered after it.
         let held = std::mem::take(&mut self.held);
+        let mut late_from = due_from;
         for ((epoch, seq), mut batch) in held {
             if epoch != ack.server_epoch {
                 continue;
@@ -681,11 +708,19 @@ impl Driver {
                     batch.events.retain(|e| !matches!(e, MarketEvent::Calendar { .. }));
                 }
                 self.accept_events(batch.events, &mut out);
+                // Batches arrive in order: none numbered below a held one comes later.
+                late_from = late_from.map(|f| f.max(seq + 1));
             } else {
                 self.held.insert((epoch, seq), batch);
             }
         }
         self.expected = Some(ack.next_push_seq);
+        self.late = late_from.filter(|f| *f < ack.next_push_seq).map(|from| Late {
+            epoch: ack.server_epoch,
+            from,
+            until: ack.next_push_seq,
+            answered_calendar,
+        });
         if !self
             .emit(SubscriptionEvent::Ack(report(ControlOp::Sync, ack, epoch_changed)))
             .await
@@ -845,7 +880,7 @@ impl Driver {
         match (self.epoch, self.expected) {
             (Some(epoch), Some(expected)) if batch.server_epoch == epoch => {
                 if batch.push_seq < expected {
-                    return true;
+                    return self.on_late(batch).await;
                 }
                 if batch.push_seq > expected {
                     self.hold(key, batch);
@@ -880,6 +915,37 @@ impl Driver {
                 true
             }
         }
+    }
+
+    /// A batch numbered below the expected number: delivered when the last `sync` answer covered
+    /// its number before it arrived (its bars came with the catch-up and are dropped as delivered;
+    /// its notices are not in the answer), else a straggler and dropped. `false` when the consumer
+    /// is gone.
+    async fn on_late(&mut self, batch: QuoteEventBatch) -> bool {
+        let Some(late) = self
+            .late
+            .filter(|l| l.epoch == batch.server_epoch && (l.from..l.until).contains(&batch.push_seq))
+        else {
+            return true;
+        };
+        self.late = Some(Late {
+            from: batch.push_seq + 1,
+            ..late
+        })
+        .filter(|l| l.from < l.until);
+        debug!(
+            "quote.client: push.late subscriber={} push_seq={} events={}",
+            self.requester.subscriber,
+            batch.push_seq,
+            batch.events.len()
+        );
+        let mut events = batch.events;
+        if late.answered_calendar {
+            events.retain(|e| !matches!(e, MarketEvent::Calendar { .. }));
+        }
+        let mut out = Vec::new();
+        self.accept_events(events, &mut out);
+        out.is_empty() || self.emit(SubscriptionEvent::Events(out)).await
     }
 
     fn hold(&mut self, key: (u64, u64), batch: QuoteEventBatch) {
@@ -1257,6 +1323,24 @@ mod tests {
             bars.sort_by_key(|x| x.bar_end_us);
         }
 
+        /// Number a batch without pushing it (as a service whose push queue is behind its answers).
+        fn number(&self, events: Vec<MarketEvent>) -> QuoteEventBatch {
+            let mut s = self.state.lock().unwrap();
+            let batch = QuoteEventBatch {
+                server_epoch: s.epoch,
+                push_seq: s.next_seq,
+                events,
+            };
+            s.next_seq += 1;
+            batch
+        }
+
+        /// Push a batch numbered earlier.
+        async fn send(&self, batch: &QuoteEventBatch) {
+            let handle = self.state.lock().unwrap().push.clone().unwrap();
+            handle.push(&batch.encode().unwrap()).await.unwrap();
+        }
+
         /// Push a batch (or, with `lose`, number it and drop it); returns its push_seq.
         async fn push(&self, events: Vec<MarketEvent>, lose: bool) -> u64 {
             let (handle, batch) = {
@@ -1365,6 +1449,7 @@ mod tests {
             epoch: None,
             expected: None,
             held: BTreeMap::new(),
+            late: None,
             cursors: BTreeMap::new(),
             seen: BTreeMap::new(),
             need_sync: true,
@@ -1531,6 +1616,53 @@ mod tests {
         );
         let st = client.status();
         assert_eq!((st.gaps, st.held, st.syncs), (1, 0, 2), "{st:?}");
+        stop(tasks);
+    }
+
+    #[tokio::test]
+    async fn a_batch_numbered_before_an_answer_and_pushed_after_it_is_delivered() {
+        let port = free_port();
+        let quote = FakeQuote::start(port).await;
+        let (client, mut rx, tasks) = SubscriptionClient::start(settings(port, 2_000), channel_config());
+        client.set_desired(desired(&[("600519", None)]));
+        assert_eq!(ack_of(next_non_link(&mut rx).await).op, ControlOp::Sync);
+        quote.push(vec![cna("600519", vec![bar(T0935, 1, true)])], false).await;
+        assert_eq!(
+            bar_keys(&events_of(next(&mut rx).await)),
+            vec![("600519".to_string(), T0935, 1)]
+        );
+        // The service numbers a bar (kept for the catch-up) and a notice, answers a sync, and
+        // pushes both only after the answer.
+        quote.add_bar("600519", bar(T0935 + P, 1, true));
+        let bars = quote.number(vec![cna("600519", vec![bar(T0935 + P, 1, true)])]);
+        let degraded = MarketEvent::notice(Notice::SourceDegraded {
+            market: 2,
+            reason: "HTTP 456".into(),
+            until_us: 0,
+        });
+        let notice = quote.number(vec![degraded.clone()]);
+        client.resync();
+        assert_eq!(ack_of(next_non_link(&mut rx).await).op, ControlOp::Sync);
+        assert_eq!(
+            bar_keys(&events_of(next(&mut rx).await)),
+            vec![("600519".to_string(), T0935 + P, 1)],
+            "the bar comes with the catch-up"
+        );
+        quote.send(&bars).await;
+        quote.send(&notice).await;
+        // The bar was delivered with the catch-up; the notice was not in the answer.
+        assert_eq!(events_of(next(&mut rx).await), vec![degraded]);
+        // A batch arriving again is a straggler; the numbering continues after the answer.
+        quote.send(&notice).await;
+        quote
+            .push(vec![cna("600519", vec![bar(T0935 + 2 * P, 1, true)])], false)
+            .await;
+        assert_eq!(
+            bar_keys(&events_of(next(&mut rx).await)),
+            vec![("600519".to_string(), T0935 + 2 * P, 1)]
+        );
+        let st = client.status();
+        assert_eq!((st.gaps, st.held, st.syncs), (0, 0, 2), "{st:?}");
         stop(tasks);
     }
 
