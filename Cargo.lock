@@ -2166,7 +2166,7 @@ dependencies = [
  "dashmap",
  "futures",
  "hex",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "hyper 0.14.32",
  "libc",
  "log",

@@ -127,7 +127,7 @@ pem = "3"
 
 # Hashing, signing, and encoding
 argon2 = "0.5"
-hmac = "0.12"
+hmac = "0.13"
 sha2 = "0.10"
 subtle = "2.5"
 hex = "0.4"
