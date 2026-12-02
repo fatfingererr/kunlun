@@ -699,14 +699,12 @@ export function WhatIf({ status: s }: { status: QuoteFetchStatus }) {
       cell: (x) => x.symbols,
       className: 'text-end font-mono',
     },
-    ...WHAT_IF_CYCLES.map(
-      (c, i): Column<TierStep> => ({
-        id: `use${c}`,
-        header: t('quote.whatif.cumulative.timeUse', { cycle: c }),
-        cell: (x) => <UseBadge share={x.timeUse[i]} />,
-        className: 'text-end',
-      })
-    ),
+    ...WHAT_IF_CYCLES.map((c, i): Column<TierStep> => ({
+      id: `use${c}`,
+      header: t('quote.whatif.cumulative.timeUse', { cycle: c }),
+      cell: (x) => <UseBadge share={x.timeUse[i]} />,
+      className: 'text-end',
+    })),
   ]
   return (
     <Card>
@@ -800,14 +798,12 @@ export function RoundsTable({ status: s }: { status: QuoteFetchStatus }) {
         ['fallback', 'quote.rounds.col.fallback'],
         ['skipped', 'quote.rounds.col.skipped'],
       ] as const
-    ).map(
-      ([field, key]): Column<QuoteFetchRound> => ({
-        id: field,
-        header: t(key),
-        cell: (r) => r[field],
-        className: 'text-end font-mono',
-      })
-    ),
+    ).map(([field, key]): Column<QuoteFetchRound> => ({
+      id: field,
+      header: t(key),
+      cell: (r) => r[field],
+      className: 'text-end font-mono',
+    })),
     {
       id: 'overrun',
       header: t('quote.rounds.col.overrun'),

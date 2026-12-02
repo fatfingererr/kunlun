@@ -22,18 +22,10 @@ export type StoreMode =
   | 'degraded'
   | 'blocked'
 export type StoreUnavailableReason =
-  | 'data_unavailable'
-  | 'data_starting'
-  | 'in_doubt'
-  | 'degraded'
+  'data_unavailable' | 'data_starting' | 'in_doubt' | 'degraded'
 export type TransferKind = 'fund' | 'defund' | 'allocate' | 'recall' | 'reverse'
 export type TransferState =
-  | 'requested'
-  | 'pending'
-  | 'effective'
-  | 'partial'
-  | 'rejected'
-  | 'cancelled'
+  'requested' | 'pending' | 'effective' | 'partial' | 'rejected' | 'cancelled'
 export type LedgerEventKind =
   | 'executed'
   | 'request_rejected'
@@ -67,11 +59,7 @@ export type ChildState =
   | 'stopped'
   | 'disabled'
 export type DataStoreMode =
-  | 'starting'
-  | 'direct'
-  | 'buffered'
-  | 'replaying'
-  | 'sqlite'
+  'starting' | 'direct' | 'buffered' | 'replaying' | 'sqlite'
 export type NasState = 'up' | 'down' | 'none'
 
 /** A cash or share asset; flattened into the records that carry it. */
@@ -750,10 +738,7 @@ export type PnlAccountDetailAnswer = {
  * literals of the calendar status are text on the wire, so a newer kunlun-quote may send others.
  */
 export type CalendarYearState =
-  | 'applied'
-  | 'waiting_szse'
-  | 'pending_admin'
-  | 'missing'
+  'applied' | 'waiting_szse' | 'pending_admin' | 'missing'
 
 /** One year of the calendar; the fields of the applied version are absent without one. */
 export type CalendarYearStatus = {
@@ -848,8 +833,7 @@ export type LimitInput =
  * absolute signed quantity in the market's unit (shares, base-currency units).
  */
 export type LevelBound =
-  | { pct_bp: number; qty?: undefined }
-  | { qty: number; pct_bp?: undefined }
+  { pct_bp: number; qty?: undefined } | { qty: number; pct_bp?: undefined }
 
 /** One symbol's levels in `risk.set_levels`; a side left out keeps its default. */
 export type LevelRow = {
@@ -1017,13 +1001,7 @@ export type TaskField =
 export type RevisionOp = 'create' | 'update' | 'remove' | 'system'
 /** Source of a mark price. */
 export type MarkKind =
-  | 'none'
-  | 'last_trade'
-  | 'manual'
-  | 'prev_close'
-  | 'close'
-  | 'quote'
-  | 'seed'
+  'none' | 'last_trade' | 'manual' | 'prev_close' | 'close' | 'quote' | 'seed'
 
 /**
  * One goal: a direction and a value. A quantity is an integer in the market's unit (shares for
@@ -1522,12 +1500,7 @@ export type InstrumentDayStatus = 'pending' | 'ready' | 'failed' | 'non_trading'
 export type InstrumentPhase = 'preopen' | 'confirmed' | 'manual'
 /** Outcome of an `instrument.list` page. */
 export type InstrumentsResult =
-  | 'ok'
-  | 'unavailable'
-  | 'not_found'
-  | 'changed'
-  | 'invalid'
-  | 'rate_limited'
+  'ok' | 'unavailable' | 'not_found' | 'changed' | 'invalid' | 'rate_limited'
 
 /** The header of one day of the instrument master (`instrument.days`). */
 export type InstrumentDay = {
@@ -1771,11 +1744,7 @@ export type Answer<T = unknown> = {
 }
 
 export type EntryState =
-  | 'retrying'
-  | 'in_doubt'
-  | 'done'
-  | 'failed'
-  | 'timed_out'
+  'retrying' | 'in_doubt' | 'done' | 'failed' | 'timed_out'
 
 export type QueueEntry = {
   request_id: string

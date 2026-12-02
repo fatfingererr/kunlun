@@ -13,6 +13,11 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   dropped. Its bars already came with the answer's catch-up; its notices (such as a degraded or recovered data
   source) were lost, so marks could miss the fallback to the last trade.
 
+### Security
+
+- Manager App web interface: npm dependencies updated within their declared ranges, which resolves the known
+  advisories of its lock file (`pnpm audit`: none).
+
 ## [0.1.0] - 2026-12-02
 
 The first public release.

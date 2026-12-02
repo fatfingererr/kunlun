@@ -171,12 +171,7 @@ export type Tier = (typeof TIERS)[number]
 
 /** What a reason stands for. */
 export type ReasonKind =
-  | 'orders'
-  | 'positions'
-  | 'clients'
-  | 'other'
-  | 'watchlist'
-  | 'linger'
+  'orders' | 'positions' | 'clients' | 'other' | 'watchlist' | 'linger'
 
 /** One reason a symbol is fetched: its kind, tier and the name it comes from. */
 export type Reason = { kind: ReasonKind; tier: Tier; name: string }
@@ -777,12 +772,7 @@ export function advise(s: QuoteFetchStatus): Advice {
 
 /** The state of a symbol in the schedule table. */
 export type SymbolState =
-  | 'normal'
-  | 'first'
-  | 'history'
-  | 'unknown'
-  | 'no_bars'
-  | 'stopped'
+  'normal' | 'first' | 'history' | 'unknown' | 'no_bars' | 'stopped'
 
 /** Every symbol state, in the order of the filter. */
 export const SYMBOL_STATES: SymbolState[] = [

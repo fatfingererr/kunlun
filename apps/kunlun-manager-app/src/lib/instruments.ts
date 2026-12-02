@@ -246,12 +246,7 @@ export function followName(
 
 /** How today's master stands against the newest stored day. */
 export type TodayStatus =
-  | 'ready'
-  | 'not_started'
-  | 'pending'
-  | 'failed'
-  | 'non_trading'
-  | 'unknown'
+  'ready' | 'not_started' | 'pending' | 'failed' | 'non_trading' | 'unknown'
 
 /** `YYYYMMDD` of the Asia/Shanghai date at `nowMs`. */
 export function shanghaiDayNumber(nowMs: number): number {

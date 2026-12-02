@@ -144,20 +144,18 @@ export function PnlTable({
       header: t('pnl.tradingDay'),
       cell: (r) => formatDay(r.trading_day),
     },
-    ...FIGURES.map(
-      (f): Column<PnlRow> => ({
-        id: f,
-        header: t(`pnl.${f}`),
-        cell: (r) => (
-          <Amount
-            value={r[f]}
-            ccy={r.ccy}
-            signed={f !== 'market_value' && f !== 'fee' && f !== 'tax'}
-          />
-        ),
-        className: 'text-end',
-      })
-    ),
+    ...FIGURES.map((f): Column<PnlRow> => ({
+      id: f,
+      header: t(`pnl.${f}`),
+      cell: (r) => (
+        <Amount
+          value={r[f]}
+          ccy={r.ccy}
+          signed={f !== 'market_value' && f !== 'fee' && f !== 'tax'}
+        />
+      ),
+      className: 'text-end',
+    })),
   ]
   if (drawdown) {
     columns.push(

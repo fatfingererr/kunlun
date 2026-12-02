@@ -61,11 +61,7 @@ export type HeldAnnouncements = Record<string, HeldAnnouncement>
  * shown, or one already over).
  */
 export type AnnouncementChange =
-  | 'new'
-  | 'updated'
-  | 'ended'
-  | 'duplicate'
-  | 'ignored'
+  'new' | 'updated' | 'ended' | 'duplicate' | 'ignored'
 
 /** How long an instant announcement is held when nobody closes it. */
 export const FLASH_KEEP_MS = 24 * 60 * 60 * 1000
