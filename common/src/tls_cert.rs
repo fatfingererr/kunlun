@@ -32,7 +32,7 @@ use std::str::FromStr;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair,
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose,
 };
 use time::{Duration, OffsetDateTime};
@@ -288,7 +288,7 @@ pub fn issue_server_cert(
 
     // Signing parameters taken from the CA certificate itself: subject name and subject key
     // identifier, so the issuer name and authority key identifier of the result match it.
-    let issuer = CertificateParams::from_ca_cert_der(&ca_der.as_slice().into())?.self_signed(&ca_key)?;
+    let issuer = Issuer::from_ca_cert_der(&ca_der.as_slice().into(), &ca_key)?;
 
     let mut params = CertificateParams::new(names.clone())?;
     params.distinguished_name = DistinguishedName::new();
@@ -300,7 +300,7 @@ pub fn issue_server_cert(
     params.not_before = not_before;
     params.not_after = not_after;
     let key = KeyPair::generate()?;
-    let cert = params.signed_by(&key, &issuer, &ca_key)?;
+    let cert = params.signed_by(&key, &issuer)?;
 
     let cert_pem = encode_pem(PEM_CERTIFICATE, cert.der());
     let chain_pem = format!("{cert_pem}{}", encode_pem(PEM_CERTIFICATE, &ca_der));

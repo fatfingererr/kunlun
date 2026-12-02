@@ -95,7 +95,7 @@ clap = { version = "4", features = ["derive"] }
 # Randomness and time
 rand = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-chrono-tz = { version = "0.8", default-features = false }
+chrono-tz = { version = "0.10", default-features = false }
 
 # Persistence
 rkyv = { version = "0.8", features = ["std", "bytecheck"] }
@@ -120,18 +120,18 @@ sqlx = { version = "0.9", default-features = false, features = [
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 rustls-pemfile = "2"
-rcgen = "0.13"
+rcgen = "0.14"
 # Certificate parsing and PEM encoding for kunlun-common's tls-cert feature (both already used by rcgen)
 x509-parser = "0.16"
 pem = "3"
 
 # Hashing, signing, and encoding
 argon2 = "0.5"
-hmac = "0.12"
-sha2 = "0.10"
+hmac = "0.13"
+sha2 = "0.11"
 subtle = "2.5"
 hex = "0.4"
-base64 = "0.22"
+base64 = "0.23"
 # Keyed hash behind the ClOrdID Feistel permutation (kunlun-common clordid feature)
 blake3 = "1"
 # Trading-app update signatures in the minisign format (Ed25519): verification in kunlun-common's
