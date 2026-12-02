@@ -95,7 +95,7 @@ clap = { version = "4", features = ["derive"] }
 # Randomness and time
 rand = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-chrono-tz = { version = "0.8", default-features = false }
+chrono-tz = { version = "0.10", default-features = false }
 
 # Persistence
 rkyv = { version = "0.8", features = ["std", "bytecheck"] }
