@@ -1,0 +1,75 @@
+[package]
+name = "kunlun-manager-app"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94"
+license = "MIT"
+authors = ["Ruei-Ci Wang (Ricky Wang) and kunlun contributors"]
+repository = "https://github.com/fatfingererr/kunlun"
+publish = false
+description = "kunlun manager desktop app: the Tauri shell around the manager web interface, connecting to kunlun-system through kunlun-manager-client"
+
+# The shell is a Cargo workspace of its own, excluded from the repository's root workspace: the
+# WebView dependencies (and on Linux GTK/WebKitGTK) never enter the services' builds, its lock file
+# and release profile are separate, and it uses the SDK and kunlun-common by path.
+[workspace]
+resolver = "2"
+
+# The same lints as the repository's root workspace.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+[lints]
+workspace = true
+
+[lib]
+# Distinct from the binary's name: a library and a binary of the same name write the same .pdb file
+# on Windows.
+name = "kunlun_manager_app_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-manager-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.5", features = [] }
+kunlun-manager-client = { path = "../../../sdk/manager/rust" }
+kunlun-common = { path = "../../../common", default-features = false, features = ["logging-init", "timezone", "tls-inspect"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter", "time"] }
+tracing-appender = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = { version = "0.8", default-features = false }
+
+[dev-dependencies]
+kunlun-manager-client = { path = "../../../sdk/manager/rust", features = ["testkit"] }
+# Test CA and server certificates for the CA checks of the connection settings.
+kunlun-common = { path = "../../../common", default-features = false, features = ["tls-cert"] }
+tempfile = "3.8"
+
+[profile.dev]
+# Dependencies without debug information keep the debug target directory small.
+debug = 1
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+# A desktop shell: unwinding panics, thin LTO and moderate code generation units keep the release
+# build quick on a workstation; nothing here is on a latency-critical path.
+opt-level = 3
+lto = "thin"
+codegen-units = 8
+strip = "debuginfo"

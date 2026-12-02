@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Third-party licenses</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
+         max-width: 960px; margin: 0 auto; padding: 24px 16px; color: #1f2328; background: #ffffff; }
+  h1 { font-size: 1.6em; margin-bottom: 0.4em; }
+  h2 { font-size: 1.25em; margin-top: 2em; padding-bottom: 0.3em; border-bottom: 1px solid #d0d7de; }
+  a { color: #0969da; }
+  code { font-family: ui-monospace, Consolas, monospace; }
+  .overview li { margin: 0.2em 0; }
+  .license { margin: 1.5em 0; padding: 0 1em 1em; border: 1px solid #d0d7de; border-radius: 6px; }
+  .license h3 { font-size: 1.1em; margin: 1em 0 0.5em; }
+  .used-by { columns: 2 18em; font-size: 0.9em; padding-left: 1.2em; margin: 0.3em 0 1em; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85em; margin: 0;
+        padding: 1em; border-radius: 6px; background: #f6f8fa; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6edf3; background: #0d1117; }
+    h2, .license { border-color: #30363d; }
+    a { color: #4493f8; }
+    pre { background: #161b22; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>Third-party licenses</h1>
+<p>
+  This software is built from the source code of Kunlun, which is licensed under the MIT License
+  (see <code>LICENSE</code>; <code>NOTICE</code> lists further assets such as fonts), and from the
+  Rust crates listed below. The crates named <code>kunlun-*</code> are part of Kunlun itself; every
+  other crate is third-party code, used under the license shown with it. The full texts of those
+  licenses follow, one section per distinct text, each with the crates it covers.
+</p>
+
+<h2>Overview</h2>
+<ul class="overview">
+{{#each overview}}
+  <li>{{#each indices}}{{#if @first}}<a href="#license-{{this}}">{{../name}}</a>{{/if}}{{/each}} ({{count}})</li>
+{{/each}}
+</ul>
+
+<h2>License texts</h2>
+{{#each licenses}}
+<section class="license" id="license-{{@index}}">
+  <h3>{{name}}</h3>
+  <p>Used by:</p>
+  <ul class="used-by">
+  {{#each used_by}}
+    <li>{{#if crate.repository}}<a href="{{crate.repository}}">{{crate.name}} {{crate.version}}</a>{{else}}{{crate.name}} {{crate.version}}{{/if}}</li>
+  {{/each}}
+  </ul>
+  <pre>{{text}}</pre>
+</section>
+{{/each}}
+</main>
+</body>
+</html>

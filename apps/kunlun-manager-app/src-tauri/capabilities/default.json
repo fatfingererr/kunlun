@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window may call the app's own commands and nothing else: no Tauri core API (window, event, path, menu, tray), no file system, shell, HTTP or opener access. Channels of these commands need no permission.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-app-info",
+    "allow-session-login",
+    "allow-session-attach",
+    "allow-session-relogin",
+    "allow-session-logout",
+    "allow-session-close",
+    "allow-manager-call",
+    "allow-queue-snapshot",
+    "allow-queue-restore",
+    "allow-queue-stop",
+    "allow-queue-discard",
+    "allow-queue-resubmit",
+    "allow-log-write",
+    "allow-log-tail",
+    "allow-window-set-title"
+  ]
+}

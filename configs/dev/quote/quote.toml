@@ -1,0 +1,328 @@
+# Development configuration for kunlun-quote (order host).
+#
+# Works offline: the bars come from the recorded files in bars_fixture/, the instrument master
+# from the recorded lists in instruments_fixture/ and the trading calendar from cna_holidays.txt
+# (all next to this file); nothing here reaches the network. configs/examples/quote-cn-vendors.toml
+# shows the settings of the HTTP sources.
+#
+# Start with: kunlun-quote --config configs/dev/quote/quote.toml
+# Check the data sources once (each source of the chain): kunlun-quote --probe-only [--symbol 000001]
+# Check the store: kunlun-quote db-check; list or remove subscriptions: kunlun-quote subs list|remove
+# Copy a local SQLite store into MySQL: kunlun-quote db-copy
+# After changing the data source, with the service stopped: kunlun-quote bars-reset --yes (the
+# next start fetches every active symbol's history again from the new source)
+# Omitted fields use application defaults; misspelled field names fail validation at startup.
+#
+# Host addresses and store settings come from environment variables (process environment or
+# `.env`, see .env.example); each has a default, so a single-host setup needs no `.env`:
+#   KUNLUN_PROXY_HOST            IP of the proxy host (kunlun-position and kunlun-account subscribe
+#                                from there; kunlun-system sends its admin queries from there)
+#   KUNLUN_GATEWAY_HOST          IP of the gateway host (kunlun-gateway subscribes from there)
+#   KUNLUN_QUOTE_DB_BACKEND      sqlite (default) or mysql
+#   KUNLUN_QUOTE_DB_HOST         MySQL host
+#   KUNLUN_QUOTE_DB_PORT         MySQL port
+#   KUNLUN_QUOTE_DB_NAME         MySQL database (kunlun_quote)
+#   KUNLUN_QUOTE_DB_USER         MySQL user (kunlun_quote)
+#   KUNLUN_QUOTE_DB_PASSWORD     MySQL password (required with mysql only)
+#   KUNLUN_QUOTE_DB_SSL_MODE     disabled, preferred, required (default), verify_ca, verify_identity
+#   KUNLUN_QUOTE_DB_SQLITE_PATH  SQLite store, relative to the working directory
+#   KUNLUN_QUOTE_DB_BUFFER_PATH  local buffer of the mysql backend, relative to the working directory
+
+[quote]
+# Local files (the start counter server_epoch), relative to the working directory.
+data_dir = "./data/quote"
+# Instrument file, relative to this file: exchange and price scale of the listed A-shares; other
+# A-share codes are accepted by their prefix (60/68 SSE, 00/30 SZSE).
+instruments = "../instruments.toml"
+# Counter logging interval in milliseconds; 0 disables output.
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+# K19 (order, same host), K18 (position, from the proxy host), K22 (gateway), K30 (account, from
+# the proxy host): control requests (0x15 sync/add/remove/list) and queries (0x14); bars, notices
+# and the trading calendar are pushed back (0x16). K31 (system, from the proxy host): admin
+# queries (0x1A, see [admin_query]).
+[listener]
+bind = "0.0.0.0:9130"
+# Sources allowed to subscribe; an empty array disables peer filtering.
+allowed_peers = ["127.0.0.1", "${KUNLUN_PROXY_HOST:-127.0.0.1}", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+queue_capacity = 4096
+
+# /health, /ready, /metrics, /admin/*; loopback only (POST /admin/subscriptions/remove is an
+# operator's unsubscription).
+[admin]
+bind = "127.0.0.1:9131"
+
+# Subscriptions last until the subscriber removes them (remove, or a sync that leaves them out);
+# a disconnect is not a removal.
+[registry]
+# How long a symbol is still fetched after its last subscriber left; 0 stops at the next round.
+linger_ms = 0
+# A sync that removes more symbols than this logs a warning.
+bulk_remove_warn = 20
+# A subscriber without a session for this many days is reported as an orphan (admin, metrics,
+# one warning a day).
+orphan_alert_after_days = 7
+# 0: orphans are never removed automatically; remove them with the admin interface.
+orphan_auto_remove_after_days = 0
+
+# Allowlist: other subscriber names are refused. tier orders a round: the symbols of tier 1 are
+# fetched first, then tier 2, then 3 (the default); a symbol takes the smallest tier of its
+# subscribers, the watchlist's symbols are tier 4 and lingering ones 5.
+[registry.subscribers.order-cna]
+max_symbols = 500
+tier = 1
+[registry.subscribers.position]
+max_symbols = 500
+tier = 2
+[registry.subscribers.gateway]
+max_symbols = 300
+tier = 3
+# K30: kunlun-account subscribes no symbol and declares the calendar feature only (at least 1 is
+# required).
+[registry.subscribers.account]
+max_symbols = 1
+
+[hub]
+# Pushes queued per subscriber session; a full queue drops the push and the subscriber syncs.
+session_queue_batches = 256
+# Most bars in the catch-up of one control answer.
+max_catch_up_bars = 2000
+
+# Store of subscriptions, subscribers, bars and the fetch log. Without .env entries it is the local
+# SQLite file below. KUNLUN_QUOTE_DB_BACKEND=mysql (with KUNLUN_QUOTE_DB_PASSWORD) makes the MySQL
+# database kunlun_quote the primary store; while it is unreachable, writes go to the local buffer
+# below and are replayed when it is back. Pushes never wait for the store.
+[database]
+backend = "${KUNLUN_QUOTE_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_QUOTE_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_QUOTE_DB_PORT:-3306}
+name = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+user = "${KUNLUN_QUOTE_DB_USER:-kunlun_quote}"
+# Read only by the mysql backend.
+password = "${KUNLUN_QUOTE_DB_PASSWORD:-}"
+ssl_mode = "${KUNLUN_QUOTE_DB_SSL_MODE:-required}"
+# Relative to the working directory; created with its directory on first start.
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+max_connections = 4
+acquire_timeout_ms = 3000
+health_check_interval_ms = 5000
+# false: only verify that every migration is applied (account without DDL rights); exit with
+# code 6 when one is missing.
+run_migrations = true
+# Migration bookkeeping table, apart from kunlun-data's _sqlx_migrations.
+migrations_table = "_quote_migrations"
+
+# mysql only: the local SQLite buffer while MySQL is unreachable (created on first use).
+[database.buffer]
+enabled = true
+path = "${KUNLUN_QUOTE_DB_BUFFER_PATH:-./data/quote/quote-buffer.sqlite3}"
+# Writes failing this long go to the buffer.
+buffer_after_ms = 10000
+# MySQL is probed this often while it is unreachable.
+probe_interval_ms = 5000
+# Beyond this size the buffer takes no more fetch-log rows; bars and subscriptions always fit.
+max_mb = 512
+# Buffering this long logs one error.
+alert_after_ms = 1800000
+
+# Purged once a day after the close; subscriptions are never purged (they last until removed).
+[retention]
+# 0 keeps bars for good.
+cna_bar_days = 0
+fetch_log_days = 14
+
+# A-shares: the same session parameters as order and account.
+[markets.cna]
+enabled = true
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+trading_weekdays = [1, 2, 3, 4, 5]
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]
+# Exchange holidays (one YYYY-MM-DD per line), relative to this file; shared with order and
+# account. With [calendar] enabled each of its years is imported once when the calendar has no
+# version of that year; afterwards it is the fallback for the years the calendar does not cover.
+holidays_file = "cna_holidays.txt"
+# Symbols fetched even without subscribers.
+watchlist = []
+
+[markets.cna.schedule]
+# Fetch cycle: 300, 600 or 900 seconds. Each cycle fetches every active symbol once.
+cycle_s = 300
+bar_period_s = 300
+# Rounds start this long after each cycle boundary (09:35:30, 09:40:30, ...).
+settle_s = 30
+# Least time between two requests to the source, for all symbols together.
+min_interval_ms = 1000
+# Each fetch moves by up to this share of the spacing between fetches.
+jitter_pct = 20
+# Share of a cycle kept free for first fetches of new symbols.
+reserve_pct = 10
+# More symbols than one cycle fetches: stretch (longer effective cycle, warning) | reject.
+overflow = "stretch"
+# Most active symbols; 0 = no limit besides overflow.
+max_symbols = 0
+initial_bars = 48
+# Most bars of one regular or gap request.
+max_datalen = 240
+# One-off history fetch when a symbol becomes active and the store lacks its window (store only,
+# never pushed; 0 = none). 800 is about 16.7 trading days; a request never asks a source for more
+# than it serves, and the window compared with the store is the smallest request of the chain.
+history_bars = 800
+# The lunch and close sweeps fetch every symbol once this long after 11:30 and 15:00.
+sweep_delay_s = 30
+close_sweep_deadline = "15:20"
+# An unlisted holiday is detected after this time from answers without today's bars.
+holiday_probe_after = "09:45"
+holiday_probe_n = 3
+# A bar is complete this long after its end, by the source's clock (HTTP Date header).
+final_settle_s = 30
+lag_tolerance_bars = 3
+
+[markets.cna.source]
+# file: {bars_dir}/{symbol}.json, recorded bars (JSON arrays of day/open/high/low/close/volume
+# strings, oldest first); reaches no network. The HTTP sources (tencent, eastmoney, sina) need
+# their endpoints and a build with the cargo feature cn-vendor-sources; see
+# configs/examples/quote-cn-vendors.toml.
+kind = "file"
+# Ranked fallbacks: a request a source fails (transport, HTTP status, blocking, unreadable
+# answer), or cannot take while its breaker is open, goes on to the next source whose breaker
+# lets it, in the same slot; bars and the fetch log name the source used. None here.
+fallback = []
+# Timeout of one request; a source's own section may set a shorter one.
+request_timeout_ms = 5000
+# Timeout of one history request (hundreds of bars).
+history_timeout_ms = 60000
+# kind = "file": directory relative to this file, and whether only bars ended by now are served.
+# bars_fixture/ holds 000001 (Ping An Bank) on 2026-10-29 and 2026-10-30.
+bars_dir = "bars_fixture"
+follow_clock = true
+
+# Each source has its own breaker with these settings.
+[markets.cna.breaker]
+trip_after = 3
+# Statuses that open the breaker at once (suspected blocking).
+block_statuses = [403, 429, 456]
+backoff_initial_s = 30
+backoff_max_s = 600
+
+# After-close revision of the day's Shanghai bars by the exchange's own bars
+# ([markets.cna.source.sse] base_url, an endpoint you configure). Off: no network here.
+[markets.cna.revise]
+enabled = false
+source = "sse"
+at = "15:20"
+retry_s = 600
+give_up_at = "18:00"
+
+# Daily A-share instrument master (商品档): names, boards, status, previous close and price limits
+# of every listed share. On trading days a pre-open version at fetch_at (limits computed from the
+# previous close unless the source already serves the day), a confirmation with the source's values
+# at confirm_at, retries until deadline; a start after fetch_at without a version of the day
+# fetches at once. Each version is written to this service's database in one transaction (read by
+# kunlun-data's [instruments]) and pushed to the subscribers that declare the instruments feature
+# (the gateway tells every logged-in client). State and a fetch by hand: GET /admin/instruments,
+# POST /admin/instruments/fetch?market=cna&phase=preopen|confirm on the admin port, or
+# kunlun-quote instruments status|show|fetch (--force also on a day that does not trade). Here the
+# lists come from the recorded files in instruments_fixture/ (16 shares of the four boards, hence
+# min_rows = 10).
+[markets.cna.instruments]
+enabled = true
+fetch_at = "08:00"                      # local time of [markets.cna] timezone
+confirm_at = "09:20"                    # "" = no confirmation
+deadline = "15:00"                      # no retry after this; a day without a version is failed
+retry_minutes = [1, 2, 4, 8, 15]        # waits before the retries of a failed attempt; the last repeats
+# The four boards the system trades; add "bse" to collect the Beijing Stock Exchange as well.
+boards = ["sse_main", "star", "szse_main", "chinext"]
+source = "file"                         # file | eastmoney | sina (the last two: feature cn-vendor-sources)
+fallback = "none"                       # pre-open attempts only; "none" = off
+exdiv = "file"                          # ex-dividend list of the day: file | eastmoney | none
+min_interval_ms = 1000                  # between two requests of an attempt, apart from the bar fetches
+jitter_pct = 20
+request_timeout_ms = 5000
+keep_days = 3                           # ready trading days kept; failed days never delete older ones
+min_rows = 10                           # a version with fewer rows is not published
+max_change_pct = 5                      # a larger change of the row count from the previous ready day is logged
+suspended_codes = []                    # trading status (f292) values of a suspended share
+rolled_cleared_pct = 90                 # share of rows without a last price that marks the source's new day before the open
+files_dir = "instruments_fixture"       # "file" sources: clist_{board}.json, exdiv_{YYYYMMDD}.json, relative to this file
+
+# Price limit percentages and the trading days without a limit after a listing; a rule change of
+# the exchanges is a change here.
+[markets.cna.instruments.limits]
+sse_main = 10
+szse_main = 10
+main_risk_warning = 10                  # ST and *ST shares of the main boards
+star = 20
+chinext = 20
+bse = 30
+ipo_free_days_main = 5
+ipo_free_days_star = 5
+ipo_free_days_chinext = 5
+ipo_free_days_bse = 1
+
+# The primary source's breaker, apart from the bar sources' breakers: once open, a pre-open attempt
+# goes to the fallback.
+[markets.cna.instruments.breaker]
+trip_after = 3
+block_statuses = [403, 429, 456]
+backoff_ms = [30000, 600000]
+
+# A-share trading calendar (kunlun-quote owns it): stored in this service's database and pushed to
+# order (K19) and account (K30). Here it imports the holiday file ([markets.cna] holidays_file)
+# and serves it; POST /admin/calendar/import adds a year. With crawl = true it also reads the SSE
+# holiday notices and checks them day by day against the SZSE month calendar, which needs
+# sse_list_url, sse_base_url and szse_month_url (no defaults). Changes and decisions:
+# /admin/calendar on the admin port. Off in the code default; the holiday file alone is then used.
+[calendar]
+enabled = true
+crawl = false                           # true: fetch the exchange sites ([calendar] URLs required)
+request_timeout_ms = 10000
+min_interval_ms = 2000                  # between two requests to one host
+max_list_pages = 2                      # further list pages read when the first lacks a year
+run_day = 1                             # monthly run, Shanghai time
+run_at = "20:30"
+december_daily_from = 10                # daily from this day of December until next year is applied
+startup_delay_s = 300                   # a due startup run (this or next year missing) waits this long
+auto_apply = "new_year_cross_checked"   # new_year_cross_checked | never
+provisional_new_year = true             # 1 January of a year without an applied version is closed
+
+# K31: read-only calendar status for kunlun-system (the manager-app's 交易日历 page). Queries change
+# nothing and never start a crawl; their sources still pass [listener] allowed_peers.
+[admin_query]
+enabled = true
+clients = ["system"]
+
+# FX: interface only.
+[markets.fx]
+enabled = false
+
+# Stop: stop answering, finish the fetch in flight, announce shutting_down to every subscriber and
+# let the push queues drain for up to grace_ms.
+[shutdown]
+grace_ms = 3000
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100_000
+reconnect_backoff_max_us = 2_000_000
+outbox_high_water_bytes = 67_108_864
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+# K18, K19, K22 listener: every request is answered with commit_with_reply; this side uses only the
+# acknowledgment batching parameters.
+[redundant_channel.overrides.quote_intake]
+ack_model = "cumulative"
+ack_batch_size = 16
+ack_batch_interval_ms = 5

@@ -1,0 +1,42 @@
+[package]
+name = "kunlun-secret"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun secret helper: argon2id password hashes and DMA API secrets for clients.toml, the .env template, the gateway's private CA and TLS server certificates, and the signing key of trading-App updates"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_secret"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-secret"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["tls-cert", "client-update"] }
+anyhow = { workspace = true }
+# Update signing keys and signatures in minisign's own formats
+minisign = { workspace = true }
+base64 = { workspace = true }
+clap = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true }

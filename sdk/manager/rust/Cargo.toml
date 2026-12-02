@@ -1,0 +1,47 @@
+[package]
+name = "kunlun-manager-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "kunlun manager SDK: TLS login through the gateway (or direct to kunlun-system), typed manager operations, server events, heartbeats, reconnect with resume tokens, and the retry queue of writes"
+readme = "README.md"
+keywords = ["trading", "sdk", "fund", "manager", "admin"]
+categories = ["api-bindings", "finance", "network-programming"]
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_manager_client"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Scriptable stand-in for kunlun-system's manager listener (tests of this crate and its users).
+testkit = []
+
+[dependencies]
+kunlun-common = { workspace = true }
+kunlun-client = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tokio-rustls = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+kunlun-manager-client = { path = ".", features = ["testkit"] }
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "tls-cert"] }
+kunlun-system = { path = "../../../services/system" }
+kunlun-data = { path = "../../../services/data" }
+kunlun-gateway = { path = "../../../services/gateway" }
+argon2 = { workspace = true }
+tempfile = { workspace = true }

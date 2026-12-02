@@ -1,0 +1,111 @@
+# Development configuration for kunlun-reply.
+#
+# Start with: kunlun-reply --config configs/dev/reply/reply.toml
+# Omitted fields use application defaults; misspelled field names fail validation at startup.
+#
+# Host addresses come from environment variables (process environment or `.env`, see
+# .env.example); each falls back to 127.0.0.1 so a single-host setup needs no `.env`:
+#   KUNLUN_ORDER_HOST  IP of the order host, allowed to deliver reports
+
+[reply]
+# Log root: FIX logs, dead letters, and sequence-range records are stored under {logs_dir}/{UTC YYYYMMDD}/.
+logs_dir = "./logs"
+# Counter logging interval in milliseconds; 0 disables output.
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+# K6a: order to reply across hosts, using envelopes with cumulative acknowledgments.
+[intake]
+bind = "0.0.0.0:4880"
+# Accept connections only from the order host; an empty array disables peer filtering.
+allowed_peers = ["127.0.0.1", "${KUNLUN_ORDER_HOST:-127.0.0.1}"]
+queue_capacity = 4096
+
+# K10: request reply_seq ranges from system.
+[reply_seq]
+system_addr = "127.0.0.1:7777"
+# Maximum step per allocation; 1 produces contiguous sequence numbers.
+increment_max = 1
+# Prefetch the next range when the remaining share of the active range falls below this percentage.
+refill_threshold_pct = 10.0
+request_timeout_ms = 6000
+retry_backoff_ms = 2000
+
+# K6b: reply to dispatch over same-host loopback.
+[dispatch_link]
+addr = "127.0.0.1:9102"
+# Maximum forwarded reports awaiting dispatch acknowledgment. At capacity, pause intake and propagate
+# backpressure to order.
+max_inflight = 65536
+send_retry_backoff_ms = 200
+
+# K14: reply to position over same-host loopback, a copy of every forwarded report. The copy never
+# holds back a K6a commit: one send waits at most send_deadline_ms, and after breaker_failures
+# consecutive failed sends the copies are skipped for breaker_cooldown_ms before a probe send.
+# kunlun-position recovers skipped copies from the FIX log. Set enabled = false to run without it.
+[position_link]
+enabled = true
+addr = "127.0.0.1:9120"
+send_deadline_ms = 5
+breaker_failures = 3
+breaker_cooldown_ms = 1000
+
+# Persist raw FIX messages to {dir}/{UTC YYYYMMDD}/reply-fix.log.
+[fix_log]
+enabled = true
+# dir = "./logs"            # Defaults to [reply] logs_dir when omitted.
+channel_capacity = 65536
+batch_max = 1024
+fsync_interval_ms = 1000
+slow_fsync_warn_ms = 200
+
+# Invalid reports: {dir}/{UTC YYYYMMDD}/reply-deadletter.bin (magic KLRDLv1\0).
+[dead_letter]
+# dir = "./logs"            # Defaults to [reply] logs_dir when omitted.
+fsync = true
+
+# Shutdown: stop intake, wait up to grace_ms for dispatch acknowledgments, then flush the FIX log
+# for at least drain_ms.
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100_000
+reconnect_backoff_max_us = 2_000_000
+outbox_high_water_bytes = 67_108_864
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+# K6a cross-host path: order opens two connections (one active and one standby); this side uses only
+# the acknowledgment batching parameters.
+[redundant_channel.overrides.reply_intake]
+ack_model = "cumulative"
+slot_count = 2
+
+# K6b same-host path: one connection. After sequence rebasing, retransmit frames already placed on the wire;
+# downstream deduplicates by FIX tags (49,56,34).
+[redundant_channel.overrides.reply_dispatch]
+ack_model = "cumulative"
+slot_count = 1
+seq_rebase_resend_sent_frames = true
+
+# K14 same-host path: one connection. Copies wait in the outbox while position reconnects, up to
+# the high-water mark; after sequence rebasing, frames already on the wire are retransmitted and
+# position deduplicates by FIX tags (49,56,34).
+[redundant_channel.overrides.reply_position]
+ack_model = "cumulative"
+slot_count = 1
+outbox_high_water_bytes = 268_435_456
+seq_rebase_resend_sent_frames = true
+
+# K10 same-host path: one connection.
+[redundant_channel.overrides.system]
+ack_model = "cumulative"
+slot_count = 1

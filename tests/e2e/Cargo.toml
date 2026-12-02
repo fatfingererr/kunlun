@@ -1,0 +1,36 @@
+[package]
+name = "kunlun-e2e"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun end-to-end tests: start the real service binaries with generated configs and drive them through the client protocol"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_e2e"
+path = "src/lib.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["fix-protocol", "tls-cert", "concurrency", "clordid"] }
+kunlun-client = { workspace = true }
+kunlun-manager-client = { workspace = true }
+# Reads the audit rows kunlun-data stored, with the service's own SQLite connection settings.
+kunlun-data = { path = "../../services/data" }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+anyhow = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }
+argon2 = { workspace = true }
+rand = { workspace = true }

@@ -1,0 +1,38 @@
+# kunlun-dispatch: client sessions, login, upstream orders, and report/status fan-out (host B).
+#
+# Use only when [launcher] enabled = false in system.toml. When the launcher is enabled, kunlun-system starts
+# this service; do not enable both units because dispatch listener ports will conflict. See deploy/README.md.
+# Public port: 8080 (K2, restricted to host A).
+# K6b on 9102 and the admin interface on 7700 bind to loopback only.
+
+[Unit]
+Description=kunlun client-session dispatch service (host B)
+After=network-online.target time-sync.target kunlun-account.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and client secrets referenced as ${...} by the configs (template:
+# .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-dispatch --config /opt/kunlun/configs/dispatch/dispatch.toml
+Restart=on-failure
+RestartSec=2s
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+# Each client session uses one socket; size the limit to the max_connections of the listeners in dispatch.toml
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

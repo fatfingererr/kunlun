@@ -1,0 +1,48 @@
+# kunlun-data: database access, log and audit intake, local spool, and retention (host B).
+#
+# Use only when [launcher] enabled = false in system.toml. When the launcher is enabled, kunlun-system starts
+# this service; do not enable both units because ports 9110 and 9111 will conflict. See deploy/README.md.
+# Public ports: none by default. K11 on 9110 and the admin interface on 9111 bind to loopback only; open 9110
+# to other hosts only for cross-host log intake ([ingest] bind and allowed_peers in data.toml). kunlun-system's
+# store (K28 writes, K12 system_* reads) uses the same listener from loopback ([system_store] allowed_peers).
+#
+# The database settings come from KUNLUN_DB_* (kunlun) and KUNLUN_SYSTEM_DB_* (kunlun_system) in the environment
+# file. An unreachable database does not stop the service: it starts degraded, keeps reconnecting, and spools
+# batches under /opt/kunlun/data/data/spool; kunlun_system writes go to the SQLite buffer
+# /opt/kunlun/data/data/system-buffer.sqlite3 and are replayed in order (watermark system-store-watermark.json).
+
+[Unit]
+Description=kunlun data service (host B)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses, client secrets, and database settings referenced as ${...} by the configs
+# (template: .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-data --config /opt/kunlun/configs/data/data.toml
+# Exit codes 2 (configuration error) and 6 (migration failed or the schema does not match) need an
+# operator; restarting cannot fix them. The same rule as kunlun-system's launcher uses.
+Restart=on-failure
+RestartPreventExitStatus=2 6
+RestartSec=2s
+# SIGTERM stops intake and gives the writer [shutdown] grace_ms to store what it holds; the rest goes
+# to the spool and is acknowledged.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

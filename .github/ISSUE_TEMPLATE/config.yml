@@ -1,0 +1,12 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability / 安全漏洞
+    url: https://github.com/fatfingererr/kunlun/security/advisories/new
+    about: >-
+      Report vulnerabilities privately through GitHub's private vulnerability reporting, never in a public issue.
+      / 请通过 GitHub 的私密漏洞报告提交安全漏洞，不要公开发 issue。
+  - name: Security policy / 安全策略
+    url: https://github.com/fatfingererr/kunlun/blob/master/SECURITY.md
+    about: >-
+      Supported versions, scope, threat model and how reports are handled (简体中文：SECURITY.zh-CN.md).
+      / 支持的版本、范围、威胁模型与报告的处理方式。

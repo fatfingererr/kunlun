@@ -1,0 +1,48 @@
+[package]
+name = "kunlun-account"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun account service: order intake gate, order ID allocation, sharded risk checks, order forwarding, and execution report ingestion"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_account"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-account"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "timezone", "fix-protocol", "clordid"] }
+kunlun-risk = { workspace = true }
+arc-swap = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+crossbeam-channel = { workspace = true }
+clap = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+memmap2 = { workspace = true }
+crc32fast = { workspace = true }
+hyper = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

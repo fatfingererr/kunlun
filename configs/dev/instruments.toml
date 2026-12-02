@@ -1,0 +1,66 @@
+# kunlun development instrument file (read by account; order does not read it and resolves markets from its overrides and the symbol shape)
+#
+# Field descriptions are in the kunlun-common `product` module:
+# - market: fx | cna
+# - exchange: optional for A-shares; inferred from the code prefix (60/68 = sse, 00/30 = szse)
+# - price_scale: decimal places of the price; defaults to the market default (FX 5, JPY pairs 3, A-shares 2)
+# - qty_unit: quantity must be an integer multiple of this value
+# - min_qty/max_qty: per-order quantity range
+#
+# An empty or missing file means "ready but with no instruments"; unlisted instruments have
+# their market determined by order from the code shape.
+
+# ---------- FX ----------
+[[instrument]]
+symbol = "EURUSD"
+market = "fx"
+price_scale = 5
+min_qty = 1000
+name = "EUR/USD"
+
+[[instrument]]
+symbol = "USDJPY"
+market = "fx"
+price_scale = 3
+min_qty = 1000
+name = "USD/JPY"
+
+[[instrument]]
+symbol = "GBPUSD"
+market = "fx"
+price_scale = 5
+min_qty = 1000
+name = "GBP/USD"
+
+# ---------- A-shares ----------
+[[instrument]]
+symbol = "600519"
+market = "cna"
+exchange = "sse"
+price_scale = 2
+qty_unit = 100
+name = "SSE sample 600519"
+
+[[instrument]]
+symbol = "601318"
+market = "cna"
+exchange = "sse"
+price_scale = 2
+qty_unit = 100
+name = "SSE sample 601318"
+
+[[instrument]]
+symbol = "000001"
+market = "cna"
+exchange = "szse"
+price_scale = 2
+qty_unit = 100
+name = "SZSE sample 000001"
+
+[[instrument]]
+symbol = "300750"
+market = "cna"
+exchange = "szse"
+price_scale = 2
+qty_unit = 100
+name = "SZSE sample 300750"

@@ -1,0 +1,69 @@
+[package]
+name = "kunlun-quote"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun quote service: subscriptions that last until removed, scheduled A-share 5-minute bar fetching, and pushes of new bars to order, position and the gateway"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_quote"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-quote"
+path = "src/main.rs"
+
+[features]
+default = []
+# The HTTP adapters of the vendor K-line endpoints (tencent, eastmoney, sina) and of the vendor
+# instrument master and ex-dividend sources. Off by default: the file, scripted and exchange
+# sources need no feature. A configuration that names a vendor source needs a build with it.
+cn-vendor-sources = []
+
+[[test]]
+name = "tencent_stub"
+required-features = ["cn-vendor-sources"]
+
+[[test]]
+name = "eastmoney_stub"
+required-features = ["cn-vendor-sources"]
+
+[[test]]
+name = "sina_stub"
+required-features = ["cn-vendor-sources"]
+
+[[test]]
+name = "refetch"
+required-features = ["cn-vendor-sources"]
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "timezone", "fix-protocol"] }
+kunlun-db = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+anyhow = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+hyper = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+kunlun-data = { path = "../data" }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+toml = { workspace = true }

@@ -1,0 +1,107 @@
+# Changelog
+
+All notable changes to Kunlun are listed here, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/),
+and while the version is 0.x a minor version may contain incompatible changes. One version number covers the whole
+repository: the services, the SDKs, the tools and both desktop Apps.
+
+## [0.1.0] - 2026-12-02
+
+The first public release.
+
+### What Kunlun is
+
+- A simulated trading platform for FX and China A-shares (SSE, SZSE) in nine services: a TLS client gateway,
+  sessions and report fan-out (dispatch), accounting with an order gate, risk control and an off-hours order queue
+  (account), simulated matching with FIX 4.4 execution reports (order), report intake (reply), coordination and the
+  manager back end (system), the database service (data), positions and P&L (position) and 5-minute market data with
+  the A-share trading calendar and the daily instrument master (quote).
+- Reliable links between the services: sequence numbers, outboxes, acknowledgments and resend after reconnect, with
+  every report delivered at least once and de-duplicated by its FIX tags.
+- Positions and P&L at five levels (total, fund, account, symbol, order) per market and currency, from FIFO lots with
+  their fees and taxes, with established and liquidation cost, max drawdown and recovery factor.
+- Fund management: funds, managers, trading accounts, fund banks with an append-only ledger, allocations and recalls
+  at a cost basis, the daily directory publication, the daily risk baseline, per-account trading limits and inventory
+  levels, tasks with a daily judgement, system announcements, and the emergency suspension of accounts.
+- **Kunlun Trading Terminal** (`kunlun-trading-app`): orders, positions, the plan with targets and the day's risk
+  limits, funds, tasks, notifications, a 5-minute chart with the account's fills, instrument names, column settings,
+  PNG and PDF export, screenshots, English and Simplified Chinese, and signed online updates.
+- **Kunlun Manager** (`kunlun-manager-app`): every manager function, the funds' daily P&L dashboard, the risk
+  control, tasks, instrument master, trading calendar, quote subscriptions and announcements pages, in English and
+  Simplified Chinese.
+- The Rust SDKs `kunlun-client` and `kunlun-manager-client`, the command-line tools `kunlun-cli` and
+  `kunlun-secret`, systemd units, a three-host Docker Compose simulation and a MySQL 8.4 test server.
+
+### Changed
+
+- **Market data is offline by default.** kunlun-quote reads recorded files unless configured otherwise; the
+  repository holds no data-source address, the HTTP source endpoints have no defaults, and the default User-Agent
+  names kunlun-quote and the project. The vendor adapters are compiled only with the cargo feature
+  `kunlun-quote/cn-vendor-sources`; `configs/examples/quote-cn-vendors.toml` shows their configuration with
+  placeholders.
+- **The template configuration `configs/dev/` runs on one machine without a network**: recorded bars and instrument
+  lists, A-share orders filled at once (`fill_mode = "instant"`), and every store in SQLite (`.env.example` selects
+  `KUNLUN_DB_BACKEND=sqlite`, kunlun-data reads kunlun-quote's SQLite file).
+- The start scripts read `KUNLUN_CONFIG_DIR` (the configuration directory) and `KUNLUN_CARGO_FEATURES` (the cargo
+  features of the server builds) from `.env`. The per-host scripts are `prepare-host.sh <gateway|proxy|all>`,
+  `start-gateway-host.sh`, `start-proxy-host.sh` and their `stop-` counterparts; `announce.ps1` needs `-Target`.
+- Release settings (targets, the macOS build host, the CA and the signing key) come from the git-ignored
+  `scripts/dev/release.local.ps1`; release builds strip the build machine's paths from the binaries
+  (`--remap-path-prefix`).
+- Simplified Chinese interface texts use mainland terminology: a position is 持仓 and the position service 仓位服务
+  in both Apps.
+- The recorded exchange pages used by the trading-calendar tests are reduced to the parts the parser reads.
+- `kunlun-quote bars-refetch` asks the primary source of `[markets.cna.source]` when no `--source` is given, and
+  needs `--source` when that primary is not an HTTP source (the `file` source of the templates).
+- Repository layout: the desktop Apps are in `apps/` (`apps/kunlun-trading-app`, `apps/kunlun-manager-app`), the
+  simulated matching engines in `libs/kunlun-sim-core`, `libs/kunlun-sim-fx` and `libs/kunlun-sim-cna`.
+- Every crate except the two SDKs is marked `publish = false`; the SDKs are used as git dependencies on a release tag.
+  The crates share their metadata (authors, license, repository, minimum Rust version 1.94) and lints from the
+  workspace.
+
+### Security
+
+- Manager logins count failures per username and source address, so a lock affects only the address it came from;
+  an address that fails repeatedly backs off (`[manager] source_backoff_after`, `source_backoff_ms`), and the gateway
+  counts refused manager logins toward blocking the address.
+- Trading logins run one password check whether or not the account exists, report a disabled account only to the
+  right password, and delay the next logins of an account after repeated failures without locking it
+  (`[login_backoff]`).
+- dispatch's DMA listener is off unless `[dma] enabled = true`; order accepts connections only from
+  `[order] allowed_peers`.
+- The `Debug` output of logins, credentials, client records and DMA settings hides passwords, hashes, signatures and
+  keys.
+
+### Added
+
+- `DISCLAIMER.md`, `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `docs/getting-started.md` and a
+  generic release runbook (`docs/operations/release-trading-app.md`), with Simplified Chinese translations; the
+  disclaimer is also shown on both Apps' login screens and in their About windows.
+- Third-party license texts (`THIRD_PARTY_LICENSES.html`, generated with `cargo about`) in the release packages, both
+  Apps' packages and the container images.
+- Continuous integration on GitHub Actions: formatting, clippy with and without `cn-vendor-sources`, the tests on Linux
+  (and on Windows for the public repository), the minimum Rust version, cargo-deny for both Cargo workspaces, the
+  manager App's web interface and Tauri shell, the repository checks of `scripts/ci/` (links, translation headers,
+  machine-specific strings), gitleaks and the DCO sign-off of pull requests; a weekly dependency audit, Dependabot,
+  and issue and pull request templates.
+
+## 0.0.x summary
+
+Versions before 0.1.0 were not published. The trading App's release notes of these versions are in
+`apps/kunlun-trading-app/package/release-notes/`.
+
+- **0.0.6** (2026-11-26): fill arrows on the trading App's chart, back to the chart's first day; max drawdown and
+  recovery factor of positions, accounts and funds; system announcements as notices and banners in both Apps; the
+  order form shows only price errors.
+- **0.0.5** (2026-11-18): the Apps read the gateway address and CA from their package (`connection.env`,
+  `certs/ca.pem`) and check the CA certificate; gateway CAs with a fixed end date (`new-gateway-ca`); screenshots in
+  the trading App.
+- **0.0.2–0.0.4** (2026-11-17): risk control (daily trading limits and inventory levels, shadow and enforce modes);
+  tasks; the A-share trading calendar; the daily instrument master; positions, plan and tasks views with
+  established and liquidation cost and intraday P&L; trading targets; gateway backup ports with client failover; ranked
+  K-line sources and the after-close revision of Shanghai bars; the quote subscriptions page; chart zoom and the
+  day's average fill cost; the start-up update check.
+- **0.0.1** (2026-11-06): the nine services, simulated FX and A-share matching with FIX 4.4 reports, server-assigned
+  ClOrdIDs, the client SDK, `kunlun-cli` and `kunlun-secret`, the trading App, positions and P&L, 5-minute market
+  data, the off-hours order queue, the manager functions with the manager App and its SDK, and signed online updates
+  of the trading App.

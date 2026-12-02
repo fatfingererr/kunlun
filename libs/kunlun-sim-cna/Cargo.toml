@@ -1,0 +1,21 @@
+[package]
+name = "kunlun-sim-cna"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun A-share simulation matching engine (immediate-or-fill on price touch, chaos mode, lot size and session checks)"
+
+[lints]
+workspace = true
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["timezone", "fix-protocol"] }
+kunlun-sim-core = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]

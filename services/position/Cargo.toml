@@ -1,0 +1,40 @@
+[package]
+name = "kunlun-position"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun position service: positions and PnL from execution reports, with fee- and tax-inclusive FIFO costs, rolled up from orders to symbols, accounts, funds, and the whole book"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_position"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-position"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "timezone", "fix-protocol"] }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+hyper = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+proptest = { workspace = true }
+toml = { workspace = true }

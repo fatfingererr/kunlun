@@ -1,0 +1,32 @@
+# kunlun-account order routing table (K5: account -> order)
+#
+# Market detection is handled by order; the account side holds a single order endpoint and every rule uses market = "*".
+# on_unknown_market: the market used for route matching when an order's market cannot be inferred
+# from the instrument file or the code shape; the order itself is still handed to order with
+# market = 0 (auto-detect).
+#
+# KUNLUN_ORDER_HOST (process environment or `.env`, see .env.example) is the IP of the order
+# host; it falls back to 127.0.0.1 so a single-host setup needs no `.env`.
+
+[order_routing]
+on_no_match = "reject"
+on_unknown_market = "fx"
+
+[endpoint_defaults]
+shards = 1
+slots_per_shard = 2
+outbox_high_water_bytes = 33554432
+outbox_wait_ms = 1000
+
+[[endpoint]]
+name = "order_1"
+kind = "default"
+addr = "${KUNLUN_ORDER_HOST:-127.0.0.1}:9999"
+
+[[route]]
+id = "all"
+account = "*"
+order = "*"
+market = "*"
+endpoint = "order_1"
+fallback = false

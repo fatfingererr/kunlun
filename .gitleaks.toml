@@ -1,0 +1,12 @@
+# Secret scanning (gitleaks, also in CI): the default rules, with the documented non-secrets they
+# match allowed by their exact text.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders for the output of kunlun-secret in configuration examples, and the PEM header named where the key format is described"
+regexTarget = "match"
+regexes = [
+    '''kunlun-secret [a-z-]+>''',
+    '''-----BEGIN PRIVATE KEY-----`\)''',
+]

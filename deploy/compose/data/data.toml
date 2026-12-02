@@ -1,0 +1,129 @@
+# kunlun-data configuration for docker-compose.dev.yml (simulated host B).
+#
+# Matches configs/dev/data/data.toml except: [ingest] allowed_peers holds the container address of
+# the gateway (kunlun-a on the front network, 192.0.2.10) next to loopback, and [bars] source and
+# [instruments] source are "none": kunlun-quote runs in kunlun-c with its own SQLite file, which
+# this container cannot read, so bar and instrument master queries are answered as unavailable
+# (point both services at one external MySQL with KUNLUN_COMPOSE_DB_BACKEND=mysql and source =
+# "mysql_cross_db" to serve them). data, account, and
+# dispatch share the kunlun-b container, so they reach the listener on loopback. data_dir and the
+# SQLite file are relative to the /opt/kunlun working directory and therefore live in the b-data
+# volume.
+#
+# docker-compose.dev.yml sets KUNLUN_DB_BACKEND for kunlun-b from KUNLUN_COMPOSE_DB_BACKEND
+# (default sqlite) and pins KUNLUN_DB_SQLITE_PATH; with KUNLUN_COMPOSE_DB_BACKEND=mysql the other
+# KUNLUN_DB_* values come from .env. KUNLUN_DB_PASSWORD is required with either backend.
+
+[data]
+data_dir = "./data/data"
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[database]
+backend = "${KUNLUN_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_DB_PORT:-3306}
+name = "${KUNLUN_DB_NAME:-kunlun}"
+user = "${KUNLUN_DB_USER:-kunlun}"
+password = "${KUNLUN_DB_PASSWORD}"
+ssl_mode = "${KUNLUN_DB_SSL_MODE:-required}"
+sqlite_path = "${KUNLUN_DB_SQLITE_PATH:-./data/data/kunlun.sqlite3}"
+max_connections = 8
+acquire_timeout_ms = 3000
+connect_retry_initial_ms = 500
+connect_retry_max_ms = 10000
+run_migrations = true
+health_check_interval_ms = 5000
+
+[ingest]
+bind = "0.0.0.0:9110"
+allowed_peers = ["127.0.0.1", "192.0.2.10"]
+queue_capacity_rows = 65536
+max_text_bytes = 65536
+
+[writer]
+batch_max_rows = 500
+flush_interval_ms = 200
+max_retry_ms = 5000
+dedup = true
+
+[spool]
+enabled = true
+max_bytes = 1073741824
+replay_batch_rows = 1000
+
+[retention]
+log_days = 30
+audit_days = 0
+dead_letter_days = 30
+position_history_days = 90
+purge_interval_ms = 3600000
+purge_batch_rows = 10000
+
+[query]
+enabled = true
+max_concurrent = 4
+timeout_ms = 5000
+
+[bars]
+source = "none"
+database = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+required_schema_version = 2
+
+[instruments]
+source = "none"
+database = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+required_schema_version = 4
+max_rows = 2000
+
+[admin]
+bind = "127.0.0.1:9111"
+
+[system_store]
+enabled = true
+allowed_peers = ["127.0.0.1", "::1"]
+buffer_path = "${KUNLUN_SYSTEM_DB_BUFFER_PATH:-./data/data/system-buffer.sqlite3}"
+nas_write_timeout_ms = 3000
+start_wait_ms = 5000
+probe_interval_ms = 5000
+replay_batch = 50
+check_retry_ms = 60000
+alert_after_ms = 1800000
+max_write_set_bytes = 4194304
+query_timeout_ms = 4000
+
+[system_store.database]
+backend = "${KUNLUN_SYSTEM_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_SYSTEM_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_SYSTEM_DB_PORT:-3306}
+name = "${KUNLUN_SYSTEM_DB_NAME:-kunlun_system}"
+user = "${KUNLUN_SYSTEM_DB_USER:-kunlun_sys}"
+password = "${KUNLUN_SYSTEM_DB_PASSWORD:-}"
+ssl_mode = "${KUNLUN_SYSTEM_DB_SSL_MODE:-required}"
+sqlite_path = "${KUNLUN_SYSTEM_DB_SQLITE_PATH:-./data/data/system.sqlite3}"
+max_connections = 4
+acquire_timeout_ms = 3000
+health_check_interval_ms = 5000
+run_migrations = true
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+ack_batch_size = 64
+ack_batch_interval_ms = 20
+
+[redundant_channel.overrides.position_data]
+ack_model = "cumulative"
+slot_count = 1
+
+[redundant_channel.overrides.system_store]
+ack_model = "cumulative"
+slot_count = 1

@@ -1,0 +1,4 @@
+{
+  "en": "The chart marks your fills: a red arrow pointing up just below the price for a buy, a blue arrow pointing down just above it for a sell, back to the earliest day the chart shows. The positions tab shows the max drawdown and the recovery factor of every position and of the account, and each position's P&L % against the deposits. System announcements appear as notices and banners. The order form shows only price errors.",
+  "zh-CN": "走势图标出成交：买入是价格下方向上的红色箭头，卖出是价格上方向下的蓝色箭头，可回看图上最早一天以来的成交。持仓页显示各持仓与账户的最大回撤和恢复因子，持仓损益百分比按入金计算。系统公告以通知和横幅显示。下单栏只提示价格错误。"
+}

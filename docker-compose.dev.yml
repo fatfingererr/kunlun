@@ -1,0 +1,219 @@
+# Kunlun three-host development simulation.
+#
+# Three containers represent three hosts separated by two Docker networks:
+#
+#   front (192.0.2.0/24)  kunlun-a 192.0.2.10   -- kunlun-b 192.0.2.20
+#   back (203.0.113.0/24)  kunlun-a 203.0.113.10 -- kunlun-b 203.0.113.20 -- kunlun-c 203.0.113.30 (internal only)
+#
+#   kunlun-a: gateway, exposing 127.0.0.1:8888 on the host (and the backup ports 8889, 8890, which serve
+#             the same); it reaches kunlun-quote on kunlun-c over
+#             the back network for market-data subscriptions (K22), and kunlun-data on kunlun-b over
+#             the front network for bar pages (K23).
+#   kunlun-b: system launcher, starting data, position, account, dispatch, then reply. position
+#             and reply run in the same working directory (/opt/kunlun), so position reads
+#             reply's FIX log under ./logs to recover missed reports.
+#   kunlun-c: quote (market data from the recorded bars of deploy/compose/quote/bars_fixture/, since
+#             the back network has no internet access); kunlun-c-order runs order in the same network
+#             namespace, so the two share host C's address and loopback like two services on one host.
+#
+# Startup order is C (quote, then order), B, A through depends_on and healthchecks. Configuration:
+#   configs/dev/        -> /opt/kunlun/configs/dev (shared clients.toml and instruments.toml)
+#   deploy/compose/     -> /opt/kunlun/configs/compose (container-network address overrides)
+#
+# Secrets: deploy/compose/account/account.toml reads the ClOrdID master key
+# KUNLUN_CLORDID_KEY and deploy/compose/data/data.toml the database password
+# KUNLUN_DB_PASSWORD. kunlun-b (account, data) receives them from ./.env through
+# `env_file` (create it from .env.example; `required: false` needs Docker Compose 2.24 or
+# newer). Without the file kunlun-b stops at startup and names the missing variables.
+#
+# Database: kunlun-data in kunlun-b uses SQLite at /opt/kunlun/data/data/kunlun.sqlite3 in the
+# b-data volume (spool and dead letters next to it); kunlun-position keeps its WAL, snapshots,
+# and end-of-day exports in /opt/kunlun/data/position and writes positions and PnL to kunlun-data. For an external MySQL server run Compose
+# with KUNLUN_COMPOSE_DB_BACKEND=mysql (shell or ./.env) and put the KUNLUN_DB_* connection
+# values in ./.env. KUNLUN_DB_PASSWORD must be set with either backend. kunlun-system's domain
+# (users, funds, accounts, banks and ledger, directory publications) is kept by kunlun-data
+# in SQLite at /opt/kunlun/data/data/system.sqlite3; KUNLUN_COMPOSE_SYSTEM_DB_BACKEND=mysql selects
+# the KUNLUN_SYSTEM_DB_* MySQL server of ./.env instead (with a SQLite buffer next to it).
+# kunlun-system keeps its emergency journal in /opt/kunlun/data/system. The manager-app connects
+# through the gateway on 127.0.0.1:8888 (relayed to kunlun-b:7778); the first admin comes from
+# KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH in ./.env. Trading-App releases are read from ./dist/updates
+# (mounted read-only as kunlun-b's /opt/kunlun/updates/trading-app); [client_update] is off in
+# deploy/compose/{system,gateway}/ until switched on there (kunlun-b:7780). kunlun-quote in kunlun-c
+# keeps subscriptions and bars in SQLite at /opt/kunlun/data/quote/quote.sqlite3 in the c-data
+# volume; KUNLUN_COMPOSE_QUOTE_DB_BACKEND=mysql selects the KUNLUN_QUOTE_DB_* MySQL server of
+# ./.env instead, which must then be reachable from the internal back network.
+#
+# Usage (see deploy/compose/README.md):
+#   docker compose -f docker-compose.dev.yml up --build -d
+#   docker compose -f docker-compose.dev.yml logs -f
+#   docker compose -f docker-compose.dev.yml down          # Add -v to remove data and logs volumes.
+
+name: kunlun-dev
+
+# All three containers share one image; subsequent builds reuse the first build's cache.
+x-kunlun-common: &kunlun-common
+  image: kunlun:dev
+  build:
+    context: .
+    dockerfile: Dockerfile
+  init: true
+  restart: "no"
+  working_dir: /opt/kunlun
+  ulimits:
+    nofile:
+      soft: 65536
+      hard: 65536
+
+services:
+  # ------------------------------------------------------------ Host C
+  # kunlun-c holds host C's network namespace and runs kunlun-quote; kunlun-c-order joins the namespace.
+  kunlun-c:
+    <<: *kunlun-common
+    hostname: kunlun-c
+    command: ["kunlun-quote", "--config", "configs/compose/quote/quote.toml"]
+    env_file:
+      - path: ./.env
+        required: false
+    # Overrides the same names from env_file. KUNLUN_COMPOSE_QUOTE_DB_BACKEND is read only by Compose;
+    # the SQLite paths are pinned so the store and its buffer always land in the c-data volume.
+    environment:
+      KUNLUN_QUOTE_DB_BACKEND: ${KUNLUN_COMPOSE_QUOTE_DB_BACKEND:-sqlite}
+      KUNLUN_QUOTE_DB_SQLITE_PATH: ./data/quote/quote.sqlite3
+      KUNLUN_QUOTE_DB_BUFFER_PATH: ./data/quote/quote-buffer.sqlite3
+    volumes:
+      - ./configs/dev:/opt/kunlun/configs/dev:ro
+      - ./deploy/compose:/opt/kunlun/configs/compose:ro
+      - c-data:/opt/kunlun/data
+      - c-logs:/opt/kunlun/logs
+    networks:
+      back:
+        ipv4_address: 203.0.113.30
+    # Ready when port 9130 (0x23AA) is listening; read /proc/net/tcp without connecting. The listener
+    # binds after the store is open and the stored subscriptions are restored.
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qi ':23AA 00000000:0000 0A' /proc/net/tcp"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    # On SIGTERM, quote announces shutting_down to its subscribers and flushes the store.
+    stop_grace_period: 30s
+
+  kunlun-c-order:
+    <<: *kunlun-common
+    # Host C's network namespace: order reaches quote on 127.0.0.1:9130 and listens on 203.0.113.30:9999.
+    network_mode: "service:kunlun-c"
+    command: ["kunlun-order", "--config", "configs/compose/order/order.toml"]
+    volumes:
+      - ./configs/dev:/opt/kunlun/configs/dev:ro
+      - ./deploy/compose:/opt/kunlun/configs/compose:ro
+      - c-data:/opt/kunlun/data
+      - c-logs:/opt/kunlun/logs
+    depends_on:
+      kunlun-c:
+        condition: service_healthy
+    # Ready when port 9999 (0x270F) is listening.
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qi ':270F 00000000:0000 0A' /proc/net/tcp"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    stop_grace_period: 30s
+
+  # ------------------------------------------------------------ Host B
+  kunlun-b:
+    <<: *kunlun-common
+    hostname: kunlun-b
+    command: ["kunlun-system", "--config", "configs/compose/system/system.toml"]
+    env_file:
+      - path: ./.env
+        required: false
+    # Overrides the same names from env_file. KUNLUN_COMPOSE_DB_BACKEND and
+    # KUNLUN_COMPOSE_SYSTEM_DB_BACKEND are read only by Compose; the SQLite paths are pinned so the
+    # databases and the system store's buffer always land in the b-data volume.
+    environment:
+      KUNLUN_DB_BACKEND: ${KUNLUN_COMPOSE_DB_BACKEND:-sqlite}
+      KUNLUN_DB_SQLITE_PATH: ./data/data/kunlun.sqlite3
+      KUNLUN_SYSTEM_DB_BACKEND: ${KUNLUN_COMPOSE_SYSTEM_DB_BACKEND:-sqlite}
+      KUNLUN_SYSTEM_DB_SQLITE_PATH: ./data/data/system.sqlite3
+      KUNLUN_SYSTEM_DB_BUFFER_PATH: ./data/data/system-buffer.sqlite3
+    # Trading-App releases (the update layout of pack-client: windows/<version>/, macos/<version>/)
+    # are read from ./dist/updates as the [client_update] root; read-only, and no port is published:
+    # update connections come only through the gateway on kunlun-a.
+    volumes:
+      - ./configs/dev:/opt/kunlun/configs/dev:ro
+      - ./deploy/compose:/opt/kunlun/configs/compose:ro
+      - b-data:/opt/kunlun/data
+      - b-logs:/opt/kunlun/logs
+      - ./dist/updates:/opt/kunlun/updates/trading-app:ro
+    networks:
+      front:
+        ipv4_address: 192.0.2.20
+      back:
+        ipv4_address: 203.0.113.20
+    depends_on:
+      kunlun-c-order:
+        condition: service_healthy
+    # Ready when data intake 9110 (0x2396), position intake 9120 (0x23A0), relay 8080 (0x1F90), and
+    # reply 4880 (0x1310) are listening. Reply starts last, so its port implies account and dispatch
+    # have started; the launcher continues past a child that fails, so the ports of data and position
+    # (which binds only after recovering its state) are checked on their own.
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "grep -qi ':2396 00000000:0000 0A' /proc/net/tcp && grep -qi ':23A0 00000000:0000 0A' /proc/net/tcp && grep -qi ':1F90 00000000:0000 0A' /proc/net/tcp && grep -qi ':1310 00000000:0000 0A' /proc/net/tcp"
+      interval: 2s
+      timeout: 2s
+      retries: 60
+    # On SIGTERM, system stops reply, dispatch, account, position, then data.
+    stop_grace_period: 60s
+
+  # ------------------------------------------------------------ Host A
+  kunlun-a:
+    <<: *kunlun-common
+    hostname: kunlun-a
+    command: ["kunlun-gateway", "--config", "configs/compose/gateway/gateway.toml"]
+    volumes:
+      - ./configs/dev:/opt/kunlun/configs/dev:ro
+      - ./deploy/compose:/opt/kunlun/configs/compose:ro
+      - a-data:/opt/kunlun/data
+      - a-logs:/opt/kunlun/logs
+    networks:
+      front:
+        ipv4_address: 192.0.2.10
+      back:
+        ipv4_address: 203.0.113.10
+    ports:
+      - "127.0.0.1:8888:8888"
+      # Backup listeners ([gateway] backup_ports of deploy/compose/gateway/gateway.toml).
+      - "127.0.0.1:8889:8889"
+      - "127.0.0.1:8890:8890"
+    depends_on:
+      kunlun-b:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qi ':22B8 00000000:0000 0A' /proc/net/tcp"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    stop_grace_period: 30s
+
+networks:
+  front:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
+  back:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24
+
+volumes:
+  a-data:
+  a-logs:
+  b-data:
+  b-logs:
+  c-data:
+  c-logs:

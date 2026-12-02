@@ -1,0 +1,263 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  # Without debug information the test binaries, the cache and the disk use stay small.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  # Linux build dependencies of the trading App (eframe: X11, Wayland, OpenGL).
+  TRADING_APP_PACKAGES: >-
+    pkg-config libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
+    libwayland-dev libgl1-mesa-dev libegl1-mesa-dev
+  # Linux build dependencies of the manager App's Tauri shell (WebKitGTK 4.1).
+  TAURI_PACKAGES: >-
+    pkg-config build-essential file libwebkit2gtk-4.1-dev libgtk-3-dev libxdo-dev libssl-dev
+    libayatana-appindicator3-dev librsvg2-dev
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: stable
+          components: rustfmt
+      - name: Root workspace
+        run: cargo fmt --all --check
+      - name: Manager App shell
+        run: cargo fmt --all --check --manifest-path apps/kunlun-manager-app/src-tauri/Cargo.toml
+
+  clippy:
+    name: clippy (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: default-features
+            features: ""
+          - id: cn-vendor-sources
+            features: --features kunlun-quote/cn-vendor-sources
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $TRADING_APP_PACKAGES
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: clippy-${{ matrix.id }}
+      - run: cargo clippy --workspace --all-targets --locked ${{ matrix.features }} -- -D warnings
+
+  test-linux:
+    name: test (Linux, ${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every crate with its default features, the end-to-end tests included.
+          - id: workspace
+            command: cargo test --workspace --locked --no-fail-fast
+          # The vendor adapters and their recorded-answer tests.
+          - id: cn-vendor-sources
+            command: cargo test -p kunlun-quote --features cn-vendor-sources --locked --no-fail-fast
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $TRADING_APP_PACKAGES
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: test-${{ matrix.id }}
+      - run: ${{ matrix.command }}
+
+  test-windows:
+    name: test (Windows)
+    # Actions minutes of Windows runners are free for public repositories only.
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: "4"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --workspace --locked --no-fail-fast --exclude kunlun-e2e
+
+  msrv:
+    name: minimum Rust version (1.94)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $TRADING_APP_PACKAGES $TAURI_PACKAGES
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: "1.94"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            . -> target
+            apps/kunlun-manager-app/src-tauri -> target
+      - name: Root workspace
+        run: cargo check --workspace --all-targets --locked
+      - name: Manager App shell
+        # The shell embeds the web interface's build output; a placeholder page is enough to compile it.
+        run: |
+          mkdir -p apps/kunlun-manager-app/dist
+          echo '<!doctype html><title>placeholder</title>' > apps/kunlun-manager-app/dist/index.html
+          cargo check --manifest-path apps/kunlun-manager-app/src-tauri/Cargo.toml --all-targets --locked
+
+  # Licenses, banned crates and sources. Security advisories are left to the weekly Audit workflow
+  # (and GitHub's Dependabot alerts): a new advisory is about the dependencies, not about the change
+  # a commit or a pull request makes.
+  deny:
+    name: cargo-deny (${{ matrix.workspace }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - workspace: root
+            manifest: Cargo.toml
+          - workspace: manager-app-shell
+            manifest: apps/kunlun-manager-app/src-tauri/Cargo.toml
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # Each workspace's deny.toml is found next to its manifest.
+      - uses: EmbarkStudios/cargo-deny-action@70f81531115945ba6eb6b941ec9d39d063438eb9 # v2.1.2
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          command: check bans licenses sources
+          arguments: --all-features
+
+  manager-web:
+    name: manager App web interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/kunlun-manager-app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: apps/kunlun-manager-app/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: apps/kunlun-manager-app/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  tauri-shell:
+    name: manager App shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $TAURI_PACKAGES
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: apps/kunlun-manager-app/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: apps/kunlun-manager-app/pnpm-lock.yaml
+      - name: Build the web interface the shell embeds
+        working-directory: apps/kunlun-manager-app
+        run: pnpm install --frozen-lockfile && pnpm build
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master 2026-11-15
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/kunlun-manager-app/src-tauri -> target
+      - run: cargo clippy --manifest-path apps/kunlun-manager-app/src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path apps/kunlun-manager-app/src-tauri/Cargo.toml --locked
+
+  checks:
+    name: repository checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # gitleaks reads the commits of a pull request through the API.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Translation headers (a translation behind its original only warns)
+        run: python3 scripts/ci/check_translations.py
+      - name: Relative links of the Markdown files
+        run: python3 scripts/ci/check_links.py
+      - name: User paths, private addresses, VPN names, ssh targets
+        run: python3 scripts/ci/check_forbidden.py
+      - name: Secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  dco:
+    name: DCO sign-off
+    # Pull requests of people; Dependabot's commits carry no sign-off.
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Every commit carries the Signed-off-by line of its author
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          for c in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            author="$(git log -1 --format='%an <%ae>' "$c")"
+            if git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -Fxq -- "$author"; then
+              echo "signed off: $(git log -1 --format='%h' "$c")"
+            else
+              echo "::error::commit $(git log -1 --format='%h' "$c") has no 'Signed-off-by: $author' line; sign off with git commit -s (see CONTRIBUTING.md)"
+              status=1
+            fi
+          done
+          exit $status

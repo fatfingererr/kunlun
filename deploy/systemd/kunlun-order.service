@@ -1,0 +1,39 @@
+# kunlun-order: order-routing shell and simulated matching engines (host C).
+#
+# See deploy/README.md for installation.
+# Start this service first in the C-to-B-to-A sequence. While reply is unavailable, execution reports remain
+# in the journal and pending-send queue and are retransmitted automatically after reconnection.
+# Public port: 9999, shared by K5 orders and K8 heartbeats and restricted to host B.
+
+[Unit]
+Description=kunlun order and matching service (host C)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and client secrets referenced as ${...} by the configs (template:
+# .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-order --config /opt/kunlun/configs/order/order.toml
+Restart=on-failure
+RestartSec=2s
+# SIGTERM stops intake and drains the engine and report pipeline per [shutdown] and [report] shutdown_flush_ms.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+# Allow writes only to data and logs.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

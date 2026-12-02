@@ -1,0 +1,172 @@
+[workspace]
+resolver = "2"
+members = [
+    "common",
+    "services/gateway",
+    "services/dispatch",
+    "services/account",
+    "services/order",
+    "services/reply",
+    "services/system",
+    "services/data",
+    "services/position",
+    "services/quote",
+    "libs/kunlun-db",
+    "libs/kunlun-risk",
+    "libs/kunlun-system-schema",
+    "libs/kunlun-sim-core",
+    "libs/kunlun-sim-fx",
+    "libs/kunlun-sim-cna",
+    "tools/kunlun-cli",
+    "tools/kunlun-secret",
+    "apps/kunlun-trading-app",
+    "tests/e2e",
+    "sdk/client/rust",
+    "sdk/manager/rust",
+]
+# The manager-app's Tauri shell is a workspace of its own (its WebView dependencies, lock file and
+# release profile stay out of the services' builds); it uses the crates above by path.
+exclude = ["apps/kunlun-manager-app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Ruei-Ci Wang (Ricky Wang) and kunlun contributors"]
+rust-version = "1.94"
+repository = "https://github.com/fatfingererr/kunlun"
+
+# Lints of every member (`[lints] workspace = true` in each member's Cargo.toml).
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# Third-party dependency versions shared by all members. Members reference them
+# with `foo = { workspace = true }`, and add extra features on the member side
+# with `features = [...]`.
+[workspace.dependencies]
+# Internal crates
+kunlun-common = { path = "common", default-features = false }
+kunlun-db = { path = "libs/kunlun-db" }
+kunlun-risk = { path = "libs/kunlun-risk" }
+kunlun-system-schema = { path = "libs/kunlun-system-schema" }
+kunlun-sim-core = { path = "libs/kunlun-sim-core" }
+kunlun-sim-fx = { path = "libs/kunlun-sim-fx" }
+kunlun-sim-cna = { path = "libs/kunlun-sim-cna" }
+kunlun-client = { path = "sdk/client/rust" }
+kunlun-manager-client = { path = "sdk/manager/rust" }
+
+# Async runtime and networking
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+futures = "0.3"
+async-trait = "0.1"
+bytes = "1.5"
+socket2 = { version = "0.5", features = ["all"] }
+
+# Serialization and configuration
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter", "time"] }
+tracing-appender = "0.2"
+log = "0.4"
+
+# Error handling
+anyhow = "1.0"
+thiserror = "1.0"
+
+# Concurrent data structures
+dashmap = "6"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+arc-swap = "1.7"
+
+# Command line
+clap = { version = "4", features = ["derive"] }
+
+# Randomness and time
+rand = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = { version = "0.8", default-features = false }
+
+# Persistence
+rkyv = { version = "0.8", features = ["std", "bytecheck"] }
+memmap2 = "0.9"
+crc32fast = "1"
+
+# Database access (kunlun-db, and the services that own a database through it: kunlun-data and
+# kunlun-quote): the Any driver selects MySQL or bundled SQLite at run time, migrate!() embeds the
+# migrations, and MySQL TLS reuses rustls with the ring backend. MySQL RSA
+# key exchange stays off, so caching_sha2_password logins require TLS.
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "any",
+    "mysql",
+    "sqlite-bundled",
+    "migrate",
+    "macros",
+    "tls-rustls-ring-webpki",
+] }
+
+# TLS (ring backend, avoids requiring an extra C toolchain on Windows)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+rustls-pemfile = "2"
+rcgen = "0.13"
+# Certificate parsing and PEM encoding for kunlun-common's tls-cert feature (both already used by rcgen)
+x509-parser = "0.16"
+pem = "3"
+
+# Hashing, signing, and encoding
+argon2 = "0.5"
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2.5"
+hex = "0.4"
+base64 = "0.22"
+# Keyed hash behind the ClOrdID Feistel permutation (kunlun-common clordid feature)
+blake3 = "1"
+# Trading-app update signatures in the minisign format (Ed25519): verification in kunlun-common's
+# client-update feature (no dependencies of its own); key generation, password-encrypted secret
+# keys and signing in kunlun-secret
+minisign-verify = "0.3"
+minisign = "0.10"
+
+# HTTP admin interface
+hyper = { version = "0.14", features = ["server", "http1", "runtime"] }
+
+# HTTP client of the quote service's data-source adapters: rustls with the ring backend and the
+# bundled webpki roots (the runtime image carries no CA certificates), HTTP/1.1, gzip bodies.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "gzip"] }
+
+# Desktop GUI (kunlun-trading-app): OpenGL renderer, X11 and Wayland loaded at run time,
+# no bundled fonts, no persistence, no accessibility bridge
+eframe = { version = "0.33", default-features = false, features = ["glow", "x11", "wayland"] }
+egui = { version = "0.33", default-features = false }
+# PNG encoding of the trading app's screenshots; eframe's clipboard already builds it with `png`
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Glyphs of the trading app's table exports, drawn with its embedded fonts; egui's text already
+# builds it
+ab_glyph = "0.2"
+
+# Testing
+tempfile = "3.8"
+proptest = "1"
+
+[profile.release]
+# The hot paths (shard workers, FIX encode/decode, channel frame decoding) are CPU-bound, so speed takes priority over binary size.
+opt-level = 3
+# Keep the line-number tables so production can sample the live process with perf and attribute samples to functions; does not affect runtime speed.
+strip = false
+debug = 1
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,26 @@
+# kunlun-account order-routing table for docker-compose.dev.yml (K5: account to order).
+#
+# Matches configs/dev/account/routes.toml except that the order endpoint points to host C (kunlun-c) on the back network.
+
+[order_routing]
+on_no_match = "reject"
+on_unknown_market = "fx"
+
+[endpoint_defaults]
+shards = 1
+slots_per_shard = 2
+outbox_high_water_bytes = 33554432
+outbox_wait_ms = 1000
+
+[[endpoint]]
+name = "order_1"
+kind = "default"
+addr = "203.0.113.30:9999"
+
+[[route]]
+id = "all"
+account = "*"
+order = "*"
+market = "*"
+endpoint = "order_1"
+fallback = false

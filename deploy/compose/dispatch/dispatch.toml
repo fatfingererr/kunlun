@@ -1,0 +1,130 @@
+# kunlun-dispatch configuration for docker-compose.dev.yml (simulated host B).
+#
+# Matches configs/dev/dispatch/dispatch.toml except:
+# - [relay] allowed_peers contains host A (kunlun-a) on the front network.
+# - [customer] clients_path points to configs/dev/clients.toml mounted in the container, relative to /opt/kunlun.
+
+[relay]
+bind = "0.0.0.0:8080"
+allowed_peers = ["192.0.2.10"]
+max_connections = 1024
+handshake_timeout_ms = 10000
+
+[dma]
+enabled = false
+bind = "0.0.0.0:8081"
+max_connections = 1024
+per_ip_max_concurrent = 32
+per_ip_new_per_sec = 20
+handshake_timeout_ms = 10000
+ban_after_failures = 10
+ban_secs = 300
+failure_window_secs = 60
+
+[dma.tls]
+enabled = false
+cert_path = ""
+key_path = ""
+
+[login_backoff]
+enabled = true
+free_failures = 3
+initial_delay_ms = 500
+max_delay_ms = 5000
+reset_after_ms = 900000
+
+[reply_ingress]
+bind = "127.0.0.1:9102"
+dma_priority = false
+lanes = 8
+lane_queue = 1024
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+allowed_peers = []
+forward_retry_max_ms = 2000
+
+[http]
+enabled = true
+bind = "127.0.0.1:7700"
+
+[account_link]
+addr = "127.0.0.1:9101"
+slot_count = 1
+connect_timeout_ms = 2000
+send_timeout_ms = 1000
+hello_retry_ms = 2000
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_ms = 100
+reconnect_backoff_max_ms = 2000
+outbox_high_water_bytes = 67108864
+
+[position_link]
+enabled = true
+addr = "127.0.0.1:9120"
+request_timeout_ms = 6000
+max_in_flight = 256
+
+[limits]
+session_queue_capacity = 4096
+slow_consumer_grace_ms = 1500
+idle_timeout_ms = 0
+max_protocol_errors = 32
+
+[rate_limit]
+enabled = true
+default_per_sec = 50
+burst = 0
+
+[customer]
+clients_path = "configs/dev/clients.toml"
+
+# The auth view of kunlun-system's daily directory (K25): every applied publication replaces the
+# client data while running and closes the sessions of accounts no longer active; the newest one
+# is kept in last_applied for a restart without kunlun-system. clients.toml is used only until
+# the first publication arrives.
+[directory]
+enabled = true
+system_addr = "127.0.0.1:7777"
+last_applied = "./data/dispatch/directory-auth.json"
+request_timeout_ms = 3000
+retry_interval_ms = 1000
+
+# System announcements from kunlun-system on the [directory] connection (needs [directory] enabled):
+# every announcement goes to every client session (Notification kind 8), and again to each session
+# that logs in while it lasts. A refused subscription is asked again after resubscribe_refused_ms
+# or at the next reconnect.
+[announcements]
+enabled = true
+resubscribe_refused_ms = 300000
+
+[data_log]
+enabled = true
+addr = "127.0.0.1:9110"
+queue_capacity = 100000
+buffer_size = 10000
+delay_timer_ms = 50
+flush_interval_ms = 1000
+max_send_bytes = 8388608
+estimated_event_size_bytes = 1500
+flush_timeout_ms = 3000
+stats_interval_ms = 10000
+warning_delay_ms = 5000
+warning_repeat_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+slot_count = 1
+
+[redundant_channel.overrides.position_query]
+ack_model = "cumulative"
+slot_count = 1

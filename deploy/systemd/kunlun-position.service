@@ -1,0 +1,46 @@
+# kunlun-position: positions and PnL at five levels, export to kunlun-data, client position queries (host B).
+#
+# Use only when [launcher] enabled = false in system.toml. When the launcher is enabled, kunlun-system starts
+# this service; do not enable both units because ports 9120 and 9121 will conflict. See deploy/README.md.
+# Public ports: none. K14/K15 on 9120 (reply's report copies, dispatch's client position queries) and the
+# admin interface on 9121 bind to loopback only.
+#
+# kunlun-position must run on the host of kunlun-reply and in the same working directory, because it reads
+# reply's FIX log ([reconcile] fix_log_dir = "./logs", the same as reply's logs_dir) to recover reports it
+# missed. Set an absolute fix_log_dir in position.toml if the working directories differ.
+#
+# Exit codes: 2 invalid configuration, 3 state (WAL, snapshot) or data directory unusable, 4 a listener
+# could not bind, 5 runtime failure. 2 and 3 need an operator; restarting cannot fix them.
+
+[Unit]
+Description=kunlun position and PnL service (host B)
+After=network-online.target time-sync.target kunlun-data.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses referenced as ${...} by the configs (template: .env.example). The leading '-' lets
+# the unit start without the file.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-position --config /opt/kunlun/configs/position/position.toml
+Restart=on-failure
+RestartPreventExitStatus=2 3
+RestartSec=2s
+# SIGTERM stops intake and queries, writes the final snapshot, and drains the export to kunlun-data
+# within [shutdown] grace_ms; whatever kunlun-data has not acknowledged is sent again after the restart.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

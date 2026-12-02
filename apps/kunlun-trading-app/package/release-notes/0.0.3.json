@@ -1,0 +1,4 @@
+{
+  "en": "New positions, plan (risk levels, intraday P&L) and tasks tabs; established and liquidation cost; instrument names and trading rules; amend by cancel and new, key shortcuts and quantity percentages; drag the price axis to zoom, a line for the day's average fill cost, adjustable volume profile; order list filters and resizable bottom tabs; a connection light and the instrument count in the status bar. When port 8888 cannot be reached, the App tries the backup ports 8889 and 8890. The App checks for updates at start and marks Settings when a newer version exists (KUNLUN_GUI_UPDATE_CHECK=0 in .env turns this off).",
+  "zh-CN": "新增持仓、计划（风控等级、当日盈亏）与任务页；显示建仓成本与平仓成本；显示商品名称与交易规则；改单（撤单后重下）、快捷键与数量百分比；拖动价格轴缩放图表、当日成交均价线、成交量分布参数可调；委托列表筛选，底部分页可拖动调整高度；状态栏显示连接灯与商品数。连不上 8888 端口时，自动改连备用端口 8889、8890。启动时自动检查更新，有新版本时在“设置”上提示（在 .env 设 KUNLUN_GUI_UPDATE_CHECK=0 可关闭）。"
+}

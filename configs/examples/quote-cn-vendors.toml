@@ -1,0 +1,92 @@
+# Example: kunlun-quote with HTTP market-data sources (structure only).
+#
+# These sections point kunlun-quote at HTTP K-line endpoints, instrument-master endpoints and the
+# exchanges' calendar sites. Every endpoint below is a placeholder (<...>): kunlun ships no
+# data-source address and kunlun-quote has no endpoint defaults. Obtain the endpoints yourself.
+# Before you use one, check the terms of use of the site that serves it, and make sure you hold
+# the rights to the data you fetch and to anything you pass on (the gateway pushes bars to its
+# clients). The kunlun project is not affiliated with these sites or exchanges; their endpoints
+# are not public APIs and may change or refuse access at any time, and the data comes without
+# any guarantee of being correct, timely or complete.
+#
+# The vendor sources (kind tencent, eastmoney and sina; the instrument master's eastmoney and sina
+# sources and the eastmoney ex-dividend list) are compiled only with the cargo feature
+# cn-vendor-sources; a build without it refuses this configuration at startup:
+#   cargo build --release -p kunlun-quote --features cn-vendor-sources
+# scripts/dev/prepare-host.sh and start-all pass KUNLUN_CARGO_FEATURES (for example
+# kunlun-quote/cn-vendor-sources) to cargo build. The exchange sources (sse for the after-close
+# revision, the trading calendar's sites) need no feature.
+#
+# Use: copy configs/dev to a directory of your own, replace the sections of the same names in its
+# quote/quote.toml with the ones below, fill in the placeholders, and point KUNLUN_CONFIG_DIR at
+# that directory. Keys left out take their defaults (docs/configuration.md, kunlun-quote).
+
+[markets.cna.source]
+# The primary source (rank 0), then the ranked fallbacks: a request a source fails, or cannot take
+# while its breaker is open, goes on to the next one.
+kind = "tencent"
+fallback = ["eastmoney", "sina"]
+request_timeout_ms = 5000
+history_timeout_ms = 60000
+# The default User-Agent names the service, its version and the project:
+# user_agent = "kunlun-quote/<version> (+https://github.com/fatfingererr/kunlun)"
+
+[markets.cna.source.tencent]
+base_url = "<tencent-kline-endpoint>"
+# Empty sends no Referer.
+referer = ""
+
+[markets.cna.source.eastmoney]
+base_url = "<eastmoney-kline-endpoint>"
+referer = ""
+# A source's own request timeout, below the shared one.
+request_timeout_ms = 2000
+
+[markets.cna.source.sina]
+base_url = "<sina-kline-endpoint>"
+referer = ""
+
+# The exchange's own 5-minute bars of the Shanghai-listed symbols: never in the chain; used by
+# [markets.cna.revise] and by kunlun-quote bars-refetch --source sse.
+[markets.cna.source.sse]
+base_url = "<sse-five-minute-bar-endpoint>"
+
+# A source that refuses often can pause longer than the others ([markets.cna.breaker] holds the
+# shared settings).
+[markets.cna.breaker.eastmoney]
+backoff_initial_s = 300
+backoff_max_s = 3600
+
+# The day's Shanghai bars revised by the exchange's own bars after the close.
+[markets.cna.revise]
+enabled = true
+source = "sse"
+at = "15:20"
+retry_s = 600
+give_up_at = "18:00"
+
+# The daily instrument master from the vendor lists (the file source reads recorded lists).
+[markets.cna.instruments]
+enabled = true
+source = "eastmoney"
+fallback = "sina"
+exdiv = "eastmoney"
+min_rows = 4000
+
+[markets.cna.instruments.eastmoney]
+clist_url = "<eastmoney-list-endpoint>"
+exdiv_url = "<eastmoney-ex-dividend-endpoint>"
+referer = ""
+exdiv_referer = ""
+
+[markets.cna.instruments.sina]
+node_url = "<sina-node-list-endpoint>"
+referer = ""
+
+# The trading calendar crawled from the exchanges' holiday notices and month calendar.
+[calendar]
+enabled = true
+crawl = true
+sse_list_url = "<sse-holiday-list-page>"
+sse_base_url = "<sse-site-root>"
+szse_month_url = "<szse-month-calendar-endpoint>?month={month}"

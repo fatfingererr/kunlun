@@ -1,0 +1,43 @@
+[package]
+name = "kunlun-order"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun order service: receives orders from account, determines the market, hands them to the simulation engine, and sends reports to reply over FIX"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_order"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-order"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["concurrency", "logging-init", "timezone", "fix-protocol"] }
+kunlun-sim-core = { workspace = true }
+kunlun-sim-fx = { workspace = true }
+kunlun-sim-cna = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+clap = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+parking_lot = { workspace = true }
+crc32fast = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -1,0 +1,41 @@
+[package]
+name = "kunlun-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun command-line client: log in via the gateway (TLS), place orders, query, and print reports; run manager operations against kunlun-system"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-cli"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-client = { workspace = true }
+kunlun-manager-client = { workspace = true }
+kunlun-common = { workspace = true, features = ["fix-protocol", "timezone"] }
+chrono = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "fix-protocol"] }
+kunlun-dispatch = { path = "../../services/dispatch" }
+kunlun-gateway = { path = "../../services/gateway" }
+argon2 = { workspace = true }
+bytes = { workspace = true }
+tempfile = { workspace = true }
+kunlun-manager-client = { workspace = true, features = ["testkit"] }

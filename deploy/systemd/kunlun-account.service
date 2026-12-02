@@ -1,0 +1,37 @@
+# kunlun-account: order-entry gate, order IDs, sharded risk managements, and order/report caches (host B).
+#
+# Use only when [launcher] enabled = false in system.toml. When the launcher is enabled, kunlun-system starts
+# this service; do not enable both units because ports 9101 and 9100 will conflict. See deploy/README.md.
+# Public ports: none. K4 on 9101 and the admin interface on 9100 bind to loopback only.
+
+[Unit]
+Description=kunlun account and risk service (host B)
+After=network-online.target time-sync.target kunlun-system.service kunlun-data.service kunlun-position.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and client secrets referenced as ${...} by the configs (template:
+# .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-account --config /opt/kunlun/configs/account/account.toml
+Restart=on-failure
+RestartSec=2s
+# SIGTERM stops intake and flushes the WAL according to [shutdown].
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

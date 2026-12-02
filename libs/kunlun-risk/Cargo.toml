@@ -1,0 +1,36 @@
+[package]
+name = "kunlun-risk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun account risk engine: daily limit pools per currency, inventory levels per symbol, market rules, write-ahead log, snapshots and the risk-wal tool"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_risk"
+path = "src/lib.rs"
+
+[[bin]]
+name = "risk-wal"
+path = "src/bin/risk-wal.rs"
+
+[dependencies]
+kunlun-common = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+memmap2 = { workspace = true }
+crc32fast = { workspace = true }
+clap = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+toml = { workspace = true }

@@ -1,0 +1,4 @@
+{
+  "en": "The login screen asks only for the account and the password: the server address and the CA certificate come with the package (connection.env and certs/ca.pem) and are no longer set in the App or in .env. When the CA certificate is missing or cannot be used, the login card says why; put the certificate back and log in again. After a certificate failure, logging in and checking for updates wait 20 seconds. About shows the server and the CA certificate.",
+  "zh-CN": "登录界面只需输入账号和密码：服务器地址与 CA 证书随安装包提供（connection.env 与 certs/ca.pem），不再在程序或 .env 中设置。CA 证书缺失或无法使用时，登录界面会说明原因；放回证书后再次登录即可。证书验证失败后，登录与检查更新需等待 20 秒。“关于”显示服务器与 CA 证书。"
+}

@@ -1,0 +1,36 @@
+# The build context needs only source code, Cargo.toml/Cargo.lock, and configuration templates
+.git
+.claude
+thoughts
+.vscode
+rustc-ice-*.txt
+target
+dist
+logs
+data
+**/*.rs.bk
+**/__pycache__
+*.log
+# The manager-app is a Windows desktop App with a workspace of its own (excluded from the root
+# workspace); its sources, node_modules and Tauri build output are not part of the image
+apps/kunlun-manager-app
+
+# Certificates and private keys must never enter the image
+*.pfx
+*.p12
+*.key
+*.pem
+private
+
+# Local environment files with secrets never enter the image, nor do the App connection profiles
+# with gateway addresses; the templates are kept
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+!.env.example
+!**/*.env.example
+
+# Release settings of this machine
+scripts/dev/release.local.ps1

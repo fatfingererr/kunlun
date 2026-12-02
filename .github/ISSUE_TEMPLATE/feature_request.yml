@@ -1,0 +1,54 @@
+name: Feature request / 功能建议
+description: Suggest a change or a new feature. / 建议一项改动或新功能。
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kunlun is maintained by one person on a best-effort basis; larger changes are discussed in an issue before any pull request (see [CONTRIBUTING.md](https://github.com/fatfingererr/kunlun/blob/master/CONTRIBUTING.md)).
+        昆仑由一位维护者尽力维护；较大的改动请先在 issue 中讨论，再提交拉取请求（见 [CONTRIBUTING.zh-CN.md](https://github.com/fatfingererr/kunlun/blob/master/CONTRIBUTING.zh-CN.md)）。
+
+        Answer in English or Simplified Chinese. / 可以用英文或简体中文填写。
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / 组件
+      multiple: true
+      options:
+        - Services / 服务
+        - Kunlun Trading Terminal (trading App) / 昆仑交易终端
+        - Kunlun Manager (manager App) / 昆仑经理人
+        - SDKs / SDK
+        - Command-line tools / 命令行工具
+        - Scripts, deployment, Docker / 脚本、部署、Docker
+        - Documentation / 文档
+        - Other / 其他
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 要解决的问题
+      description: What you are trying to do and what is missing or hard today. / 你想做什么，目前缺少什么或哪里不方便。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal / 建议方案
+      description: >-
+        How it could work: behaviour, configuration, protocol or interface changes.
+        / 可能的做法：行为、配置、协议或界面的改动。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / 其他方案
+      description: Other ways you considered, and workarounds you use now. / 考虑过的其他做法，以及目前的变通办法。
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution / 贡献
+      options:
+        - label: I would like to work on this myself. / 我愿意自己实现。

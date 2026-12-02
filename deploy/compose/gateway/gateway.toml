@@ -1,0 +1,121 @@
+# kunlun-gateway configuration for docker-compose.dev.yml (simulated host A).
+#
+# Matches configs/dev/gateway/gateway.toml except that dispatch, [bars] and [instruments] data_addr,
+# [manager] system_addr and [client_update] system_addr point to host B on the front network, [market]
+# quote_addr to kunlun-quote on host C over the back network (two slots, as between hosts), and
+# [instruments] and [client_update] are off.
+# The container working directory is /opt/kunlun; the development CA certificate is written to
+# /opt/kunlun/logs/gateway-dev-ca.pem.
+
+[gateway]
+bind = "0.0.0.0:8888"
+# Backup listeners on the host of bind (docker-compose.dev.yml publishes them as 127.0.0.1:8889 and :8890).
+backup_ports = [8889, 8890]
+handshake_timeout_ms = 10000
+max_frame_bytes = 65536
+
+[tls]
+enabled = true
+# Fixed certificate when both variables are set in the container environment (paths inside the container,
+# see deploy/compose/README.md); otherwise development mode below.
+cert_path = '${KUNLUN_TLS_CERT:-}'
+key_path = '${KUNLUN_TLS_KEY:-}'
+# Development mode: generate a self-signed CA and server certificate at startup; private keys remain in memory.
+dev_self_signed = true
+dev_subject_alt_names = ["localhost", "127.0.0.1"]
+dev_ca_file = "gateway-dev-ca.pem"
+
+[dispatch]
+# Host B (kunlun-b) on the front network. Dispatch [relay] allowed_peers must include this host, 192.0.2.10.
+addr = "192.0.2.20:8080"
+connect_timeout_ms = 3000
+
+[guard]
+max_connections = 1000
+per_ip_max_concurrent = 20
+per_ip_new_per_sec = 10
+trusted_ips = []
+# Failures that ban the source: protocol failures and manager logins refused for their credentials.
+ban_after_failures = 5
+ban_secs = 300
+failure_window_secs = 60
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+dir = "logs"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[market]
+enabled = true
+# Host C (kunlun-c) on the back network. Its quote [listener] allowed_peers must include this host, 203.0.113.10.
+quote_addr = "203.0.113.30:9130"
+subscriber = "gateway"
+resync_ms = 60000
+request_timeout_ms = 3000
+client_keepalive = { idle_s = 30, interval_s = 10, retries = 3 }
+max_symbols_per_connection = 20
+max_requests_per_sec = 5
+require_market_permission = false
+
+[redundant_channel.overrides.gateway_quote]
+ack_model = "cumulative"
+slot_count = 2
+
+[bars]
+enabled = true
+# Host B (kunlun-b) on the front network. Its data [ingest] allowed_peers must include this host, 192.0.2.10.
+# Compose data has no bar store ([bars] source = "none"), so pages are answered "unavailable".
+data_addr = "192.0.2.20:9110"
+request_timeout_ms = 5000
+default_limit = 500
+max_limit = 1000
+max_page_bytes = 49152
+max_inflight_per_session = 1
+max_pages_per_sec = 2
+
+[redundant_channel.overrides.gateway_data]
+ack_model = "cumulative"
+slot_count = 2
+
+# Instrument master pages and notices, off in this template: switch it on once kunlun-data reads the master
+# (its [instruments] source) and kunlun-quote fetches it ([markets.cna.instruments]); while off an instrument
+# request is answered with 4004, which the trading App shows as "the server provides no instrument master".
+[instruments]
+enabled = false
+# Host B (kunlun-b) on the front network, like [bars] data_addr.
+data_addr = "192.0.2.20:9110"
+request_timeout_ms = 5000
+max_page_bytes = 49152
+max_inflight_per_session = 1
+max_pages_per_sec = 2
+
+# The fill history of the logged-in account (0x24), read from kunlun-data's position_fill (filled by
+# kunlun-position); while off a fill request is answered with 4004 and the trading App shows the
+# fills of the execution reports only.
+[fills]
+enabled = false
+# Host B (kunlun-b) on the front network, like [bars] data_addr.
+data_addr = "192.0.2.20:9110"
+request_timeout_ms = 5000
+max_page_bytes = 49152
+max_inflight_per_session = 1
+max_pages_per_sec = 5
+
+[manager]
+enabled = true
+# Host B (kunlun-b) on the front network. Its system [manager] allowed_peers must include this host, 192.0.2.10.
+system_addr = "192.0.2.20:7778"
+connect_timeout_ms = 3000
+
+# Trading-App updates, off in this template: switch it on after kunlun-system serves [client_update] (deploy
+# kunlun-system first, then the gateway, then release the App); while off an update hello is answered with
+# E4004 (not_served).
+[client_update]
+enabled = false
+# Host B (kunlun-b) on the front network. Its system [client_update] allowed_peers must include this host, 192.0.2.10.
+system_addr = "192.0.2.20:7780"
+connect_timeout_ms = 3000

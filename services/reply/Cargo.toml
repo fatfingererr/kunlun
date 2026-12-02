@@ -1,0 +1,39 @@
+[package]
+name = "kunlun-reply"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun reply service: receives FIX replies, validates them, assigns reply_seq, then forwards to dispatch"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_reply"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-reply"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["concurrency", "logging-init", "fix-protocol"] }
+tokio = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+socket2 = { workspace = true }

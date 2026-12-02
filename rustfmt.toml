@@ -1,0 +1,5 @@
+# Formatting of every Rust crate in this repository, the manager App's Tauri shell
+# (apps/kunlun-manager-app/src-tauri) included: rustfmt looks for this file in the parent directories.
+# Stable options only, so `cargo fmt` on the stable toolchain gives the same result.
+edition = "2021"
+max_width = 120

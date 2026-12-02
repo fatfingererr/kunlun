@@ -1,0 +1,206 @@
+# kunlun-order development configuration
+#
+# Launch: kunlun-order --config configs/dev/order/order.toml
+# Without --config it reads $KUNLUN_CONFIG_DIR/order/order.toml (default ./configs/dev).
+#
+# Host addresses come from environment variables (process environment or `.env`, see
+# .env.example); each falls back to 127.0.0.1 so a single-host setup needs no `.env`:
+#   KUNLUN_PROXY_HOST  IP of the proxy host running reply, account and kunlun-system
+# kunlun-quote runs on the same host (127.0.0.1:9130) and starts before order.
+
+[order]
+# Listen address shared by K5 (account -> order envelope) and K8 (system -> order Ver=6 heartbeat)
+bind = "0.0.0.0:9999"
+# Only these sources may connect: this host and the proxy host (account, kunlun-system); any
+# other connection is closed before a byte is read. An empty array means no source restriction.
+allowed_peers = ["127.0.0.1", "${KUNLUN_PROXY_HOST:-127.0.0.1}"]
+# Root directory of the day's journals ({data_dir}/{fx|cna}/{YYYYMMDD}.journal) and of the cached
+# trading calendar ([calendar] cache_dir)
+data_dir = "./data/order"
+# Reject every Nth business message with an envelope Reject; 0 disables this (used to test upstream reject handling)
+fault_reject_every_n = 0
+# Deadline for a new connection to send its first frame (milliseconds)
+first_frame_timeout_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+# Time to wait for the engines and report pipeline to drain after intake stops
+drain_ms = 300
+
+[heartbeat]
+# Reply with Alive when Start/Alive is received
+reply_alive = true
+
+# Per-market stop times (market local time); at each stop time a Stop is sent to all heartbeat connections. Unlisted markets never receive one.
+[heartbeat.stop_times]
+# fx = "16:59"
+# cna = "15:00"
+
+# Symbol -> market; values may be fx, cna, cna.sse, cna.szse (XSHG/XSHE are also accepted as exchanges).
+# Resolution order: this table -> code shape (6 digits = A-share, 6 ISO 4217 letters = FX) -> instrument file (reserved).
+[router.symbol_overrides]
+XAUUSD = "fx"
+"510300" = "cna.sse"
+"159915" = "cna.szse"
+
+[engine.fx]
+enabled = true
+fill_delay_ms = 0
+partial_fill_pct = 100
+complete_partial = true
+session_check = false
+queue_capacity = 4096
+day_check_interval_ms = 1000
+
+# Reference prices: for configured symbols, limit orders must reach the price to fill and market orders fill at the reference price
+[engine.fx.reference_prices]
+# EURUSD = "1.08450"
+
+[engine.fx.chaos]
+enabled = false
+seed = 42
+reject_weight = 30
+new_only_weight = 30
+new_and_filled_weight = 40
+
+[engine.cna]
+enabled = true
+# instant (program default): fill on acknowledgment, a limit order at its limit price (market
+# orders need a reference price below); quote_bar: fill when complete 5-minute bars of
+# kunlun-quote reach the order ([engine.cna.quote_bar], [quote_link], [calendar]). The template
+# fills at once: its quote service serves recorded bars of past days only. Outside 09:29-14:55
+# Shanghai time on trading days account's off-hours queue holds A-share orders until 09:29 of the
+# next trading day (account.toml [offhours_queue]).
+fill_mode = "instant"
+# fill_delay_ms, partial_fill_pct, complete_partial and reference_prices apply to instant only
+fill_delay_ms = 0
+partial_fill_pct = 100
+complete_partial = true
+session_check = false
+queue_capacity = 4096
+day_check_interval_ms = 1000
+
+[engine.cna.reference_prices]
+
+[engine.cna.chaos]
+enabled = false
+seed = 42
+reject_weight = 30
+new_only_weight = 30
+new_and_filled_weight = 40
+
+# Bar-driven matching: a limit order fills when a complete bar that started after its acceptance
+# touches the limit, up to the bar's volume (one pool per bar and side, shared by price then time
+# priority, rounded to the lot). It fills at the bar's open when the bar opened better than the
+# limit, otherwise at the limit, never worse.
+[engine.cna.quote_bar]
+# touch: buy limit >= low, sell limit <= high; conservative: buy limit >= high, sell limit <= low
+rule = "touch"
+final_only = true
+# IOC/FOK decide on the latest complete bar's close when it is at most this old (milliseconds)
+ioc_max_bar_age_ms = 600000
+volume_limit = true
+max_participation_pct = 100
+# bar_reference: day market orders take each bar's least favourable price, IOC/FOK the latest close; reject: refuse them
+market_order = "bar_reference"
+# New orders are accepted on trading days from the first to before the second time (Shanghai)
+entry_window = ["09:15", "14:55"]
+# Day orders expire on the quote service's session close, and at this time at the latest
+expire_deadline = "15:30"
+cancel_mode = "immediate"
+# Fallback exchange holidays shared with kunlun-quote (relative to this file): with [calendar]
+# source = "quote" only the years kunlun-quote's calendar does not cover come from this file
+holidays_file = "../quote/cna_holidays.txt"
+
+[report]
+# reply's K6a address
+reply_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:4880"
+sender_comp_id_fx = "KUNLUN-FX"
+sender_comp_id_cna = "KUNLUN-CNA"
+target_comp_id = "KUNLUN-ORD"
+client_role = "order"
+# Deadline for reports to be sent and acked by reply during shutdown (milliseconds)
+shutdown_flush_ms = 3000
+
+[journal]
+# Minimum interval between two fsyncs (milliseconds); inbound-only records are also flushed on this cadence
+group_commit_ms = 50
+fsync = true
+
+# K19: order -> quote (same host). The subscribed symbols are those with resting quote_bar orders.
+[quote_link]
+enabled = true
+addr = "127.0.0.1:9130"
+subscriber = "order-cna"
+# Reconciling sync interval (milliseconds); not a lease: subscriptions last until removed
+resync_ms = 60000
+request_timeout_ms = 3000
+
+# Trading calendar: quote = kunlun-quote's calendar over [quote_link] (K19), kept in
+# {[order] data_dir}/{cache_dir}; the holiday file only covers years the calendar does not.
+# file = [engine.cna.quote_bar] holidays_file alone. Read with fill_mode = "quote_bar" only (the
+# instant engine checks no holidays; order logs that the calendar is not followed).
+[calendar]
+source = "quote"
+cache_dir = "calendar"
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100000
+reconnect_backoff_max_us = 5000000
+writer_mpsc_capacity = 512
+outbox_high_water_bytes = 67108864
+outbox_deadline_ms = 30000
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+# K5: account -> order (order is the server; ack batching parameters are taken from here)
+[redundant_channel.overrides.order_forward]
+ack_model = "resend"
+resend_retention_ms = 30000
+slot_count = 2
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+# K6a: order -> reply (order is the client)
+[redundant_channel.overrides.reply_intake]
+ack_model = "cumulative"
+slot_count = 2
+
+# K19: order -> quote (order is the client)
+[redundant_channel.overrides.order_quote]
+ack_model = "cumulative"
+slot_count = 1
+
+[markets.fx]
+market = "fx"
+timezone = "America/New_York"
+day_cutoff = "17:00"
+price_scale = 5
+quote_ccy_scales = { JPY = 3 }
+buy_lot_size = 1
+sell_lot_size = 1
+trading_weekdays = [1, 2, 3, 4, 5]
+replace_supported = true
+
+[markets.cna]
+market = "cna"
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+price_scale = 2
+buy_lot_size = 100
+sell_lot_size = 1
+trading_weekdays = [1, 2, 3, 4, 5]
+replace_supported = false
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]

@@ -1,0 +1,47 @@
+[package]
+name = "kunlun-dispatch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun dispatch service: client sessions, account link (K4), and reply ingress (K6b)"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_dispatch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-dispatch"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "fix-protocol"] }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+dashmap = { workspace = true }
+parking_lot = { workspace = true }
+clap = { workspace = true }
+rand = { workspace = true }
+hyper = { workspace = true }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
+
+[dev-dependencies]
+argon2 = { workspace = true }
+rcgen = { workspace = true }
+tempfile = { workspace = true }

@@ -1,0 +1,213 @@
+# Development configuration for kunlun-data (proxy host).
+#
+# Start with: kunlun-data --config configs/dev/data/data.toml
+# Check the database with: kunlun-data db-check --config configs/dev/data/data.toml
+# Omitted fields use application defaults; misspelled field names fail validation at startup.
+#
+# Database settings come from environment variables (process environment or `.env`, see
+# .env.example). Every variable except the password has a default:
+#   KUNLUN_DB_BACKEND      sqlite (default) or mysql
+#   KUNLUN_DB_HOST         MySQL host
+#   KUNLUN_DB_PORT         MySQL port
+#   KUNLUN_DB_NAME         MySQL database
+#   KUNLUN_DB_USER         MySQL user
+#   KUNLUN_DB_PASSWORD     MySQL password (required, no default; ignored by the SQLite backend)
+#   KUNLUN_DB_SSL_MODE     disabled, preferred, required (default), verify_ca, verify_identity
+#   KUNLUN_DB_SQLITE_PATH  SQLite file, relative to the working directory
+# When the database cannot be reached, kunlun-data still starts: /ready answers 503 with the
+# reason, the connection is retried in the background, and log and audit batches go to the
+# spool (see [spool]) until the database is back.
+#
+# Other variables used here (each with a default):
+#   KUNLUN_GATEWAY_HOST          IP of the gateway host as seen from this host ([ingest] allowed_peers)
+#   KUNLUN_QUOTE_DB_NAME         kunlun-quote's MySQL database ([bars] and [instruments] database)
+#   KUNLUN_QUOTE_DB_SQLITE_PATH  kunlun-quote's SQLite file when it runs on this host ([bars] and
+#                                [instruments] sqlite_path)
+#   KUNLUN_SYSTEM_DB_*           the system domain's database kunlun_system ([system_store]):
+#                                BACKEND sqlite (default) or mysql, HOST, PORT, NAME, USER,
+#                                PASSWORD (mysql only), SSL_MODE, SQLITE_PATH, BUFFER_PATH
+
+[data]
+# Local files: spool, dead letters, and the default SQLite file.
+data_dir = "./data/data"
+# Counter logging interval in milliseconds; 0 disables output.
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[database]
+backend = "${KUNLUN_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_DB_PORT:-3306}
+name = "${KUNLUN_DB_NAME:-kunlun}"
+user = "${KUNLUN_DB_USER:-kunlun}"
+password = "${KUNLUN_DB_PASSWORD}"
+ssl_mode = "${KUNLUN_DB_SSL_MODE:-required}"
+sqlite_path = "${KUNLUN_DB_SQLITE_PATH:-./data/data/kunlun.sqlite3}"
+# MySQL pool size; SQLite always uses a single connection.
+max_connections = 8
+acquire_timeout_ms = 3000
+# Reconnect delay: starts here and doubles after each failure up to the maximum.
+connect_retry_initial_ms = 500
+connect_retry_max_ms = 10000
+# false: only verify that every migration is applied (service account without DDL rights);
+# exit with code 6 when one is missing.
+run_migrations = true
+health_check_interval_ms = 5000
+
+# K11 log and audit intake; K23 data queries and K17 position records share the listener.
+[ingest]
+# Open to other hosts; only the sources in allowed_peers may send (the local services, and the
+# gateway host for bar queries). An empty list would let any source that reaches the port in.
+bind = "0.0.0.0:9110"
+allowed_peers = ["127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+queue_capacity_rows = 65536
+# Longer text values are truncated and flagged.
+max_text_bytes = 65536
+
+[writer]
+batch_max_rows = 500
+flush_interval_ms = 200
+# After this long of failed inserts a batch goes to the spool and is acknowledged; later batches
+# go there after a single failed attempt until the database is back. Without a spool (or with a
+# full one) the writer reports "holding" on /ready instead: acknowledgments stay held (senders
+# keep the payloads) and retries continue.
+max_retry_ms = 5000
+# Drop rows whose (boot_id, seq) is already stored.
+dedup = true
+
+# Local JSONL files under <data_dir>/spool for batches the database cannot take; replayed (and
+# deleted) once the database is ready again. Files left from an earlier run are replayed even
+# with enabled = false.
+[spool]
+enabled = true
+# 1 GiB for all files together; when full, intake stops acknowledging (backpressure) instead of
+# growing further. A writer batch is spooled whole, so keep this far above one batch.
+max_bytes = 1073741824
+# Rows per insert transaction while replaying.
+replay_batch_rows = 1000
+
+[retention]
+# Rows are deleted by event time (ts_us), purge_batch_rows per statement with a short pause in
+# between; on SQLite the freed pages are given back to the file system afterwards.
+log_days = 30
+# 0 keeps audit rows forever.
+audit_days = 0
+# Dead-letter directories (<data_dir>/dead-letter/YYYYMMDD) to keep; 0 keeps them forever.
+dead_letter_days = 30
+# kunlun-position's PnL history samples (position_pnl_history, by sample time) to keep; 0 keeps
+# them forever. Fills, FIFO matches, latest PnL, marks, and end-of-day lots are never deleted.
+position_history_days = 90
+purge_interval_ms = 3600000
+purge_batch_rows = 10000
+
+# Data queries (0x11) from the gateway (K23): each answered by a task of its own beside the log
+# intake, never in its way.
+[query]
+enabled = true
+# Queries running at once; more wait for a turn.
+max_concurrent = 4
+# Time a query may take from arrival to answer, waiting included; slower ones are answered as
+# unavailable.
+timeout_ms = 5000
+
+# Where bar queries read kunlun-quote's 5-minute bars (quote_cna_bar):
+#   mysql_cross_db  kunlun-quote's database on this service's MySQL instance, read with this
+#                   service's own connection; needs GRANT SELECT ON kunlun_quote.* TO 'kunlun'@'%'.
+#                   With the SQLite backend there is no MySQL to read: bar queries are unavailable.
+#   sqlite_file     kunlun-quote's SQLite file, opened read-only; only when kunlun-quote runs on
+#                   this host (single-host development, the template: kunlun-quote's default
+#                   store is that file, the same KUNLUN_QUOTE_DB_SQLITE_PATH).
+#   none            no bar store: bar queries are answered as unavailable.
+[bars]
+source = "sqlite_file"
+database = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+# Lowest version of kunlun-quote's schema (its _quote_migrations table) the queries understand.
+required_schema_version = 2
+
+# Where the instrument master queries (cna_instrument_days, cna_instruments: the gateway's
+# instrument pages over K23, kunlun-system's instrument.* manager operations over K12) read
+# kunlun-quote's daily instrument master (quote_instrument_day, quote_cna_instrument). The same
+# choices and grant as [bars]; none answers every such query as unavailable (the gateway passes
+# that on, kunlun-system answers E4004).
+[instruments]
+source = "sqlite_file"
+database = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+# The instrument tables exist from version 4 of kunlun-quote's schema on.
+required_schema_version = 4
+# Most rows of one page (the gateway's byte budget may cut a page shorter).
+max_rows = 2000
+
+# /health, /ready, /metrics; loopback only.
+[admin]
+bind = "127.0.0.1:9111"
+
+# The system store of kunlun-system (same host): K28 write sets (0x18) and system_* queries (0x11)
+# on the [ingest] listener. The system domain's database kunlun_system is kept here; kunlun-system
+# never connects to it. With backend "mysql" a remote MySQL server is the primary and the buffer below takes the
+# write sets while it is unreachable (queryable, replayed in order once it is back); with
+# "sqlite" a local file is the primary.
+[system_store]
+enabled = true
+# Only kunlun-system on this host may write.
+allowed_peers = ["127.0.0.1", "::1"]
+buffer_path = "${KUNLUN_SYSTEM_DB_BUFFER_PATH:-./data/data/system-buffer.sqlite3}"
+# A commit on the remote primary without an answer for this long goes to the buffer instead.
+nas_write_timeout_ms = 3000
+# At start, how long to wait for the remote primary before buffering.
+start_wait_ms = 5000
+# Probes of the remote primary (and reconnects) while it is unreachable.
+probe_interval_ms = 5000
+# Write sets per transaction on the remote primary while the buffer is replayed.
+replay_batch = 50
+# Pause after a failed storage check or a refused replay before trying again.
+check_retry_ms = 60000
+# Buffering this long logs one error.
+alert_after_ms = 1800000
+max_write_set_bytes = 4194304
+query_timeout_ms = 4000
+
+# kunlun_system: only kunlun-data reads the KUNLUN_SYSTEM_DB_* variables. The account on the remote MySQL
+# primary (kunlun_sys) needs rights on kunlun_system only.
+[system_store.database]
+backend = "${KUNLUN_SYSTEM_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_SYSTEM_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_SYSTEM_DB_PORT:-3306}
+name = "${KUNLUN_SYSTEM_DB_NAME:-kunlun_system}"
+user = "${KUNLUN_SYSTEM_DB_USER:-kunlun_sys}"
+# Read only by the mysql backend.
+password = "${KUNLUN_SYSTEM_DB_PASSWORD:-}"
+ssl_mode = "${KUNLUN_SYSTEM_DB_SSL_MODE:-required}"
+sqlite_path = "${KUNLUN_SYSTEM_DB_SQLITE_PATH:-./data/data/system.sqlite3}"
+max_connections = 4
+acquire_timeout_ms = 3000
+health_check_interval_ms = 5000
+run_migrations = true
+
+# Shutdown: stop intake and give the writer up to grace_ms to store and acknowledge what it holds;
+# whatever is still unstored then goes to the spool and is acknowledged. With the spool disabled
+# or full, senders resend what is still unacknowledged after they reconnect.
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+ack_batch_size = 64
+ack_batch_interval_ms = 20
+
+# K17: kunlun-position's records (fills, FIFO matches, PnL, marks, end-of-day lots) on the same
+# listener; acknowledged once stored or spooled, with the acknowledgment batching above.
+[redundant_channel.overrides.position_data]
+ack_model = "cumulative"
+slot_count = 1
+
+# kunlun-system's K28 write sets and system_* queries on the same listener; each answered after its
+# commit, one write in flight.
+[redundant_channel.overrides.system_store]
+ack_model = "cumulative"
+slot_count = 1

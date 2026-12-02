@@ -1,0 +1,58 @@
+[package]
+name = "kunlun-trading-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun desktop trading app: TLS login, single orders, replace and cancel, the live price of the order's A-share symbol, a 5-minute bar chart, order and reply lists, notifications, and an English or Simplified Chinese interface with embedded fonts"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "kunlun-trading-app"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-client = { workspace = true, features = ["blocking", "update"] }
+# tls-inspect: the check of the CA certificate before a login
+kunlun-common = { workspace = true, features = ["logging-init", "timezone", "client-update", "tls-inspect"] }
+chrono = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+# Screenshots and table exports saved as PNG
+image = { workspace = true }
+# The table exports' text, drawn with the embedded fonts
+ab_glyph = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-appender = { workspace = true }
+# `.update/state.json`, and the SHA-256 of files while they download
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+# Free disk space before an update is downloaded
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+kunlun-common = { workspace = true, features = ["logging-init", "timezone", "fix-protocol", "tls-cert"] }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls = { workspace = true }
+rustls-pemfile = { workspace = true }
+futures = { workspace = true }
+tempfile = { workspace = true }
+bytes = { workspace = true }
+# Signs the releases of the update tests
+minisign = { workspace = true }

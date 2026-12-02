@@ -1,0 +1,48 @@
+# cargo-deny configuration of the manager App's Tauri shell, a Cargo workspace of its own with its
+# own lock file. It follows the repository's deny.toml and also allows MPL-2.0, the license of
+# crates the WebView stack brings in (CSS parsing and selector matching, directory lookup). They
+# are used unmodified, as published crates; THIRD_PARTY_LICENSES.html of the App's packages names
+# each of them with its version and source repository.
+# Docs: https://embarkstudios.github.io/cargo-deny/
+
+[advisories]
+version = 2
+
+[licenses]
+# Allowed licenses: the list of the repository's deny.toml plus MPL-2.0
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+]
+# The list is shared with the repository's deny.toml; entries no crate of this workspace uses are fine
+unused-allowed-license = "allow"
+confidence-threshold = 0.8
+
+# Exceptions
+exceptions = [
+    # r-efi uses LGPL-2.1-or-later (UEFI platforms only; does not affect this project)
+    { allow = ["LGPL-2.1-or-later"], crate = "r-efi" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

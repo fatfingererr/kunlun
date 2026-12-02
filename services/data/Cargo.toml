@@ -1,0 +1,44 @@
+[package]
+name = "kunlun-data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun data service: the only service that connects to the shared kunlun database (MySQL or SQLite); owns the connection pool, schema migrations, and the stores behind log, audit, and position intake, answers bar queries from kunlun-quote's bar store (read-only), and keeps the system domain's database kunlun_system for kunlun-system (K28 write sets and system queries; the NAS with a local SQLite buffer, or a local SQLite file)"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_data"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-data"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init"] }
+kunlun-db = { workspace = true }
+kunlun-system-schema = { workspace = true, features = ["db"] }
+bytes = { workspace = true }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+hyper = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+bytes = { workspace = true }
+serial_test = "3"

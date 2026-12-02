@@ -1,0 +1,34 @@
+[package]
+name = "kunlun-system-schema"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "Schema of the system domain database kunlun_system: the table catalog and SCHEMA_VERSION (no database dependency, used by kunlun-system), the write-set rules, and with the `db` feature the MySQL and SQLite migrations that kunlun-data runs"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_system_schema"
+path = "src/lib.rs"
+
+[features]
+default = []
+# The embedded migrations (sqlx and kunlun-db); only kunlun-data, which owns the database, enables it.
+db = ["dep:kunlun-db", "dep:sqlx"]
+
+[dependencies]
+kunlun-common = { workspace = true }
+serde_json = { workspace = true }
+kunlun-db = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde = { workspace = true }
+tokio = { workspace = true }
+tempfile = { workspace = true }

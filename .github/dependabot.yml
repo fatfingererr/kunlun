@@ -1,0 +1,48 @@
+# Weekly dependency updates. Commit messages follow the repository's convention: chore(deps): ...
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The manager App's Tauri shell: a Cargo workspace of its own with its own lock file.
+  - package-ecosystem: cargo
+    directory: /apps/kunlun-manager-app/src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      tauri-shell-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The manager App's web interface (pnpm).
+  - package-ecosystem: npm
+    directory: /apps/kunlun-manager-app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope

@@ -1,0 +1,49 @@
+# kunlun-gateway: Internet client ingress, TLS termination, and connection protection (host A).
+#
+# See deploy/README.md for installation. Start this service last in the C-to-B-to-A startup sequence.
+# If dispatch is unavailable, gateway returns login rejection 6003 to clients and remains running.
+# Manager-app connections (first frame 0x02) are relayed to kunlun-system on host B (K24, port 7778,
+# gateway.toml [manager] system_addr); while it is unreachable they are answered 6003 as well.
+# Trading-App update connections (first frame 0x03) are relayed to kunlun-system on host B (K29, port 7780,
+# gateway.toml [client_update] system_addr) when [client_update] is enabled; otherwise they are answered
+# 4004 (not_served). Enable it only after kunlun-system serves [client_update].
+# Public ports: 8888 (K1, Internet-facing) and the backup listeners of gateway.toml [gateway] backup_ports
+# (8889 and 8890 in the template), which serve exactly as 8888 does; clients try them when 8888 cannot be
+# reached. Open every one of them in the firewall. A port in use by another program stops the service.
+# Install server.pem and server.key from `kunlun-secret tls-cert issue-server` under /opt/kunlun/configs/tls/
+# (private key mode 0640, group kunlun) and point KUNLUN_TLS_CERT / KUNLUN_TLS_KEY in /opt/kunlun/.env at them
+# (gateway.toml [tls] cert_path/key_path). Set dev_self_signed = false in production so that missing
+# certificate variables stop the service instead of falling back to a development CA.
+
+[Unit]
+Description=kunlun Internet gateway service (host A)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and client secrets referenced as ${...} by the configs (template:
+# .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-gateway --config /opt/kunlun/configs/gateway/gateway.toml
+Restart=on-failure
+RestartSec=2s
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+# Each client consumes two sockets: one client connection and one dispatch relay. Size this limit with
+# [guard] max_connections.
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

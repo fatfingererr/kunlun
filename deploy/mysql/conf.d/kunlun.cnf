@@ -1,0 +1,25 @@
+# MySQL server settings for the kunlun test database.
+# mysqld ignores a world-writable option file: where ACLs make new files world-writable, chmod 644 this
+# file (and 755 its directory) first; see deploy/mysql/README.md.
+[mysqld]
+# Character set utf8mb4; the migrations give identifier columns utf8mb4_bin themselves.
+character-set-server       = utf8mb4
+collation-server           = utf8mb4_0900_ai_ci
+# Always UTC (kunlun stores times as UTC microsecond integers).
+default-time-zone          = '+00:00'
+# Encrypted connections only (clients use ssl-mode=required); the container creates a self-signed
+# certificate on first initialization.
+require_secure_transport   = ON
+# Security
+skip-name-resolve
+local_infile               = OFF
+# Resources (a shared host, conservative values)
+max_connections            = 64
+innodb_buffer_pool_size    = 512M
+innodb_flush_log_at_trx_commit = 1
+# A test server needs no binary log (saves disk and I/O); remove this line where point-in-time
+# recovery is required.
+skip-log-bin
+
+[client]
+default-character-set      = utf8mb4

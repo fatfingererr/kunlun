@@ -1,0 +1,215 @@
+# kunlun-account development configuration
+#
+# Launch: kunlun-account --config configs/dev/account/account.toml
+# Relative paths: routes/clients/instruments and the queue's holidays_file are relative to this file's directory;
+# data_dir is relative to the working directory, and [offhours_queue] store_dir and [calendar] cache_dir to data_dir.
+
+[account]
+data_dir = "data/account"           # WAL ({data_dir}/{trading_day}/), audit files ({data_dir}/audit/), cached trading calendar ({data_dir}/calendar/)
+http_bind = "127.0.0.1:9100"        # /healthz, /ready, /admin/query; loopback only
+routes = "routes.toml"
+clients = "../clients.toml"
+instruments = "../instruments.toml"
+trading_day_market = "fx"           # WAL day rollover follows this market's trading day (the FX day rollover covers the entire A-share session)
+audit = true
+
+# K4: dispatch <-> account
+[account_link]
+bind = "127.0.0.1:9101"
+allowed_peers = ["127.0.0.1"]       # an empty array means no source restriction
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+downlink_queue = 65536
+
+# K5 downstream connection monitoring and forwarding queue
+[order_link]
+poll_interval_ms = 500
+down_threshold = 2
+forward_queue = 65536
+
+[shards]
+count = 2                           # accounts are sharded by hashing full_account
+channel_capacity = 10000
+checkpoint_interval_ms = 1000
+
+[wal]
+enabled = true
+fsync_interval_ms = 1000
+
+[limits]
+max_order_qty = 100000000           # per-order quantity limit; 0 means no check
+max_order_notional = 0              # per-order notional limit (in price units); 0 means no check
+query_batch_items = 200
+query_batch_bytes = 49152
+id_wait_ms = 2000
+
+# K7: order_id number ranges and per-market halt control channel
+[system]
+addr = "127.0.0.1:7777"
+boot_wait_ms = 30000
+request_timeout_ms = 3000
+retry_interval_ms = 1000
+prefetch_ratio = 0.1
+drain_timeout_ms = 2500
+
+# The trading view of kunlun-system's daily directory over the [system] connection (K7): every
+# applied publication replaces the order gate's client data while running; new accounts reach
+# their shard by hash. The newest one is kept in last_applied ("" = {data_dir}/directory-trading.json).
+[directory]
+enabled = true
+last_applied = ""
+
+# Master key of the server-assigned ClOrdIDs (FIX tag 11): 64 hex characters from
+# `kunlun-secret clordid-key`, kept in .env, no default. Every account instance serving the
+# same accounts uses the same key; change it only between trading days.
+[clordid]
+key = "${KUNLUN_CLORDID_KEY}"
+
+[markets.fx]
+market = "fx"
+timezone = "America/New_York"
+day_cutoff = "17:00"
+price_scale = 5
+quote_ccy_scales = { JPY = 3 }
+
+[markets.cna]
+market = "cna"
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+price_scale = 2
+buy_lot_size = 100
+replace_supported = false
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]
+
+# Off-hours order queue. Each market lists its direct windows in local time; a window releases
+# release_lead_s before it opens (09:29 for the A-share 09:30 open). Orders outside the direct
+# windows wait in account (OrderStatus 'A' "queued release_at=... day=...") and are released in
+# arrival order through risk to order. The store {data_dir}/{store_dir}/offhours.wal belongs to
+# no trading day and outlives restarts. /admin/query?type=summary shows the schedules
+# (offhours_queue.markets.<market>) and type=queue the waiting orders. The system schedule of a
+# queue market must stay open all day (configs/dev/system/system.toml [markets.cna]).
+[offhours_queue]
+enabled = true                      # master switch; false sends every order straight to order
+store_dir = "queue"                 # relative to [account] data_dir
+fsync_on_append = true              # sync queue, cancel, and amend records before replying
+max_per_account = 200               # queued orders per account
+max_total = 20000                   # queued orders in total
+release_rate_per_sec = 500          # release throttle
+tick_ms = 1000                      # schedule recomputation and blocked-release retry interval
+compact_bytes = 8388608             # compact the store once its records pass this size
+
+# A-share schedule: direct on trading days from 09:29 to 14:55, queued otherwise (weekends and
+# the holidays of the trading calendar below included).
+[offhours_queue.markets.cna]
+enabled = true
+holidays_file = "../quote/cna_holidays.txt"         # fallback shared with order and quote, relative to this file
+release_lead_s = 60                                 # release = open - 60 s = 09:29
+windows = [{ open = "09:30", until = "14:55" }]     # local time; two windows queue the lunch break too
+accept_market_orders = false                        # day market orders are not queued (IOC/FOK never are)
+replace = "follow_market"                           # follow_market | allow | reject
+max_wait_days = 15                                  # farthest release from arrival (calendar days)
+
+# Trading calendar of the off-hours queue: quote = kunlun-quote's calendar over K30 (subscriber
+# "account", no symbols), kept in {[account] data_dir}/{cache_dir}; [offhours_queue.markets.cna]
+# holidays_file then only covers years the calendar does not. KUNLUN_ORDER_HOST is the order host
+# (it runs kunlun-quote). file = the holiday file alone, with no connection to kunlun-quote.
+[calendar]
+source = "quote"
+quote_addr = "${KUNLUN_ORDER_HOST:-127.0.0.1}:9130"
+subscriber = "account"
+resync_ms = 60000
+request_timeout_ms = 3000
+cache_dir = "calendar"
+
+# Risk engine: per account, a daily trading limit per currency (shared by every market whose
+# orders use it) and inventory levels per symbol, set by managers in kunlun-system and carried in
+# the trading view of [directory] (required while a market is tracked). The risk day starts with
+# the first scheduled (08:00 Asia/Shanghai) or catch_up publication of the day: account then asks
+# kunlun-system for the day's cash and positions (risk_baseline), and the tracked markets refuse
+# new orders with 6000 until they arrive. Every shard keeps its engine in
+# {data_dir}/risk/shard-{n}/ (write-ahead log, snapshot, archive/; inspect with risk-wal) and the
+# due risk day in {data_dir}/risk/day.json. Without [risk] every order passes untracked, as with
+# engine = "passthrough"; kunlun-account then answers query kind 10 with 4004.
+[risk]
+engine = "plan"                     # "plan" | "passthrough" (emergency switch: every market off)
+fsync_before_forward = true         # flush the risk log once per batch before its orders are forwarded; false: the shard timer flushes
+snapshot_interval_ms = 60000        # checkpoint (snapshot + new log generation) at least this often while records are written
+snapshot_every_records = 5000       # checkpoint after this many records
+wal_prealloc_mb = 16                # preallocated size of a log file (doubles when full); 1-4096
+retain_days = 10                    # days old log generations stay in archive/
+baseline_retry_ms = 5000            # wait between baseline requests that failed or were not answered yet
+
+# Per market: mode = "off" (orders pass untracked), "shadow" (checked, recorded, holding the limit,
+# never refused: account.risk: shadow.would_reject) or "enforce". A market without a table is off.
+[risk.markets.cna]
+mode = "shadow"
+unlisted_symbol = "block"           # a symbol neither held nor set has levels [0, 0]; "allow": its levels are not checked
+sellable_check = true               # T+1: sells above the quantity held at the baseline (minus the day's sells) are refused (5018)
+market_order = "reject_buy"         # market buys refused (5019), market sells checked for their quantity; "reject": both refused
+fee_reserve_bp = 0                  # basis points added to a buy's amount for fees
+
+[risk.markets.fx]
+mode = "off"
+unlisted_symbol = "block"
+margin_bp = 500                     # margin of the opening part: 5 % of the notional (20 times leverage)
+market_order = "reject"             # FX market orders are refused (5019); the only accepted value
+deduct_unrealized_loss = true       # the baseline cash of a quote currency less the unrealized loss of its FX positions
+
+[risk.markets.fx.margin_overrides]  # margin per currency pair in basis points, overriding margin_bp
+# USDJPY = 300
+
+# K11: business log events and audit records to kunlun-data. Disabled: nothing is sent and no
+# connection is opened. Audit destinations: [account] audit writes JSON Lines files, enabled
+# here stores them in kunlun-data; with both on, every audit event goes to both. While
+# kunlun-data is down, records wait in a bounded queue (overflow is dropped and counted, with a
+# throttled warning); order handling never waits for it.
+[data_log]
+enabled = true
+addr = "127.0.0.1:9110"             # kunlun-data [ingest] bind
+queue_capacity = 100000             # items waiting to be sent; full: dropped and counted, never blocks
+buffer_size = 10000
+delay_timer_ms = 50
+flush_interval_ms = 1000
+max_send_bytes = 8388608
+estimated_event_size_bytes = 1500
+flush_timeout_ms = 3000             # bound of the final flush at shutdown
+stats_interval_ms = 10000
+warning_delay_ms = 5000
+warning_repeat_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+
+# K5: account -> order (RESEND; the connection slot count comes from the endpoint settings in routes.toml)
+[redundant_channel.overrides.order_forward]
+ack_model = "resend"
+resend_retention_ms = 30000
+
+# K7: account -> system (same machine, single connection slot)
+[redundant_channel.overrides.system]
+slot_count = 1
+
+# K11: account -> data (same machine, single connection slot; kunlun-data acknowledges stored rows)
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+slot_count = 1
+
+# K30: account -> quote (cross-host; kunlun-quote answers every request)
+[redundant_channel.overrides.account_quote]
+ack_model = "cumulative"
+slot_count = 2

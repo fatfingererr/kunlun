@@ -1,0 +1,52 @@
+[package]
+name = "kunlun-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "kunlun client SDK: TLS login through the gateway, order entry, queries, market data and bar pages, typed events, heartbeats, automatic reconnect with backfill, report dedup, English/Simplified Chinese descriptions, and the trading-App update client (feature `update`)"
+readme = "README.md"
+keywords = ["trading", "fix", "sdk", "a-share", "fx"]
+categories = ["api-bindings", "finance", "network-programming"]
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_client"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Synchronous facade (`BlockingClient`) that owns its own runtime thread, for GUI and other non-async callers.
+blocking = []
+# Blocking client of the trading-App update protocol (`update`): check, manifest and file downloads.
+update = ["kunlun-common/client-update"]
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["fix-protocol", "timezone"] }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tokio-rustls = { workspace = true }
+rustls = { workspace = true }
+futures = { workspace = true }
+bytes = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "fix-protocol", "timezone"] }
+kunlun-dispatch = { path = "../../../services/dispatch" }
+kunlun-gateway = { path = "../../../services/gateway" }
+# The update tests run kunlun-system's client-update listener in the test process.
+kunlun-system = { path = "../../../services/system" }
+argon2 = { workspace = true }
+tempfile = { workspace = true }
+# Signs the release fixtures of the update tests
+minisign = { workspace = true }
+serde_json = { workspace = true }

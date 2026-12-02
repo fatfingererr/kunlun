@@ -1,0 +1,22 @@
+﻿# Release settings of this machine, read by publish-update.ps1, announce.ps1 and the release CA default of
+# run-client.ps1, run-manager.ps1, pack-client.ps1 and pack-manager.ps1 (scripts\lib\release-local.ps1 describes
+# every key). Copy this file to scripts\dev\release.local.ps1, which git ignores, and replace the placeholders;
+# leave out what this machine does not use. The scripts' parameters take precedence over these values.
+$KunlunRelease = @{
+    # Environments reached over ssh: publish-update.ps1 -Upload -Target <name>, announce.ps1 -Target <name>.
+    # One row per host of kunlun-system (the proxy host of a deployment); the target local is built in.
+    Targets   = [ordered]@{
+        'prod' = @{
+            SshHost = 'user@<system-host>'
+            Root    = '~/kunlun/updates/trading-app'
+            Admin   = 'http://127.0.0.1:7779'
+            Repo    = 'kunlun'
+        }
+    }
+    # The macOS build host (publish-update.ps1 -Build, mac step): a build-only clone in ~/kunlun
+    MacHost   = 'user@<build-host>'
+    # The gateway CA certificate (public PEM only) of the release connection profile
+    ReleaseCa = '<ca-dir>\ca.pem'
+    # The secret update signing key (publish-update.ps1 -Build, sign step)
+    KeyFile   = '<signing-dir>\update.key'
+}

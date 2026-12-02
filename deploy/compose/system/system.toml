@@ -1,0 +1,245 @@
+# kunlun-system configuration for docker-compose.dev.yml (simulated host B).
+#
+# Matches configs/dev/system/system.toml except:
+# - [launcher.*] config points to overrides in this directory, mounted at /opt/kunlun/configs/compose.
+# - [order_heartbeat] addr points to host C (kunlun-c) on the back network.
+# - [quote_admin] addr points to kunlun-quote on host C (kunlun-c), whose [listener] allowed_peers
+#   lists this container.
+# - [manager] allowed_peers lists host A (kunlun-a), which relays manager-app connections over the
+#   front network.
+# - [client_update] is off and its allowed_peers list host A; the update root
+#   /opt/kunlun/updates/trading-app is mounted read-only from ./dist/updates.
+# The launcher finds child-service binaries under /opt/kunlun/bin.
+
+[system]
+bind = "127.0.0.1:7777"
+data_dir = "./data/system"
+max_clock_offset_ms = 500
+schedule_check_interval_ms = 1000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[launcher]
+enabled = true
+probe_timeout_ms = 15000
+probe_interval_ms = 200
+
+[launcher.data]
+enabled = true
+binary = "kunlun-data"
+config = "configs/compose/data/data.toml"
+probe_addr = "127.0.0.1:9110"
+restart = "on-failure"
+restart_prevent_exit = [0, 2, 6]
+restart_initial_ms = 2000
+restart_max_ms = 60000
+restart_burst = 5
+restart_window_ms = 600000
+
+[launcher.position]
+enabled = true
+binary = "kunlun-position"
+config = "configs/compose/position/position.toml"
+probe_addr = "127.0.0.1:9120"
+
+[launcher.account]
+enabled = true
+binary = "kunlun-account"
+config = "configs/compose/account/account.toml"
+probe_addr = "127.0.0.1:9101"
+
+[launcher.dispatch]
+enabled = true
+binary = "kunlun-dispatch"
+config = "configs/compose/dispatch/dispatch.toml"
+probe_addr = "127.0.0.1:9102"
+
+[launcher.reply]
+enabled = true
+binary = "kunlun-reply"
+config = "configs/compose/reply/reply.toml"
+probe_addr = "127.0.0.1:4880"
+
+[ranges.order_id]
+start = 1
+block_size = 1_000_000
+
+[ranges.reply_seq]
+start = 1
+block_size = 1_000_000
+
+[order_heartbeat]
+enabled = true
+addr = "203.0.113.30:9999"
+interval_ms = 25000
+reconnect_backoff_ms = 2000
+connect_timeout_ms = 3000
+resume_on_alive = true
+
+[markets.fx]
+schedule_enabled = true
+timezone = "America/New_York"
+trading_weekdays = [1, 2, 3, 4, 5, 6, 7]
+sessions = []
+
+[markets.cna]
+schedule_enabled = true
+timezone = "Asia/Shanghai"
+trading_weekdays = [1, 2, 3, 4, 5, 6, 7]
+sessions = []
+
+[shutdown_grace]
+ready_timeout_ms = 5000
+children_ms = 5000
+
+[store]
+enabled = true
+data_addr = "127.0.0.1:9110"
+request_timeout_ms = 5000
+in_doubt_retry_ms = 2000
+open_retry_ms = 1000
+load_retry_ms = 5000
+status_poll_ms = 5000
+data_unavailable_alert_ms = 60000
+load_page_rows = 1000
+retry_after_ms = 1000
+retry_after_starting_ms = 500
+idempotency_window_ms = 900000
+reconcile_at = "07:55"
+
+[store.emergency]
+enabled = true
+journal = "./data/system/emergency.jsonl"
+archive_keep_days = 30
+
+# Host A (kunlun-a) relays manager-app connections over the front network.
+[manager]
+enabled = true
+bind = "0.0.0.0:7778"
+allowed_peers = ["127.0.0.1", "192.0.2.10"]
+max_connections = 64
+handshake_timeout_ms = 10000
+idle_timeout_ms = 60000
+max_failed_logins = 5
+lockout_ms = 900000
+source_backoff_after = 10
+source_backoff_ms = 1000
+resume_token_ttl_ms = 300000
+max_inflight_per_session = 16
+
+# Trading-App updates (K29), off in this template: switch it on (and the gateway's [client_update])
+# once the root holds signed releases. Host A (kunlun-a) relays update connections over the front
+# network. The root is relative to the working directory /opt/kunlun and is mounted read-only.
+[client_update]
+enabled = false
+bind = "0.0.0.0:7780"
+allowed_peers = ["127.0.0.1", "192.0.2.10"]
+root = "./updates/trading-app"
+platforms = ["windows", "macos"]
+max_connections = 32
+max_downloads = 4
+max_bytes_per_sec = 4194304
+handshake_timeout_ms = 10000
+idle_timeout_ms = 60000
+rescan_ms = 10000
+require_signature = true
+
+[bootstrap]
+admin_username = "admin"
+admin_password_hash = "${KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH:-}"
+import_clients = "configs/dev/clients.toml"
+
+[directory]
+enabled = true
+timezone = "Asia/Shanghai"
+publish_times = ["08:00"]
+catchup_on_start = true
+shrink_guard_pct = 20
+resend_unacked_ms = 30000
+stock_transfer_cutoff = "09:00"
+
+[position_query]
+enabled = true
+addr = "127.0.0.1:9120"
+timeout_ms = 5000
+retry_after_ms = 1000
+
+# Account risk control: risk.* operations, the daily baseline (K7 risk_baseline), risk
+# publications. Every key may be left out (these are the defaults).
+[risk]
+baseline_ack_timeout_ms = 30000
+baseline_retry_after_ms = 5000
+baseline_write_rows = 1000
+publish_merge_ms = 1000
+funding_check_ms = 30000
+
+# The FX margin rate of the manager-app's use estimates; keep it equal to the account service's
+# [risk.markets.fx] margin_bp.
+[risk.estimate.fx]
+margin_bp = 500
+[risk.estimate.fx.margin_overrides]
+
+# Tasks of the funds (task.*, the daily evaluation, task publications). Turn enabled on only once
+# every account service runs a release that knows the tasks of the trading view.
+[tasks]
+enabled = false
+evaluate_at = "08:00"
+catchup_on_start = true
+retry_ms = 60000
+publish_merge_ms = 1000
+max_open_per_fund = 500
+max_accounts_per_task = 64
+max_per_account_view = 50
+show_closed_days = 7
+keep_closed_days = 90
+markets = ["cna"]
+
+# K31: the trading calendar status of kunlun-quote on host C (kunlun-c) over the back network.
+[quote_admin]
+enabled = true
+addr = "203.0.113.30:9130"
+timeout_ms = 3000
+retry_after_ms = 2000
+
+[admin_http]
+enabled = true
+bind = "127.0.0.1:7779"
+
+# System announcements: created only on this host (`kunlun-system announce …` against the loopback
+# administration interface above), pushed to kunlun-dispatch (K25) and the manager-app sessions.
+[announcements]
+enabled = true
+journal = "./data/system/announcements.jsonl"
+max_active = 20
+max_per_hour = 30
+max_flash_per_sec = 1
+keep_days = 30
+max_text_chars = 300
+max_text_lines = 3
+default_audience = "all"     # clients | managers | all
+ack_wait_ms = 3000
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+
+[redundant_channel.overrides.system]
+ack_model = "cumulative"
+slot_count = 1
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+[redundant_channel.overrides.system_store]
+ack_model = "cumulative"
+slot_count = 1
+
+[redundant_channel.overrides.position_admin]
+ack_model = "cumulative"
+slot_count = 1
+
+[redundant_channel.overrides.quote_admin]
+ack_model = "cumulative"
+slot_count = 2

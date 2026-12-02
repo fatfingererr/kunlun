@@ -1,0 +1,44 @@
+[package]
+name = "kunlun-gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun gateway service: TLS termination for Internet clients, dispatch relay, and market-data subscriptions"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_gateway"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-gateway"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["logging-init", "ip-defense", "tls-cert", "client-update"] }
+tokio = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+tokio-util = { workspace = true }
+socket2 = { workspace = true }
+
+[dev-dependencies]
+kunlun-client = { workspace = true }
+kunlun-dispatch = { path = "../dispatch" }
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "fix-protocol", "tls-cert", "client-update"] }
+argon2 = { workspace = true }
+tempfile = { workspace = true }

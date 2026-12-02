@@ -1,0 +1,162 @@
+# Development configuration for kunlun-dispatch.
+# Start with: kunlun-dispatch --config configs/dev/dispatch/dispatch.toml
+# Every section has defaults; unknown fields cause startup to fail.
+#
+# Host addresses come from environment variables (process environment or `.env`, see
+# .env.example); each falls back to 127.0.0.1 so a single-host setup needs no `.env`:
+#   KUNLUN_GATEWAY_HOST  IP of the gateway host, allowed to open relay connections
+
+# Internet clients forwarded by the gateway (K2): accept only the gateway IP address.
+[relay]
+bind = "0.0.0.0:8080"
+allowed_peers = ["127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+max_connections = 1024
+handshake_timeout_ms = 10000
+
+# Direct DMA clients (K3): the source IP must appear in the clients.toml DMA allowlist.
+# Off: nothing listens on bind. Switch it on only for DMA clients on a trusted network
+# (the link is plain TCP unless [dma.tls] is enabled).
+[dma]
+enabled = false
+bind = "0.0.0.0:8081"
+max_connections = 1024
+per_ip_max_concurrent = 32
+per_ip_new_per_sec = 20
+handshake_timeout_ms = 10000
+# Block the source IP when login or protocol failures within the window reach the threshold.
+ban_after_failures = 10
+ban_secs = 300
+failure_window_secs = 60
+
+# Optional DMA TLS. When enabled, configure certificate and private-key paths; never commit private keys.
+[dma.tls]
+enabled = false
+cert_path = ""
+key_path = ""
+
+# Password logins of one account (from any source) after free_failures consecutive failures wait
+# before their check: initial_delay_ms, doubled per further failure, up to max_delay_ms (keep it
+# well under the clients' 10 s login timeout). Never a lock: the right password still logs in
+# after the wait, and a success clears the count; a count idle for reset_after_ms starts again.
+[login_backoff]
+enabled = true
+free_failures = 3
+initial_delay_ms = 500
+max_delay_ms = 5000
+reset_after_ms = 900000
+
+# Execution-report ingress from reply to dispatch (K6b); bind to loopback only.
+[reply_ingress]
+bind = "127.0.0.1:9102"
+# false: fan out reports to every session for the account. true: if a DMA session exists, send only to DMA.
+dma_priority = false
+lanes = 8
+lane_queue = 1024
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+allowed_peers = []
+forward_retry_max_ms = 2000
+
+# Administrative endpoints: /health, /ready, /metrics, /admin/sessions, and /admin/ban.
+[http]
+enabled = true
+bind = "127.0.0.1:7700"
+
+# dispatch → account（K4），RedundantChannel label = account_link
+[account_link]
+addr = "127.0.0.1:9101"
+slot_count = 1
+connect_timeout_ms = 2000
+send_timeout_ms = 1000
+hello_retry_ms = 2000
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_ms = 100
+reconnect_backoff_max_ms = 2000
+outbox_high_water_bytes = 67108864
+
+# dispatch -> position (K15), RedundantChannel label = position_query: client queries of kinds
+# 5 (positions), 6 (account PnL), and 7 (order PnL) go to kunlun-position, every other query to
+# account as before. kunlun-position shares its K14 listener with reply (same host, loopback).
+# Disabled: those queries are answered with status 4004 and no connection is opened. While
+# kunlun-position is down they are answered with status 6003; orders and other queries are unaffected.
+[position_link]
+enabled = true
+addr = "127.0.0.1:9120"             # kunlun-position [intake] bind
+request_timeout_ms = 6000           # no answer in time: status 6003
+max_in_flight = 256                 # position queries waiting at once; beyond it: status 6001
+
+[limits]
+# Per-session downstream queue. Disconnect if it remains full for slow_consumer_grace_ms.
+session_queue_capacity = 4096
+slow_consumer_grace_ms = 1500
+# 0 disables idle-time checks.
+idle_timeout_ms = 0
+max_protocol_errors = 32
+
+# Per-account token bucket for new, cancel, and replace orders.
+[rate_limit]
+enabled = true
+default_per_sec = 50
+burst = 0
+
+[customer]
+# When omitted, use clients.toml under KUNLUN_CONFIG_DIR (default: ./configs/dev).
+# clients_path = "configs/dev/clients.toml"
+
+# The auth view of kunlun-system's daily directory (K25): every applied publication replaces the
+# client data while running and closes the sessions of accounts no longer active; the newest one
+# is kept in last_applied for a restart without kunlun-system. clients.toml is used only until
+# the first publication arrives.
+[directory]
+enabled = true
+system_addr = "127.0.0.1:7777"
+last_applied = "./data/dispatch/directory-auth.json"
+request_timeout_ms = 3000
+retry_interval_ms = 1000
+
+# System announcements from kunlun-system on the [directory] connection (needs [directory] enabled):
+# every announcement goes to every client session (Notification kind 8), and again to each session
+# that logs in while it lasts. A refused subscription is asked again after resubscribe_refused_ms
+# or at the next reconnect.
+[announcements]
+enabled = true
+resubscribe_refused_ms = 300000
+
+# K11: audit records (login, failed login, session close) to kunlun-data. Disabled: no audit
+# records are kept and no connection is opened. While kunlun-data is down, records wait in a
+# bounded queue (overflow is dropped and counted, with a throttled warning); logins never wait for it.
+[data_log]
+enabled = true
+addr = "127.0.0.1:9110"             # kunlun-data [ingest] bind
+queue_capacity = 100000             # items waiting to be sent; full: dropped and counted, never blocks
+buffer_size = 10000
+delay_timer_ms = 50
+flush_interval_ms = 1000
+max_send_bytes = 8388608
+estimated_event_size_bytes = 1500
+flush_timeout_ms = 3000             # bound of the final flush at shutdown
+stats_interval_ms = 10000
+warning_delay_ms = 5000
+warning_repeat_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+# K11: dispatch -> data (same machine, single connection slot; kunlun-data acknowledges stored rows).
+# The account link (K4) takes its settings from [account_link].
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+slot_count = 1
+
+# K15: dispatch -> position (same machine, single connection slot; every query is answered with
+# commit_with_reply, so acknowledgments are always cumulative).
+[redundant_channel.overrides.position_query]
+ack_model = "cumulative"
+slot_count = 1

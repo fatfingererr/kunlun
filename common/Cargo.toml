@@ -1,0 +1,103 @@
+[package]
+name = "kunlun-common"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "Base library shared by all kunlun services: reliable channels, wire protocols, FIX report dialect, market and account models"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_common"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+log = { workspace = true }
+chrono = { workspace = true }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros", "rt-multi-thread", "signal", "process", "fs"] }
+tokio-util = { workspace = true }
+bytes = { workspace = true }
+rand = { workspace = true }
+async-trait = { workspace = true }
+socket2 = { workspace = true }
+rkyv = { workspace = true }
+memmap2 = { workspace = true }
+crc32fast = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+hex = { workspace = true }
+argon2 = { workspace = true }
+arc-swap = { workspace = true }
+libc = "0.2"
+
+# logging-init feature: tracing initialization
+tracing-subscriber = { workspace = true, optional = true }
+tracing-log = { version = "0.2", optional = true }
+tracing-appender = { workspace = true, optional = true }
+time = { version = "0.3", features = ["formatting", "macros"], optional = true }
+
+# timezone feature: IANA timezone database
+chrono-tz = { workspace = true, optional = true }
+
+# http feature: response construction for the HTTP admin interface
+hyper = { workspace = true, optional = true }
+
+# concurrency feature: concurrent data structures
+dashmap = { workspace = true, optional = true }
+crossbeam-channel = { workspace = true, optional = true }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"], optional = true }
+
+# tls-inspect feature: certificate inspection (x509-parser, pem); tls-cert adds generation (rcgen)
+rcgen = { workspace = true, features = ["x509-parser"], optional = true }
+x509-parser = { workspace = true, optional = true }
+pem = { workspace = true, optional = true }
+
+# clordid feature: Feistel format-preserving permutation for server-assigned ClOrdIDs
+blake3 = { workspace = true, optional = true }
+
+# client-update feature: minisign signature verification of trading-app update manifests
+minisign-verify = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+
+[features]
+default = ["http", "concurrency", "logging-init", "timezone", "fix-protocol"]
+http = ["dep:hyper"]
+concurrency = ["dep:dashmap", "dep:crossbeam-channel", "dep:futures", "ip-defense"]
+# Connection-layer defense (blacklist, connection gate, handshake timeout); only needs dashmap and can be enabled on its own.
+ip-defense = ["dep:dashmap"]
+logging-init = ["dep:tracing-subscriber", "dep:tracing-log", "dep:tracing-appender", "dep:time"]
+timezone = ["dep:chrono-tz"]
+# FIX 4.4 parsing, construction, and the kunlun report dialect; does not depend on the timezone database.
+fix-protocol = []
+# Development-only allow-all authenticator `customer::AllowAll`; must not be enabled in production.
+dev-stub = []
+# Certificate inspection of PEM text without the generator (x509-parser, pem); for clients that check their CA file.
+tls-inspect = ["dep:x509-parser", "dep:pem"]
+# Private CA and server certificates (rcgen) on top of tls-inspect; used by the gateway and kunlun-secret only.
+tls-cert = ["tls-inspect", "dep:rcgen", "dep:time"]
+# ClOrdID codec (`clordid::ClOrdIdCodec`) and the `feistel` permutation behind it; the account service assigns ClOrdIDs.
+clordid = ["dep:blake3"]
+# Trading-app updates (`client_update`): strict app versions, update manifests, protected paths, minisign
+# signature verification and the version-directory check; used by kunlun-system, the trading App and kunlun-secret.
+client-update = ["dep:minisign-verify", "dep:base64"]
+
+[dev-dependencies]
+rustls = { workspace = true }
+tempfile = { workspace = true }
+proptest = { workspace = true }
+serial_test = "3"
+tokio = { version = "1", features = ["test-util", "full"] }
+# Signs test manifests for the client-update tests
+minisign = { workspace = true }

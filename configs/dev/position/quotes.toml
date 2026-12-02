@@ -1,0 +1,18 @@
+# Quotes for kunlun-position's file source ([quote] enabled = true, source = "file").
+#
+# A development stand-in for the quote service: kunlun-position reads this file again whenever it
+# changes and answers every polled symbol it lists; symbols not listed are unknown. Removing the
+# file, or making it invalid, behaves like a quote outage: once [quote] stale_ms has passed, the
+# marks fall back to the last trade and then the previous close. Prices are decimal strings.
+#
+# [[quote]]
+# market = "cna"
+# symbol = "600519"
+# last = "1710.00"            # optional, like bid, ask, prev_close, and close
+# bid = "1709.99"
+# ask = "1710.01"
+# prev_close = "1700.00"      # previous close, used when no close was frozen for the symbol
+# close = "1712.00"           # official close of trading_day, preferred as the day's close
+# status = "normal"           # optional: normal (default), halted, no_trade, stale, unknown
+# trading_day = 20261030      # optional: the market's current trading day
+# ts_us = 1793334000000000    # optional: the file's modification time

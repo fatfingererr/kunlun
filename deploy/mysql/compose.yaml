@@ -1,0 +1,58 @@
+# MySQL test database for kunlun-data and kunlun-quote (compatible with Docker 24 and Compose 2.20).
+# Setup, secrets, and verification: deploy/mysql/README.md.
+# Start in this directory on the database host: docker compose up -d
+name: kunlun-mysql
+
+services:
+  mysql:
+    # 8.4 LTS, pinned to a patch release; change the tag to upgrade.
+    image: mysql:8.4.13
+    container_name: kunlun-mysql
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      MYSQL_DATABASE: kunlun
+      MYSQL_USER: kunlun
+      MYSQL_ROOT_HOST: localhost            # root can log in only from inside the container
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_kunlun_password
+      KUNLUN_TEST_PASSWORD_FILE: /run/secrets/mysql_kunlun_test_password
+      KUNLUN_QUOTE_PASSWORD_FILE: /run/secrets/mysql_kunlun_quote_password
+    secrets:
+      - mysql_root_password
+      - mysql_kunlun_password
+      - mysql_kunlun_test_password
+      - mysql_kunlun_quote_password
+    volumes:
+      - ./data:/var/lib/mysql
+      - ./conf.d:/etc/mysql/conf.d:ro
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      # Loopback only: a tunnel or VPN forwards the kunlun hosts' connections to it (README §4.1); the LAN cannot reach it.
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 1g
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  mysql_root_password:
+    file: ./secrets/mysql_root_password
+  mysql_kunlun_password:
+    file: ./secrets/mysql_kunlun_password
+  mysql_kunlun_test_password:
+    file: ./secrets/mysql_kunlun_test_password
+  mysql_kunlun_quote_password:
+    file: ./secrets/mysql_kunlun_quote_password

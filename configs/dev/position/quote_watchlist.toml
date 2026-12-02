@@ -1,0 +1,6 @@
+# Symbols whose quotes kunlun-position polls whether or not any account holds them
+# ([quote] watchlist_file), on top of the symbols held or traded today. One list per market
+# (fx, cna); the file is reloaded when it changes, and a missing file lists nothing.
+#
+# fx = ["EURUSD", "USDJPY"]
+# cna = ["600519"]

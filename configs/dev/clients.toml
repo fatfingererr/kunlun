@@ -1,0 +1,48 @@
+# kunlun development client data (shared by account and dispatch)
+#
+# Keys are full_account: a 4-character alphanumeric fund code plus a 7-digit account number.
+# Field descriptions are in the kunlun-common `customer` module.
+#
+# The accounts carry no password_hash. Logins are checked against kunlun-system's daily
+# directory, whose passwords are set in the manager app (account.reset_password). This file is
+# only the starting data: kunlun-system imports it once into a store without accounts
+# ([bootstrap] import_clients; the imported accounts have no password until one is set), and
+# account and dispatch read it until the first directory publication, during which these
+# accounts cannot log in.
+#
+# These accounts are development samples and must not be used in any production environment.
+
+# Internet; can trade FX and A-shares
+[[client]]
+full_account = "A0010000001"
+status = "active"
+markets = ["fx", "cna"]
+name = "Dev Sample One"
+
+# Internet; can trade FX and A-shares
+[[client]]
+full_account = "A0010000002"
+status = "active"
+markets = ["fx", "cna"]
+name = "Dev Sample Two"
+
+# Internet; FX only
+[[client]]
+full_account = "A0010000003"
+status = "active"
+markets = ["fx"]
+name = "Dev Sample Three (FX only)"
+
+# Internet; A-shares only
+[[client]]
+full_account = "A0010000004"
+status = "active"
+markets = ["cna"]
+name = "Dev Sample Four (A-shares only)"
+
+# Suspended account: login is rejected (2201 account_disabled); new orders are rejected as well
+[[client]]
+full_account = "A0010000005"
+status = "suspended"
+markets = ["fx", "cna"]
+name = "Dev Sample Five (trading suspended)"

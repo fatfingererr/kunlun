@@ -1,0 +1,301 @@
+{
+  "codes": {
+    "2200": {
+      "slug": "login_failed",
+      "retriable": false,
+      "en": "Sign-in failed: wrong username or password, a locked user, or an expired session token.",
+      "zh-CN": "登录失败：用户名或密码错误、用户已被锁定，或会话令牌已失效。"
+    },
+    "2201": {
+      "slug": "account_disabled",
+      "retriable": false,
+      "en": "This user is disabled.",
+      "zh-CN": "该用户已被停用。"
+    },
+    "2205": {
+      "slug": "not_logged_in",
+      "retriable": false,
+      "en": "The session is not signed in or no longer valid. Sign in again.",
+      "zh-CN": "会话未登录或已失效，请重新登录。"
+    },
+    "2300": {
+      "slug": "manager_permission_denied",
+      "retriable": false,
+      "en": "Your role or fund assignments do not allow this operation.",
+      "zh-CN": "你的角色或所属基金不允许执行此操作。"
+    },
+    "2301": {
+      "slug": "password_policy",
+      "retriable": false,
+      "en": "The password does not meet the policy (at least 10 characters, different from the old one).",
+      "zh-CN": "密码不符合规则（至少 10 个字符，且不能与旧密码相同）。"
+    },
+    "2302": {
+      "slug": "password_change_required",
+      "retriable": false,
+      "en": "Change your password before doing anything else.",
+      "zh-CN": "请先修改密码，然后才能进行其他操作。"
+    },
+    "4004": {
+      "slug": "unsupported_message",
+      "retriable": false,
+      "en": "The operation is not available on this kunlun-system.",
+      "zh-CN": "此 kunlun-system 不提供该操作。"
+    },
+    "4005": {
+      "slug": "invalid_field",
+      "retriable": false,
+      "en": "A field is invalid or the record does not allow the change.",
+      "zh-CN": "字段无效，或该记录不允许此变更。"
+    },
+    "4100": {
+      "slug": "fund_code_invalid",
+      "retriable": false,
+      "en": "A fund code is four uppercase letters or digits.",
+      "zh-CN": "基金代码须为 4 位大写字母或数字。"
+    },
+    "4101": {
+      "slug": "fund_exists",
+      "retriable": false,
+      "en": "This fund code already exists.",
+      "zh-CN": "该基金代码已存在。"
+    },
+    "4102": {
+      "slug": "user_exists",
+      "retriable": false,
+      "en": "This username already exists.",
+      "zh-CN": "该用户名已存在。"
+    },
+    "4103": {
+      "slug": "stale_version",
+      "retriable": false,
+      "en": "Someone changed the record meanwhile. Reload it and try again.",
+      "zh-CN": "该记录已被他人修改，请刷新后重试。"
+    },
+    "4104": {
+      "slug": "publish_confirmation_required",
+      "retriable": false,
+      "en": "The publication would drop more accounts than allowed. Confirm to publish anyway.",
+      "zh-CN": "本次下发减少的账户数超过允许范围，需要确认后才能下发。"
+    },
+    "4105": {
+      "slug": "risk_invalid_level",
+      "retriable": false,
+      "en": "An inventory level breaks the market's rules: the lower level is above the upper one, below 0 in a market without short positions, or a percentage is given for a symbol not held at the baseline.",
+      "zh-CN": "库存水平不符合该市场的规则：下限高于上限、在不能放空的市场低于 0，或对基准未持有的商品填写了百分比。"
+    },
+    "4106": {
+      "slug": "task_invalid",
+      "retriable": false,
+      "en": "The task does not fit: the deadline is before today, an account is outside the fund or not active, the market is not open for tasks, the quantity is not in whole lots, an account already has an unfinished task of the symbol, or the fund has too many open tasks.",
+      "zh-CN": "任务内容无效：期限早于今天、账户不属于该基金或未启用、该市场未开放任务、数量不是整手、账户在该商品已有未结束的任务，或基金的进行中任务过多。"
+    },
+    "5100": {
+      "slug": "insufficient_bank_balance",
+      "retriable": false,
+      "en": "The free bank balance does not cover the request. The request was recorded as rejected.",
+      "zh-CN": "银行可用余额不足。该申请已记录为拒绝。"
+    },
+    "5101": {
+      "slug": "transfer_not_cancellable",
+      "retriable": false,
+      "en": "The transfer was already published or is final and can no longer be cancelled.",
+      "zh-CN": "该划转已下发或已结束，不能再撤销。"
+    },
+    "5102": {
+      "slug": "recall_exceeds_available",
+      "retriable": false,
+      "en": "The recall took effect partly or not at all: the account holds less than requested.",
+      "zh-CN": "回收仅部分生效或未生效：账户持有的数量少于申请数量。"
+    },
+    "5103": {
+      "slug": "risk_limit_above_cash",
+      "retriable": false,
+      "en": "The trading limit amount is above the account's baseline cash in that currency.",
+      "zh-CN": "交易额度金额超过该账户此币种的剩余现金（基准）。"
+    },
+    "5104": {
+      "slug": "task_removed",
+      "retriable": false,
+      "en": "The task was removed and can no longer be changed.",
+      "zh-CN": "任务已撤销，无法再修改。"
+    },
+    "6002": {
+      "slug": "too_many_connections",
+      "retriable": true,
+      "en": "The server has too many connections from this address.",
+      "zh-CN": "服务器收到来自此地址的连接过多。",
+      "hint": {
+        "en": "Wait a moment and sign in again.",
+        "zh-CN": "请稍候再登录。"
+      }
+    },
+    "6003": {
+      "slug": "downstream_unavailable",
+      "retriable": true,
+      "en": "The server cannot reach kunlun-system.",
+      "zh-CN": "服务器无法连接 kunlun-system。",
+      "hint": {
+        "en": "Try again in a moment; ask the operator if it persists.",
+        "zh-CN": "请稍后重试；如持续出现请联系运维人员。"
+      }
+    },
+    "6100": {
+      "slug": "store_unavailable",
+      "retriable": true,
+      "en": "The data service cannot take the write at the moment; the request was not applied.",
+      "zh-CN": "数据服务暂时无法写入，该请求尚未生效。",
+      "hint": {
+        "en": "The request is retried automatically with the same request id; see the pending panel.",
+        "zh-CN": "系统会以同一请求编号自动重试，可在“待处理”面板查看。"
+      }
+    },
+    "6101": {
+      "slug": "account_seq_exhausted",
+      "retriable": false,
+      "en": "The fund has no free seven-digit account number left.",
+      "zh-CN": "该基金已没有可用的 7 位账户编号。"
+    },
+    "6102": {
+      "slug": "position_unavailable",
+      "retriable": true,
+      "en": "The position service did not answer in time.",
+      "zh-CN": "持仓服务未及时响应。",
+      "hint": {
+        "en": "Retried automatically; PnL figures appear once the position service answers.",
+        "zh-CN": "系统会自动重试，持仓服务恢复后即可显示盈亏。"
+      }
+    },
+    "6103": {
+      "slug": "quote_unavailable",
+      "retriable": true,
+      "en": "The quote service did not answer in time.",
+      "zh-CN": "行情服务未及时响应。",
+      "hint": {
+        "en": "Retried automatically; the page keeps the last data it received.",
+        "zh-CN": "系统会自动重试，页面保留上一次取得的数据。"
+      }
+    },
+    "9000": {
+      "slug": "internal_error",
+      "retriable": false,
+      "en": "kunlun-system hit an internal error. The log of kunlun-system has the details.",
+      "zh-CN": "kunlun-system 内部错误，详情请查看 kunlun-system 日志。"
+    },
+    "9002": {
+      "slug": "not_found",
+      "retriable": false,
+      "en": "The record does not exist or is outside your funds.",
+      "zh-CN": "记录不存在，或不在你可访问的基金范围内。"
+    },
+    "9200": {
+      "slug": "ledger_blocked",
+      "retriable": false,
+      "en": "The ledger store is blocked (reconciliation difference, restored database, or a sequence error). Writes stop until an admin unblocks it.",
+      "zh-CN": "账本存储已被冻结（对账不一致、数据库被还原或序号错误），在管理员解除前无法写入。"
+    },
+    "9201": {
+      "slug": "store_stale_epoch",
+      "retriable": false,
+      "en": "Another kunlun-system writer took over the store; this one stopped writing.",
+      "zh-CN": "另一个 kunlun-system 写入者已接管存储，本实例停止写入。"
+    },
+    "9202": {
+      "slug": "store_seq_gap",
+      "retriable": false,
+      "en": "The store's sequence numbers do not follow on; writes are blocked.",
+      "zh-CN": "存储序号不连续，写入已被冻结。"
+    },
+    "9203": {
+      "slug": "store_rejected",
+      "retriable": false,
+      "en": "The data service refused the write set; nothing was applied.",
+      "zh-CN": "数据服务拒绝了本次写入，未产生任何变更。"
+    },
+    "9204": {
+      "slug": "emergency_journal_corrupt",
+      "retriable": false,
+      "en": "The emergency journal has a damaged record or cannot be written. An operator must inspect it on the proxy host (kunlun-system emergency inspect).",
+      "zh-CN": "紧急记录文件有损坏的记录或无法写入，需运维人员在代理主机上检查（kunlun-system emergency inspect）。"
+    }
+  },
+  "reasons": {
+    "data_unavailable": { "en": "data service unavailable", "zh-CN": "数据服务不可用" },
+    "data_starting": { "en": "data service starting", "zh-CN": "数据服务启动中" },
+    "in_doubt": { "en": "result pending confirmation", "zh-CN": "结果待确认" },
+    "degraded": { "en": "kunlun-system has not loaded its state yet", "zh-CN": "kunlun-system 尚未加载完整状态" },
+    "not_connected": { "en": "service not connected", "zh-CN": "服务未连接" },
+    "no_answer": { "en": "service did not answer", "zh-CN": "服务无响应" },
+    "bad_answer": { "en": "unreadable answer", "zh-CN": "无法解析的响应" },
+    "unsupported": { "en": "the service does not answer this query (an older version, or this host is not allowed)", "zh-CN": "服务不支持此查询（版本较旧，或本主机未获允许）" },
+    "unavailable": { "en": "service busy", "zh-CN": "服务繁忙" },
+    "not_available": { "en": "not served by this kunlun-system", "zh-CN": "此 kunlun-system 未提供" },
+    "invalid_credentials": { "en": "wrong username or password", "zh-CN": "用户名或密码错误" },
+    "locked": { "en": "too many failed sign-ins; the user is locked for a while", "zh-CN": "登录失败次数过多，用户暂时被锁定" },
+    "invalid_token": { "en": "session token expired", "zh-CN": "会话令牌已失效" },
+    "system_unavailable": { "en": "kunlun-system unreachable", "zh-CN": "无法连接 kunlun-system" },
+    "not_served": { "en": "the server does not relay manager connections", "zh-CN": "服务器未开放管理端连接" },
+    "account_closed": { "en": "the account is closed", "zh-CN": "账户已销户" },
+    "fund_closed": { "en": "the fund is closed", "zh-CN": "基金已关闭" },
+    "deadline_past": { "en": "the deadline is before today", "zh-CN": "期限早于今天" },
+    "account_not_in_fund": { "en": "an account is not an account of the task's fund", "zh-CN": "有账户不属于该任务的基金" },
+    "account_not_active": { "en": "an account is not active", "zh-CN": "有账户不是启用状态" },
+    "market_not_allowed": { "en": "the market is not open for tasks, or an account may not trade it", "zh-CN": "该市场未开放任务，或有账户不能交易该市场" },
+    "qty_lot": { "en": "an A-share quantity goal must be a whole number of lots (100 shares)", "zh-CN": "A股数量目标必须是整手（100 股的倍数）" },
+    "overlap": { "en": "an account already has an unfinished task of this symbol; remove one of them first", "zh-CN": "有账户在该商品已有未结束的任务，请先移除其中一方" },
+    "too_many": { "en": "the fund has too many open tasks", "zh-CN": "基金的进行中任务过多" },
+    "no_goal": { "en": "the task needs at least one goal", "zh-CN": "任务至少需要一个目标" },
+    "account_not_empty": { "en": "the account still holds assets or has pending transfers; recall them first", "zh-CN": "账户仍有资产或待生效划转，请先回收" },
+    "last_admin": { "en": "the last active admin cannot be disabled", "zh-CN": "不能停用最后一位有效的管理员" },
+    "not_a_manager": { "en": "the user is not a manager", "zh-CN": "该用户不是经理人" },
+    "not_active": { "en": "the account is not active", "zh-CN": "账户不是启用状态" },
+    "no_publication": { "en": "no publication has gone out yet", "zh-CN": "尚未有任何下发" },
+    "not_reversible": { "en": "only an effective fund or defund can be reversed", "zh-CN": "只能冲正已生效的入金或出金" },
+    "already_reversed": { "en": "already reversed", "zh-CN": "已冲正" },
+    "position_query": { "en": "the position service refused the query", "zh-CN": "持仓服务拒绝了查询" },
+    "insufficient_recallable_cash": { "en": "not enough recallable cash", "zh-CN": "可回收现金不足" },
+    "insufficient_sellable_qty": { "en": "not enough sellable shares", "zh-CN": "可卖股数不足" },
+    "open_orders": { "en": "open orders hold the rest", "zh-CN": "其余部分被未成交委托占用" },
+    "trading_day_started": { "en": "the shares traded today; recall them after the close", "zh-CN": "该股票当日已有成交，请于收盘后回收" },
+    "transfer_refused": { "en": "the position service cannot take these shares", "zh-CN": "持仓服务无法接收这些股票" },
+    "cost_basis_required": { "en": "cost basis is required for shares", "zh-CN": "股票划转必须填写成本计价" },
+    "cost_basis_not_allowed": { "en": "a transfer of cash takes no cost basis", "zh-CN": "现金划转不使用成本计价" },
+    "cost_basis_invalid": { "en": "the cost basis must be above 0 with at most 4 decimal places", "zh-CN": "成本计价须大于 0 且最多 4 位小数" },
+    "connection_lost": { "en": "connection lost before the answer", "zh-CN": "收到响应前连接中断" },
+    "timeout": { "en": "no answer in time", "zh-CN": "未及时响应" },
+    "disconnected": { "en": "waiting for the connection", "zh-CN": "等待连接恢复" },
+    "stopped": { "en": "stopped by you", "zh-CN": "已由你停止" },
+    "queue_full": { "en": "too many requests waiting", "zh-CN": "待重试的请求过多" },
+    "user_disabled": { "en": "the user was disabled", "zh-CN": "用户已被停用" },
+    "password_reset": { "en": "the password was reset", "zh-CN": "密码已被重置" },
+    "logged_out": { "en": "signed out", "zh-CN": "已登出" },
+    "resumed": { "en": "the session continued on another connection", "zh-CN": "会话已在另一连接上继续" },
+    "server_stopping": { "en": "kunlun-system is stopping", "zh-CN": "kunlun-system 正在停止" }
+  },
+  "kinds": {
+    "io": { "en": "Network error: cannot reach the address.", "zh-CN": "网络错误：无法连接到该地址。" },
+    "tls": { "en": "TLS error: the server certificate could not be verified with the CA certificate. Contact your administrator.", "zh-CN": "TLS 错误：无法用 CA 证书验证服务器证书。请联系管理员。" },
+    "protocol": { "en": "Protocol error between the App and kunlun-system.", "zh-CN": "App 与 kunlun-system 之间的协议错误。" },
+    "timeout": { "en": "No answer in time.", "zh-CN": "未及时响应。" },
+    "disconnected": { "en": "Not connected at the moment; reconnecting.", "zh-CN": "目前未连接，正在重新连接。" },
+    "closed": { "en": "The connection is closed.", "zh-CN": "连接已关闭。" },
+    "config": { "en": "Invalid connection settings.", "zh-CN": "连接设置无效。" },
+    "login_rejected": { "en": "Sign-in refused.", "zh-CN": "登录被拒绝。" },
+    "server": { "en": "kunlun-system refused the request.", "zh-CN": "kunlun-system 拒绝了该请求。" },
+    "queue_full": { "en": "System paused, try later: too many requests are waiting for a retry.", "zh-CN": "系统暂停中，请稍后再试：等待重试的请求过多。" },
+    "retry_timed_out": { "en": "Not completed within the retry time limit. Check the result, then send it again or discard it.", "zh-CN": "未在重试时限内完成，请确认结果后再重新送出或舍弃。" },
+    "stopped": { "en": "Retrying was stopped; the request was not applied.", "zh-CN": "已停止重试，该请求未生效。" },
+    "not_stoppable": { "en": "The result is pending confirmation (the request may be applied); it cannot be stopped.", "zh-CN": "结果待确认（可能已生效），不能停止。" },
+    "unknown_entry": { "en": "The pending request no longer exists.", "zh-CN": "该待处理请求已不存在。" },
+    "not_resumable": { "en": "This request held a password and was not kept; it cannot be sent again.", "zh-CN": "该请求含有密码，未予保存，不能重新送出。" },
+    "decode": { "en": "Unexpected answer from kunlun-system.", "zh-CN": "kunlun-system 返回了无法识别的结果。" },
+    "not_waiting_for_login": { "en": "No sign-in is awaited.", "zh-CN": "目前不需要重新登录。" },
+    "not_logged_in": { "en": "Not signed in.", "zh-CN": "尚未登录。" },
+    "no_shell": { "en": "This window runs outside the kunlun-manager-app shell and cannot connect.", "zh-CN": "此窗口不在 kunlun-manager-app 中运行，无法连接。" },
+    "shell": { "en": "The App shell reported an error.", "zh-CN": "App 外壳报告错误。" },
+    "connection_invalid": { "en": "The connection settings of the App are not valid. Contact your administrator.", "zh-CN": "App 的连接设置无效。请联系管理员。" },
+    "ca_missing": { "en": "The certificate file needed to connect to the server (ca.pem) is not in the App's folder.", "zh-CN": "目录下找不到连接服务器所需的证书文件 (ca.pem)。" },
+    "ca_unusable": { "en": "The CA certificate file cannot be used. Contact your administrator.", "zh-CN": "CA 证书文件无法使用。请联系管理员。" },
+    "ca_expired": { "en": "The CA certificate has expired. Contact your administrator for a new certificate.", "zh-CN": "CA 证书已过期。请联系管理员索取新的证书。" }
+  }
+}

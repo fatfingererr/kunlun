@@ -1,0 +1,50 @@
+# kunlun-quote: market data service of A-share 5-minute bars, subscriptions, and pushes (host C).
+#
+# See deploy/README.md for installation.
+# Start this service before kunlun-order on host C: order (K19, loopback), position (K18, from host B), and the
+# gateway (K22, from host A) subscribe here. Subscriptions are stored and outlive restarts; every subscriber
+# declares its complete set again when it reconnects.
+# Public port: 9130 (K18 and K22), restricted to hosts A and B; the admin interface on 9131 binds to loopback only.
+# Outbound: HTTPS to the market data source, and MySQL (KUNLUN_QUOTE_DB_*) when the store is MySQL.
+#
+# Exit codes: 2 invalid configuration (holiday and instrument files included), 3 data directory or start counter
+# unusable, 4 a listener could not bind, 5 runtime failure, 6 store unusable (migration failed or the schema does
+# not match). 2 and 6 need an operator;
+# restarting cannot fix them. An unreachable MySQL does not stop the service: writes go to the local buffer
+# and are replayed when it is back.
+
+[Unit]
+Description=kunlun quote service (host C)
+After=network-online.target time-sync.target
+Wants=network-online.target
+Before=kunlun-order.service
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and store settings referenced as ${...} by the configs (template: .env.example).
+# The leading '-' lets the unit start without the file; services that need a missing variable then
+# stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-quote --config /opt/kunlun/configs/quote/quote.toml
+Restart=on-failure
+RestartPreventExitStatus=2 6
+RestartSec=2s
+# SIGTERM stops answering, finishes the fetch in flight, announces shutting_down to every subscriber, and
+# lets the push queues drain and the store flush within [shutdown] grace_ms.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+LimitNOFILE=65536
+
+# Allow writes only to data and logs.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

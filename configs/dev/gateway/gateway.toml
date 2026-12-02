@@ -1,0 +1,167 @@
+# Development configuration for kunlun-gateway.
+# Start with: kunlun-gateway --config configs/dev/gateway/gateway.toml
+# Unknown fields cause startup to fail.
+#
+# Host addresses come from environment variables (process environment or `.env`, see
+# .env.example); each falls back to 127.0.0.1 so a single-host setup needs no `.env`:
+#   KUNLUN_GATEWAY_HOST  IP of this host as seen by the proxy host (extra dev certificate SAN)
+#   KUNLUN_PROXY_HOST    IP of the proxy host running dispatch, kunlun-data ([bars] and [instruments] data_addr) and
+#                        kunlun-system ([manager] and [client_update] system_addr)
+#   KUNLUN_ORDER_HOST    IP of the order host running kunlun-quote ([market] quote_addr)
+# The fixed TLS certificate comes from environment variables too; both default to empty:
+#   KUNLUN_TLS_CERT      server.pem from `kunlun-secret tls-cert issue-server`
+#   KUNLUN_TLS_KEY       server.key from the same command
+
+[gateway]
+bind = "0.0.0.0:8888"
+# Backup listeners on the host of bind, serving exactly as bind does (clients try them in this order when
+# bind cannot be reached). Every port must be free, or the gateway does not start.
+backup_ports = [8889, 8890]
+# Deadline from accept through receipt of the complete first Login frame, including the TLS handshake.
+handshake_timeout_ms = 10000
+# Maximum client frame size (msg_type + payload); must not exceed 65,536 bytes.
+max_frame_bytes = 65536
+
+[tls]
+enabled = true
+# Fixed certificate: when both paths are set they are always used, even with dev_self_signed = true.
+# Set both or neither; empty means unset. Literal strings (single quotes) keep Windows backslashes intact.
+# Never commit private keys.
+cert_path = '${KUNLUN_TLS_CERT:-}'
+key_path = '${KUNLUN_TLS_KEY:-}'
+# Development mode, used only when neither path is set: generate a self-signed CA and server certificate
+# at startup; private keys remain in memory. The CA certificate is written under [logging] dir for use with
+# kunlun-cli --ca. It changes on every restart, so never hand it to anyone outside this machine.
+dev_self_signed = true
+dev_subject_alt_names = ["localhost", "127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+dev_ca_file = "gateway-dev-ca.pem"
+
+[dispatch]
+# Dispatch relay listener. Dispatch [relay] allowed_peers must include the gateway IP address.
+addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:8080"
+connect_timeout_ms = 3000
+
+[guard]
+max_connections = 1000
+per_ip_max_concurrent = 20
+per_ip_new_per_sec = 10
+trusted_ips = []
+# Ban the source for ban_secs when its failures within the window reach the threshold: protocol
+# failures (invalid first frame, TLS failure, handshake timeout, protocol violation during a relay)
+# and manager logins kunlun-system refused for their credentials.
+ban_after_failures = 5
+ban_secs = 300
+failure_window_secs = 60
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+dir = "logs"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[market]
+# Market-data subscriptions (message types 0x20-0x2F), answered by the gateway itself. Each connection
+# subscribes on its own and loses its subscriptions when it closes; the gateway subscribes every symbol
+# that at least one connection wants at kunlun-quote (K22) as a single subscriber and stores nothing.
+# With enabled = false these messages are relayed to dispatch like any other, which rejects them (4004).
+enabled = true
+# kunlun-quote on the order host as seen from this host (dev: the same host as the gateway).
+quote_addr = "${KUNLUN_ORDER_HOST:-127.0.0.1}:9130"
+# Must be on kunlun-quote's [registry.subscribers] allowlist.
+subscriber = "gateway"
+resync_ms = 60000
+request_timeout_ms = 3000
+# Detects vanished clients (half-open connections): first probe after 30 s idle, then every 10 s,
+# dropped after 3 unanswered probes; their subscriptions end with the connection.
+client_keepalive = { idle_s = 30, interval_s = 10, retries = 3 }
+max_symbols_per_connection = 20
+# Subscribe and unsubscribe requests per second and connection.
+max_requests_per_sec = 5
+# Reserved; must stay false.
+require_market_permission = false
+
+[redundant_channel.overrides.gateway_quote]
+ack_model = "cumulative"
+# One slot while kunlun-quote runs on the same host; use 2 when it runs on another host.
+slot_count = 1
+
+[bars]
+# Bar pages (message type 0x22), answered by the gateway itself with pages it asks kunlun-data
+# for (K23). The client asks page by page with the cursor of the last one; the gateway and
+# kunlun-data keep nothing between pages. With enabled = false (and [market] off) these messages
+# are relayed to dispatch, which rejects them (4004).
+enabled = true
+# kunlun-data on the proxy host as seen from this host; its [ingest] allowed_peers must hold this host.
+data_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:9110"
+# A page kunlun-data does not answer in time is "unavailable".
+request_timeout_ms = 5000
+default_limit = 500
+max_limit = 1000
+# Bytes of bars per page (53 per bar), so a page always fits one client frame.
+max_page_bytes = 49152
+# Per connection: bar requests open at once and per second; more are answered "rate_limited".
+max_inflight_per_session = 1
+max_pages_per_sec = 2
+
+[redundant_channel.overrides.gateway_data]
+ack_model = "cumulative"
+# kunlun-data runs on the proxy host: two slots, as between hosts.
+slot_count = 2
+
+[instruments]
+# Instrument master pages (message type 0x23), answered by the gateway itself with pages it asks
+# kunlun-data for (K23; the [bars] link when data_addr is the same). With [market] on as well, the
+# K22 link declares the instruments feature and every logged-in connection gets the market notice
+# InstrumentsUpdated (kind 6) when kunlun-quote publishes a version. With enabled = false these
+# messages are rejected with 4004 (by the gateway with [market] on, else by dispatch).
+enabled = true
+# kunlun-data on the proxy host as seen from this host; its [ingest] allowed_peers must hold this host.
+data_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:9110"
+# A page kunlun-data does not answer in time is "unavailable".
+request_timeout_ms = 5000
+# Bytes of rows per page, so a page always fits one client frame (the rows of a page also stop at
+# kunlun-data's [instruments] max_rows).
+max_page_bytes = 49152
+# Per connection: instrument requests open at once and per second; more are answered "rate_limited".
+max_inflight_per_session = 1
+max_pages_per_sec = 2
+
+[fills]
+# Fill history pages (message type 0x24) of the account a connection logged in as, answered by the
+# gateway itself with pages it asks kunlun-data for (K23, kunlun-position's fills in position_fill;
+# the [bars] link when data_addr is the same). A request for another account is rejected with 2206.
+# With enabled = false these messages are rejected with 4004 (by the gateway with [market] on, else
+# by dispatch), and the trading App shows the fills of the execution reports only.
+enabled = true
+# kunlun-data on the proxy host as seen from this host; its [ingest] allowed_peers must hold this host.
+data_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:9110"
+# A page kunlun-data does not answer in time is "unavailable".
+request_timeout_ms = 5000
+# Bytes of fills per page, so a page always fits one client frame.
+max_page_bytes = 49152
+# Per connection: fill requests open at once and per second; more are answered "rate_limited".
+max_inflight_per_session = 1
+max_pages_per_sec = 5
+
+[manager]
+# Manager-app connections: a connection whose first frame is a manager login (0x02) is relayed to
+# kunlun-system's manager listener (K24) with the same relay header as a trading connection, after
+# the same TLS, blocklist and connection limits. With enabled = false such a login is answered with
+# E6003 and the connection is closed.
+enabled = true
+# kunlun-system on the proxy host as seen from this host; its [manager] allowed_peers must hold this host.
+system_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:7778"
+connect_timeout_ms = 3000
+
+[client_update]
+# Trading-App updates: a connection whose first frame is an update hello (0x03) is relayed to
+# kunlun-system's client-update listener (K29) with the same relay header, after the same TLS,
+# blocklist and connection limits; no login is involved. With enabled = false such a hello is
+# answered with E4004 (not_served) and the connection is closed.
+enabled = true
+# kunlun-system on the proxy host as seen from this host; its [client_update] allowed_peers must hold this host.
+system_addr = "${KUNLUN_PROXY_HOST:-127.0.0.1}:7780"
+connect_timeout_ms = 3000

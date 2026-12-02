@@ -1,0 +1,184 @@
+# kunlun-account configuration for docker-compose.dev.yml (simulated host B).
+#
+# Matches configs/dev/account/account.toml except for shared-data and routing-table paths:
+# - routes: routes.toml in this directory, with the order endpoint on host C.
+# - clients/instruments: configs/dev/ mounted in the container, relative to this file.
+# - [calendar] quote_addr: kunlun-quote on host C (203.0.113.30, back network).
+# data_dir is relative to the /opt/kunlun working directory.
+
+[account]
+data_dir = "data/account"
+http_bind = "127.0.0.1:9100"
+routes = "routes.toml"
+clients = "../../dev/clients.toml"
+instruments = "../../dev/instruments.toml"
+trading_day_market = "fx"
+audit = true
+
+[account_link]
+bind = "127.0.0.1:9101"
+allowed_peers = ["127.0.0.1"]
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+downlink_queue = 65536
+
+[order_link]
+poll_interval_ms = 500
+down_threshold = 2
+forward_queue = 65536
+
+[shards]
+count = 2
+channel_capacity = 10000
+checkpoint_interval_ms = 1000
+
+[wal]
+enabled = true
+fsync_interval_ms = 1000
+
+[limits]
+max_order_qty = 100000000
+max_order_notional = 0
+query_batch_items = 200
+query_batch_bytes = 49152
+id_wait_ms = 2000
+
+[system]
+addr = "127.0.0.1:7777"
+boot_wait_ms = 30000
+request_timeout_ms = 3000
+retry_interval_ms = 1000
+prefetch_ratio = 0.1
+drain_timeout_ms = 2500
+
+# The trading view of kunlun-system's daily directory over the [system] connection (K7): every
+# applied publication replaces the order gate's client data while running; new accounts reach
+# their shard by hash. The newest one is kept in last_applied ("" = {data_dir}/directory-trading.json).
+[directory]
+enabled = true
+last_applied = ""
+
+# Master key of the server-assigned ClOrdIDs: KUNLUN_CLORDID_KEY from the .env that compose
+# passes to kunlun-b (no default; change it only between trading days).
+[clordid]
+key = "${KUNLUN_CLORDID_KEY}"
+
+[markets.fx]
+market = "fx"
+timezone = "America/New_York"
+day_cutoff = "17:00"
+price_scale = 5
+quote_ccy_scales = { JPY = 3 }
+
+[markets.cna]
+market = "cna"
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+price_scale = 2
+buy_lot_size = 100
+replace_supported = false
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]
+
+# Off-hours order queue (see configs/dev/account/account.toml); the holiday file is the dev one
+# mounted with configs/dev/.
+[offhours_queue]
+enabled = true
+store_dir = "queue"
+fsync_on_append = true
+max_per_account = 200
+max_total = 20000
+release_rate_per_sec = 500
+tick_ms = 1000
+compact_bytes = 8388608
+
+[offhours_queue.markets.cna]
+enabled = true
+holidays_file = "../../dev/quote/cna_holidays.txt"
+release_lead_s = 60
+windows = [{ open = "09:30", until = "14:55" }]
+accept_market_orders = false
+replace = "follow_market"
+max_wait_days = 15
+
+# Trading calendar of the off-hours queue (see configs/dev/account/account.toml): kunlun-quote's
+# calendar over K30; the holiday file above only covers years the calendar does not.
+[calendar]
+source = "quote"
+quote_addr = "203.0.113.30:9130"
+subscriber = "account"
+resync_ms = 60000
+request_timeout_ms = 3000
+cache_dir = "calendar"
+
+# Risk engine (see configs/dev/account/account.toml): A-shares in shadow mode, FX off. Engines
+# live in {data_dir}/risk/shard-{n}/; engine = "passthrough" (or mode = "off") is the emergency
+# switch.
+[risk]
+engine = "plan"
+fsync_before_forward = true
+snapshot_interval_ms = 60000
+snapshot_every_records = 5000
+wal_prealloc_mb = 16
+retain_days = 10
+baseline_retry_ms = 5000
+
+[risk.markets.cna]
+mode = "shadow"
+unlisted_symbol = "block"
+sellable_check = true
+market_order = "reject_buy"
+fee_reserve_bp = 0
+
+[risk.markets.fx]
+mode = "off"
+unlisted_symbol = "block"
+margin_bp = 500
+market_order = "reject"
+deduct_unrealized_loss = true
+
+[data_log]
+enabled = true
+addr = "127.0.0.1:9110"
+queue_capacity = 100000
+buffer_size = 10000
+delay_timer_ms = 50
+flush_interval_ms = 1000
+max_send_bytes = 8388608
+estimated_event_size_bytes = 1500
+flush_timeout_ms = 3000
+stats_interval_ms = 10000
+warning_delay_ms = 5000
+warning_repeat_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+
+[redundant_channel.overrides.order_forward]
+ack_model = "resend"
+resend_retention_ms = 30000
+
+[redundant_channel.overrides.system]
+slot_count = 1
+
+[redundant_channel.overrides.data_log]
+ack_model = "cumulative"
+slot_count = 1
+
+[redundant_channel.overrides.account_quote]
+ack_model = "cumulative"
+slot_count = 2

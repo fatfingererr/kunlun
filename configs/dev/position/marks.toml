@@ -1,0 +1,10 @@
+# Manual marks for kunlun-position ([marks] manual_file).
+#
+# A manual mark overrides every other price source of its symbol (quote, last trade, previous
+# close) until it is removed. kunlun-position reloads this file when its modification time
+# changes; prices are decimal strings.
+#
+# [[mark]]
+# market = "cna"
+# symbol = "600519"
+# price = "1700.00"

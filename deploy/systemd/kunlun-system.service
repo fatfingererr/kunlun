@@ -1,0 +1,74 @@
+# kunlun-system: sequence-range allocation, per-market order halts, order heartbeat, child launcher, the
+# manager-app back end (users, funds, accounts, fund banks and ledger, daily directory) and trading-App
+# update releases (host B).
+#
+# See deploy/README.md for installation.
+#
+# Choose exactly one operating mode; mixing them causes port conflicts:
+#
+#   1. Launcher enabled ([launcher] enabled = true in system.toml, the default):
+#      system starts data, position, account, dispatch, and reply in order and stops them in reverse order.
+#      Enable only this unit on host B; do not enable kunlun-data, kunlun-position, kunlun-account,
+#      kunlun-dispatch, or kunlun-reply.
+#      Child output is merged into this unit's journal. kunlun-data is started again after a crash
+#      ([launcher.data] restart = "on-failure"): not after exit 0, 2 or 6, first after 2 s, doubling up to
+#      60 s, giving up after 5 failures within 10 minutes (GET http://127.0.0.1:7779/admin/launcher). The
+#      other children only log an unexpected exit.
+#
+#   2. Launcher disabled ([launcher] enabled = false):
+#      This unit provides only sequence ranges, order-halt control, and the order heartbeat. Run data,
+#      position, account, dispatch, and reply under their own units so systemd handles restarts with
+#      Restart=on-failure (kunlun-data.service keeps the launcher's rule: RestartPreventExitStatus=2 6).
+#
+# Public ports: 7778 (K24 manager listener) and 7780 (K29 client-update listener, with [client_update]
+# enabled), both restricted to host A, which relays manager-app and trading-App update connections
+# ([manager] and [client_update] allowed_peers). Port 7777 and the administration interface on 7779 bind
+# to loopback only.
+#
+# Files ([system] data_dir = ./data/system): ranges/ (number range logs) and emergency.jsonl with its
+# archives emergency-<UTC>.persisted.jsonl (mode 0600; the journal holds password hashes). It keeps no
+# database account: kunlun-data stores its domain (K28). The first admin comes from
+# KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH in the environment file.
+#
+# Trading-App releases ([client_update] root = ./updates/trading-app): /opt/kunlun/updates/trading-app/
+# <platform>/<version>/, owned by the release operator and readable by the kunlun user. The service only
+# reads them, so ProtectSystem=strict below needs no ReadWritePaths entry for it. Do not place the root
+# (or a link target of it) under /home: ProtectHome=yes makes /home inaccessible to the service, which then
+# offers no release. After placing or yanking a release:
+#   curl -X POST http://127.0.0.1:7779/admin/client-update/rescan
+
+[Unit]
+Description=kunlun coordination service (host B)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kunlun
+Group=kunlun
+WorkingDirectory=/opt/kunlun
+Environment=KUNLUN_CONFIG_DIR=/opt/kunlun/configs
+# Host addresses and client secrets referenced as ${...} by the configs (template:
+# .env.example). The leading '-' lets the unit start without the file; services that
+# need a missing variable then stop with an error naming it.
+EnvironmentFile=-/opt/kunlun/.env
+ExecStart=/opt/kunlun/bin/kunlun-system --config /opt/kunlun/configs/system/system.toml
+Restart=on-failure
+RestartSec=2s
+# Send SIGTERM only to the main process. system stops reply, dispatch, account, position, and data in that order.
+# systemd sends SIGKILL to the entire cgroup only after TimeoutStopSec expires.
+KillMode=mixed
+KillSignal=SIGTERM
+# Must cover [shutdown_grace] ready_timeout_ms and children_ms for every child service.
+TimeoutStopSec=60s
+LimitNOFILE=65536
+
+# Allow writes only to data and logs; launcher-managed children inherit the same restriction.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/kunlun/data /opt/kunlun/logs
+
+[Install]
+WantedBy=multi-user.target

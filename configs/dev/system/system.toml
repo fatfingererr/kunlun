@@ -1,0 +1,365 @@
+# Development configuration for kunlun-system.
+#
+# Start with: kunlun-system --config configs/dev/system/system.toml
+# Omitted fields use application defaults; misspelled field names fail validation at startup.
+#
+# Host addresses come from environment variables (process environment or `.env`, see
+# .env.example); each falls back to 127.0.0.1 so a single-host setup needs no `.env`:
+#   KUNLUN_ORDER_HOST  IP of the order host: kunlun-order receives the heartbeat, kunlun-quote
+#                      answers the trading calendar status ([quote_admin])
+# The launched children read the same environment and `.env` file (kunlun-data takes its
+# database settings, KUNLUN_DB_*, from there).
+
+[system]
+# Shared inbound listener for account and reply; bind to loopback only.
+bind = "127.0.0.1:7777"
+# Store sequence-range distribution logs under {data_dir}/ranges/.
+data_dir = "./data/system"
+# Log a warning when clock skew exceeds this threshold in milliseconds (checked on Linux only).
+max_clock_offset_ms = 500
+# Market-session schedule polling interval in milliseconds.
+schedule_check_interval_ms = 1000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+# Local child-service launcher: start data, position, account, dispatch, and reply in order; stop them in
+# reverse order.
+# Binary search order: bin/, the system executable directory, target/release, then target/debug.
+[launcher]
+enabled = true
+# Readiness-probe deadline per child service in milliseconds. A timeout logs a warning and startup continues.
+probe_timeout_ms = 15000
+probe_interval_ms = 200
+
+# kunlun-data is probed on its K11 intake port, which listens even while the database is unreachable.
+# It is restarted after a crash: not after exit 0 (stopped), 2 (configuration) or 6 (migration or
+# schema), which need an operator; the first restart after 2 s, each next one waiting twice as long
+# up to 60 s; after 5 failures within 10 minutes the launcher gives up. The other children are not
+# restarted (restart = "never").
+[launcher.data]
+enabled = true
+binary = "kunlun-data"
+config = "configs/dev/data/data.toml"
+probe_addr = "127.0.0.1:9110"
+restart = "on-failure"
+restart_prevent_exit = [0, 2, 6]
+restart_initial_ms = 2000
+restart_max_ms = 60000
+restart_burst = 5
+restart_window_ms = 600000
+
+# kunlun-position is probed on its K14 listener, which it binds once its state is recovered; it
+# starts before reply so that reply's report copies find it.
+[launcher.position]
+enabled = true
+binary = "kunlun-position"
+config = "configs/dev/position/position.toml"
+probe_addr = "127.0.0.1:9120"
+
+[launcher.account]
+enabled = true
+binary = "kunlun-account"
+config = "configs/dev/account/account.toml"
+probe_addr = "127.0.0.1:9101"
+
+[launcher.dispatch]
+enabled = true
+binary = "kunlun-dispatch"
+config = "configs/dev/dispatch/dispatch.toml"
+probe_addr = "127.0.0.1:9102"
+
+[launcher.reply]
+enabled = true
+binary = "kunlun-reply"
+config = "configs/dev/reply/reply.toml"
+probe_addr = "127.0.0.1:4880"
+
+# Inclusive sequence ranges. If end is omitted, order_id defaults to 9,223,372,036,854,775,807 and
+# reply_seq defaults to the u48 maximum of 281,474,976,710,655.
+[ranges.order_id]
+start = 1
+block_size = 1_000_000
+
+[ranges.reply_seq]
+start = 1
+block_size = 1_000_000
+
+# System-to-order heartbeat: send Start on connection, then Alive every interval_ms. If order returns Stop,
+# halt order flow for all markets.
+[order_heartbeat]
+enabled = true
+addr = "${KUNLUN_ORDER_HOST:-127.0.0.1}:9999"
+interval_ms = 25000
+reconnect_backoff_ms = 2000
+connect_timeout_ms = 3000
+# Resume order flow when order returns Alive or Start after Stop.
+resume_on_alive = true
+
+# Session schedule: publish stop_sending outside trading hours and resume_sending when the market reopens.
+# The default full-week, full-day schedule keeps the market continuously open and emits no transitions.
+[markets.fx]
+schedule_enabled = true
+timezone = "America/New_York"
+trading_weekdays = [1, 2, 3, 4, 5, 6, 7]
+sessions = []
+
+[markets.cna]
+schedule_enabled = true
+timezone = "Asia/Shanghai"
+trading_weekdays = [1, 2, 3, 4, 5, 6, 7]
+sessions = []
+# Example exchange-session order-halt schedule:
+# trading_weekdays = [1, 2, 3, 4, 5]
+# sessions = [
+#   { start = "09:15", end = "09:25", kind = "opening_auction" },
+#   { start = "09:30", end = "11:30", kind = "continuous" },
+#   { start = "13:00", end = "14:57", kind = "continuous" },
+#   { start = "14:57", end = "15:00", kind = "closing_auction" },
+# ]
+
+[shutdown_grace]
+# Maximum wait in milliseconds for all subscribers to return ready after stop_sending is broadcast.
+ready_timeout_ms = 5000
+# Maximum graceful-shutdown wait per child service in milliseconds; terminate the child after timeout.
+children_ms = 5000
+
+# Users, funds, managers and accounts. kunlun-system keeps them in memory and persists every
+# change as one write set through kunlun-data's system store (K28 writes and K12 loads on the
+# data listener). Until it has loaded the complete state it is degraded (no manager logins);
+# while kunlun-data is down, writes are refused with E6100 and retried by the manager-app.
+[store]
+enabled = true
+data_addr = "127.0.0.1:9110"
+# A write set without an answer by then is in doubt and resent with the same id.
+request_timeout_ms = 5000
+in_doubt_retry_ms = 2000
+open_retry_ms = 1000
+# Retry of the load while kunlun-data cannot give the complete state.
+load_retry_ms = 5000
+# K28 status polls: kunlun-data's storage mode and storage check (a mismatch blocks the store).
+status_poll_ms = 5000
+# One error log after kunlun-data has been unavailable this long.
+data_unavailable_alert_ms = 60000
+load_page_rows = 1000
+# retry_after_ms of the E6100 answers.
+retry_after_ms = 1000
+retry_after_starting_ms = 500
+# A repeated request_id within this window gets the original answer (also after a restart).
+idempotency_window_ms = 900000
+# Daily business reconciliation (local time of [directory] timezone): the bank and ledger
+# projections in memory against kunlun-data's totals of the ledger tables; a difference blocks
+# the store (E9200). It also runs after kunlun-data finished replaying its buffer.
+reconcile_at = "07:55"
+
+# Emergency suspension while kunlun-data is down or a write is in doubt: an admin's suspension is
+# written to this local journal (synced before anything is pushed or answered), pushed to
+# dispatch and account at once, and written to kunlun-data as the first write once it is back;
+# the journal is then archived as emergency-<UTC>.persisted.jsonl next to it for archive_keep_days.
+[store.emergency]
+enabled = true
+journal = "./data/system/emergency.jsonl"
+archive_keep_days = 30
+
+# Manager listener (K24): the gateway relays manager-app connections here with its relay
+# header; a tool on this host may connect directly from a loopback address.
+[manager]
+enabled = true
+bind = "0.0.0.0:7778"
+allowed_peers = ["127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+max_connections = 64
+handshake_timeout_ms = 10000
+# Connections without any frame (heartbeats included) for this long are closed.
+idle_timeout_ms = 60000
+# Failures of one username from one address lock that pair only, for lockout_ms; the username
+# still logs in from other addresses. The source address is the client address of the gateway's
+# relay header (or the loopback peer of a direct connection).
+max_failed_logins = 5
+lockout_ms = 900000
+# Failures from one address, any usernames, after which it must wait before its next attempt is
+# checked (0 disables); the first wait is source_backoff_ms, doubled per failure up to lockout_ms.
+source_backoff_after = 10
+source_backoff_ms = 1000
+# A session's resume token stays valid this long after its connection closed.
+resume_token_ttl_ms = 300000
+max_inflight_per_session = 16
+
+# Trading-App updates (K29): the gateway relays update connections of the trading App here with
+# its relay header; a tool on this host may connect directly from a loopback address. No login and
+# no database. Every version directory is <root>/<platform>/<MAJOR.MINOR.PATCH>/ holding the whole
+# package directory made by pack-client, its update-manifest.json and the signature
+# update-manifest.json.minisig made on the release machine. Only versions whose files all match
+# their manifest are offered; a directory holding a YANKED file is not. A missing root is not an
+# error: nothing is offered until it exists.
+[client_update]
+enabled = true
+bind = "0.0.0.0:7780"
+allowed_peers = ["127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]
+# Relative to the working directory: the repository root under start-all and on the proxy host of
+# the two-host layout (start-proxy-host.sh).
+root = "./updates/trading-app"
+platforms = ["windows", "macos"]
+max_connections = 32
+# Files streamed at the same time over all connections; more are answered 6001 with retry_after_ms.
+max_downloads = 4
+# Per connection, bytes per second (0 = unlimited); keeps the trading host's uplink free.
+max_bytes_per_sec = 4194304
+handshake_timeout_ms = 10000
+# Connections without a request (and not streaming a file) for this long are closed.
+idle_timeout_ms = 60000
+# A Hello rescans the root when the last scan is older than this (0 = on every Hello);
+# POST /admin/client-update/rescan on the administration interface rescans at once.
+rescan_ms = 10000
+# Refuse version directories without update-manifest.json.minisig.
+require_signature = true
+
+# The first admin, created when the loaded state has no admin (hash from
+# `kunlun-secret hash-password`; empty creates none).
+[bootstrap]
+admin_username = "admin"
+admin_password_hash = "${KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH:-}"
+# Imported once (funds and accounts) when the loaded state has no account; "" imports nothing.
+import_clients = "configs/dev/clients.toml"
+
+# Daily directory publication to dispatch (auth), account (trading) and position (funding) over
+# the listener above. Every publication is stored through kunlun-data before it is pushed; none
+# is made while kunlun-data is unavailable (the services keep their last-applied one).
+[directory]
+enabled = true
+timezone = "Asia/Shanghai"
+publish_times = ["08:00"]
+# Publish at start when a publish time passed without a publication.
+catchup_on_start = true
+# A publication with more than this share fewer accounts (or none) needs an admin's confirmation.
+shrink_guard_pct = 20
+# Pushes to consumers that have not acknowledged the current publication are repeated this often.
+resend_unacked_ms = 30000
+# Share allocations and recalls go out only with a publication before this local time (before
+# the A-share market opens); cash transfers go with every full publication.
+stock_transfer_cutoff = "09:00"
+
+# PnL for the manager-app (pnl.* operations) and the holdings check of account.close: K27
+# queries to kunlun-position's K14 listener on this host, always limited to the funds of the
+# asking session. Without an answer within timeout_ms the request fails with E6102 (retriable).
+[position_query]
+enabled = true
+addr = "127.0.0.1:9120"
+timeout_ms = 5000
+retry_after_ms = 1000
+
+# Account risk control: the risk.* operations of the manager-app, the daily baseline the account
+# service asks for over K7 (risk_baseline, read through [position_query]) and the risk
+# publications of the trading view. Every key may be left out (these are the defaults).
+[risk]
+# A risk_baseline request waits this long for kunlun-position to apply the funding view of the
+# day's publication, then answers not_ready.
+baseline_ack_timeout_ms = 30000
+# retry_after_ms of a not_ready or unavailable answer.
+baseline_retry_after_ms = 5000
+# Accounts per write set of a baseline (a day's baseline is one write set up to this many).
+baseline_write_rows = 1000
+# Risk changes within this window go out in one risk publication.
+publish_merge_ms = 1000
+# The intraday funding adjustments are also checked this often (transfers answered by
+# kunlun-position start a check at once).
+funding_check_ms = 30000
+
+# The FX margin rate of the manager-app's use estimates (已用（估）); the account service's
+# [risk.markets.fx] margin_bp is the one its checks use.
+[risk.estimate.fx]
+margin_bp = 500
+[risk.estimate.fx.margin_overrides]
+# USDJPY = 300
+
+# Tasks (任务) of the funds: the task.* operations of the manager-app, the daily evaluation of
+# every assignment, and the task publications of the trading view. Off: task.* answers E4004
+# not_available and no publication carries tasks. Turn it on only once every account service
+# runs a release that knows the tasks of the trading view (an earlier one refuses such a view).
+# Needs [store], [directory] and [position_query] enabled.
+[tasks]
+enabled = false
+# Local time of the daily evaluation in [directory] timezone, every day (weekends included).
+evaluate_at = "08:00"
+# At start, evaluate the day at once when its evaluation time has passed (only what the day has
+# not judged yet).
+catchup_on_start = true
+# Retry interval of the groups an evaluation could not read or write, until the day ends.
+retry_ms = 60000
+# Task changes within this window go out in one task publication.
+publish_merge_ms = 1000
+# Most open tasks of one fund, and most accounts of one task (1-64).
+max_open_per_fund = 500
+max_accounts_per_task = 64
+# Most tasks of one account in its trading entry.
+max_per_account_view = 50
+# Days a final assignment stays in the trading entry; days a closed or removed task stays in
+# task.list and keeps its last revision's details.
+show_closed_days = 7
+keep_closed_days = 90
+# Markets tasks may be created in.
+markets = ["cna"]
+
+# K31: the read-only status of kunlun-quote's A-share trading calendar for the manager-app's
+# 交易日历 page (calendar.status, any user) and its fetch status for the 行情订阅 page
+# (quote.fetch_status, admins). Admin queries go to kunlun-quote's listener on the
+# order host, the same path as position's K18; kunlun-quote's [admin_query] clients lists
+# "system" and its [listener] allowed_peers this host. Without an answer within timeout_ms the
+# request fails with E6103 (retriable after retry_after_ms); nothing is cached.
+[quote_admin]
+enabled = true
+addr = "${KUNLUN_ORDER_HOST:-127.0.0.1}:9130"
+timeout_ms = 3000
+retry_after_ms = 2000
+
+# Loopback administration interface: /health, /ready, /metrics, /admin/store, /admin/directory,
+# /admin/launcher, /admin/emergency/* (used by `kunlun-system emergency ...` on this host),
+# /admin/client-update (POST /admin/client-update/rescan after placing a release) and
+# /admin/announcements* (used by `kunlun-system announce ...` on this host; callers on any other
+# address are refused).
+[admin_http]
+enabled = true
+bind = "127.0.0.1:7779"
+
+# System announcements (公告): created only on this host through the loopback administration
+# interface (`kunlun-system announce …`, which needs [admin_http] on a loopback address), kept in a
+# local journal, and pushed to kunlun-dispatch over the listener above (K25); dispatch sends them to
+# every client session (Notification kind 8) and again to each session that logs in while they last.
+[announcements]
+enabled = true
+journal = "./data/system/announcements.jsonl"
+max_active = 20
+max_per_hour = 30
+max_flash_per_sec = 1
+keep_days = 30
+max_text_chars = 300
+max_text_lines = 3
+default_audience = "all"     # clients | managers | all
+ack_wait_ms = 3000
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+
+# Inbound K7/K10 paths use the acknowledgment batching parameters.
+[redundant_channel.overrides.system]
+ack_model = "cumulative"
+slot_count = 1
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+# K28/K12 to kunlun-data: one slot, so at most one write set is in flight.
+[redundant_channel.overrides.system_store]
+ack_model = "cumulative"
+slot_count = 1
+
+# K27 to kunlun-position: one slot.
+[redundant_channel.overrides.position_admin]
+ack_model = "cumulative"
+slot_count = 1
+
+# K31 to kunlun-quote on the order host: two slots.
+[redundant_channel.overrides.quote_admin]
+ack_model = "cumulative"
+slot_count = 2

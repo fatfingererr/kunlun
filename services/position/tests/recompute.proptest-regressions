@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0a6a62528f67a0c3426c142d6c1d839093d5c90be4b431e76555782972072582 # shrinks to (days, late, order) = ([[Spec { acct: 0, sym: 0, buy: false, qty: 1, tick: 0 }], [Spec { acct: 0, sym: 1, buy: true, qty: 352, tick: 185 }, Spec { acct: 2, sym: 1, buy: false, qty: 16, tick: 114 }, Spec { acct: 1, sym: 0, buy: false, qty: 318, tick: 66 }, Spec { acct: 1, sym: 0, buy: false, qty: 29, tick: 299 }], [Spec { acct: 1, sym: 0, buy: true, qty: 207, tick: 247 }, Spec { acct: 1, sym: 1, buy: true, qty: 64, tick: 70 }, Spec { acct: 1, sym: 0, buy: true, qty: 244, tick: 153 }, Spec { acct: 2, sym: 1, buy: false, qty: 249, tick: 207 }, Spec { acct: 1, sym: 0, buy: false, qty: 244, tick: 296 }, Spec { acct: 0, sym: 1, buy: true, qty: 169, tick: 160 }]], [true, true, false, true, false], [1, 0, 3, 2, 4])

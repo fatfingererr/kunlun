@@ -1,0 +1,210 @@
+# kunlun-quote configuration for docker-compose.dev.yml (simulated host C).
+#
+# Matches configs/dev/quote/quote.toml (the file source on bars_fixture/ next to this file, the
+# trading calendar importing the holiday file without crawling; years are added with
+# POST /admin/calendar/import) except: the instrument and holiday files are the dev ones mounted
+# with configs/dev/, [listener] allowed_peers holds the container addresses (order on this
+# container, position, account and system on kunlun-b, the gateway on kunlun-a over the back
+# network), and the instrument master is off and reads the recorded lists in instruments_fixture/
+# next to this file once switched on (kunlun-data on kunlun-b cannot read this container's SQLite
+# store, so nothing serves the master here unless both services share one MySQL instance). Host C
+# has no internet access. data_dir and the store files are relative to the /opt/kunlun working
+# directory. The store is the local SQLite file unless KUNLUN_QUOTE_DB_BACKEND=mysql is set for
+# this container (host C reaches no MySQL by default).
+
+[quote]
+data_dir = "./data/quote"
+instruments = "../../dev/instruments.toml"
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[listener]
+bind = "0.0.0.0:9130"
+allowed_peers = ["127.0.0.1", "203.0.113.20", "203.0.113.10"]
+queue_capacity = 4096
+
+[admin]
+bind = "127.0.0.1:9131"
+
+[registry]
+linger_ms = 0
+bulk_remove_warn = 20
+orphan_alert_after_days = 7
+orphan_auto_remove_after_days = 0
+
+[registry.subscribers.order-cna]
+max_symbols = 500
+tier = 1
+[registry.subscribers.position]
+max_symbols = 500
+tier = 2
+[registry.subscribers.gateway]
+max_symbols = 300
+tier = 3
+[registry.subscribers.account]
+max_symbols = 1
+
+[hub]
+session_queue_batches = 256
+max_catch_up_bars = 2000
+
+[database]
+backend = "${KUNLUN_QUOTE_DB_BACKEND:-sqlite}"
+host = "${KUNLUN_QUOTE_DB_HOST:-127.0.0.1}"
+port = ${KUNLUN_QUOTE_DB_PORT:-3306}
+name = "${KUNLUN_QUOTE_DB_NAME:-kunlun_quote}"
+user = "${KUNLUN_QUOTE_DB_USER:-kunlun_quote}"
+password = "${KUNLUN_QUOTE_DB_PASSWORD:-}"
+ssl_mode = "${KUNLUN_QUOTE_DB_SSL_MODE:-required}"
+sqlite_path = "${KUNLUN_QUOTE_DB_SQLITE_PATH:-./data/quote/quote.sqlite3}"
+max_connections = 4
+acquire_timeout_ms = 3000
+health_check_interval_ms = 5000
+run_migrations = true
+migrations_table = "_quote_migrations"
+
+[database.buffer]
+enabled = true
+path = "${KUNLUN_QUOTE_DB_BUFFER_PATH:-./data/quote/quote-buffer.sqlite3}"
+buffer_after_ms = 10000
+probe_interval_ms = 5000
+max_mb = 512
+alert_after_ms = 1800000
+
+[retention]
+cna_bar_days = 0
+fetch_log_days = 14
+
+[markets.cna]
+enabled = true
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+trading_weekdays = [1, 2, 3, 4, 5]
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]
+holidays_file = "../../dev/quote/cna_holidays.txt"
+watchlist = []
+
+[markets.cna.schedule]
+cycle_s = 300
+bar_period_s = 300
+settle_s = 30
+min_interval_ms = 1000
+jitter_pct = 20
+reserve_pct = 10
+overflow = "stretch"
+max_symbols = 0
+initial_bars = 48
+max_datalen = 240
+history_bars = 800
+sweep_delay_s = 30
+close_sweep_deadline = "15:20"
+holiday_probe_after = "09:45"
+holiday_probe_n = 3
+final_settle_s = 30
+lag_tolerance_bars = 3
+
+[markets.cna.source]
+kind = "file"
+request_timeout_ms = 5000
+history_timeout_ms = 60000
+bars_dir = "bars_fixture"
+follow_clock = true
+
+[markets.cna.breaker]
+trip_after = 3
+block_statuses = [403, 429, 456]
+backoff_initial_s = 30
+backoff_max_s = 600
+
+# Off: host C has no internet access and its bars come from files.
+[markets.cna.revise]
+enabled = false
+source = "sse"
+at = "15:20"
+retry_s = 600
+give_up_at = "18:00"
+
+# Off: host C has no internet access. Switched on, the master comes from the recorded lists in
+# instruments_fixture/ (16 shares of the four boards, hence min_rows = 10) on every trading day.
+[markets.cna.instruments]
+enabled = false
+fetch_at = "08:00"
+confirm_at = "09:20"
+deadline = "15:00"
+retry_minutes = [1, 2, 4, 8, 15]
+boards = ["sse_main", "star", "szse_main", "chinext"]
+source = "file"
+fallback = "none"
+exdiv = "file"
+min_interval_ms = 1000
+jitter_pct = 20
+request_timeout_ms = 5000
+keep_days = 3
+min_rows = 10
+max_change_pct = 5
+suspended_codes = []
+rolled_cleared_pct = 90
+files_dir = "instruments_fixture"
+
+[markets.cna.instruments.limits]
+sse_main = 10
+szse_main = 10
+main_risk_warning = 10
+star = 20
+chinext = 20
+bse = 30
+ipo_free_days_main = 5
+ipo_free_days_star = 5
+ipo_free_days_chinext = 5
+ipo_free_days_bse = 1
+
+[markets.cna.instruments.breaker]
+trip_after = 3
+block_statuses = [403, 429, 456]
+backoff_ms = [30000, 600000]
+
+[calendar]
+enabled = true
+crawl = false                           # host C has no internet access
+request_timeout_ms = 10000
+min_interval_ms = 2000
+max_list_pages = 2
+run_day = 1
+run_at = "20:30"
+december_daily_from = 10
+startup_delay_s = 300
+auto_apply = "new_year_cross_checked"
+provisional_new_year = true
+
+[admin_query]
+enabled = true
+clients = ["system"]
+
+[markets.fx]
+enabled = false
+
+[shutdown]
+grace_ms = 3000
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100_000
+reconnect_backoff_max_us = 2_000_000
+outbox_high_water_bytes = 67_108_864
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+[redundant_channel.overrides.quote_intake]
+ack_model = "cumulative"
+ack_batch_size = 16
+ack_batch_interval_ms = 5

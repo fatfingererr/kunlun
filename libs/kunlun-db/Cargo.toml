@@ -1,0 +1,28 @@
+[package]
+name = "kunlun-db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun database access shared by the services that own a database (kunlun-data, kunlun-quote): MySQL or SQLite chosen at run time, connection targets, pools, SQL dialects, embedded migrations with a bookkeeping table per owner, the connection supervisor, and the db-check report"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_db"
+path = "src/lib.rs"
+
+[dependencies]
+kunlun-common = { workspace = true }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

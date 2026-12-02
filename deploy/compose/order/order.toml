@@ -1,0 +1,163 @@
+# kunlun-order configuration for docker-compose.dev.yml (simulated host C).
+#
+# Matches configs/dev/order/order.toml except that [report] reply_addr points to host B (kunlun-b)
+# on the back network, [order] allowed_peers lists host B there (account and kunlun-system),
+# A-share orders fill on kunlun-quote's bars ([engine.cna] fill_mode = "quote_bar"), and the
+# holiday file is the dev one. data_dir is relative to the /opt/kunlun working directory.
+# kunlun-quote shares host C (127.0.0.1:9130).
+
+[order]
+bind = "0.0.0.0:9999"
+allowed_peers = ["127.0.0.1", "203.0.113.20"]
+data_dir = "./data/order"
+fault_reject_every_n = 0
+first_frame_timeout_ms = 30000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 300
+
+[heartbeat]
+reply_alive = true
+
+[heartbeat.stop_times]
+# fx = "16:59"
+# cna = "15:00"
+
+[router.symbol_overrides]
+XAUUSD = "fx"
+"510300" = "cna.sse"
+"159915" = "cna.szse"
+
+[engine.fx]
+enabled = true
+fill_delay_ms = 0
+partial_fill_pct = 100
+complete_partial = true
+session_check = false
+queue_capacity = 4096
+day_check_interval_ms = 1000
+
+[engine.fx.reference_prices]
+
+[engine.fx.chaos]
+enabled = false
+seed = 42
+reject_weight = 30
+new_only_weight = 30
+new_and_filled_weight = 40
+
+[engine.cna]
+enabled = true
+fill_mode = "quote_bar"
+fill_delay_ms = 0
+partial_fill_pct = 100
+complete_partial = true
+session_check = false
+queue_capacity = 4096
+day_check_interval_ms = 1000
+
+[engine.cna.reference_prices]
+
+[engine.cna.chaos]
+enabled = false
+seed = 42
+reject_weight = 30
+new_only_weight = 30
+new_and_filled_weight = 40
+
+[engine.cna.quote_bar]
+rule = "touch"
+final_only = true
+ioc_max_bar_age_ms = 600000
+volume_limit = true
+max_participation_pct = 100
+market_order = "bar_reference"
+entry_window = ["09:15", "14:55"]
+expire_deadline = "15:30"
+cancel_mode = "immediate"
+# Fallback: only the years kunlun-quote's calendar does not cover
+holidays_file = "../../dev/quote/cna_holidays.txt"
+
+[report]
+reply_addr = "203.0.113.20:4880"
+sender_comp_id_fx = "KUNLUN-FX"
+sender_comp_id_cna = "KUNLUN-CNA"
+target_comp_id = "KUNLUN-ORD"
+client_role = "order"
+shutdown_flush_ms = 3000
+
+[journal]
+group_commit_ms = 50
+fsync = true
+
+[quote_link]
+enabled = true
+addr = "127.0.0.1:9130"
+subscriber = "order-cna"
+resync_ms = 60000
+request_timeout_ms = 3000
+
+# Trading calendar: quote = kunlun-quote's calendar over [quote_link] (K19), kept in
+# {[order] data_dir}/{cache_dir}; the holiday file only covers years the calendar does not.
+[calendar]
+source = "quote"
+cache_dir = "calendar"
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100000
+reconnect_backoff_max_us = 5000000
+writer_mpsc_capacity = 512
+outbox_high_water_bytes = 67108864
+outbox_deadline_ms = 30000
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+[redundant_channel.overrides.order_forward]
+ack_model = "resend"
+resend_retention_ms = 30000
+slot_count = 2
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+[redundant_channel.overrides.reply_intake]
+ack_model = "cumulative"
+slot_count = 2
+
+[redundant_channel.overrides.order_quote]
+ack_model = "cumulative"
+slot_count = 1
+
+[markets.fx]
+market = "fx"
+timezone = "America/New_York"
+day_cutoff = "17:00"
+price_scale = 5
+quote_ccy_scales = { JPY = 3 }
+buy_lot_size = 1
+sell_lot_size = 1
+trading_weekdays = [1, 2, 3, 4, 5]
+replace_supported = true
+
+[markets.cna]
+market = "cna"
+timezone = "Asia/Shanghai"
+day_cutoff = "00:00"
+price_scale = 2
+buy_lot_size = 100
+sell_lot_size = 1
+trading_weekdays = [1, 2, 3, 4, 5]
+replace_supported = false
+sessions = [
+  { start = "09:15", end = "09:25", kind = "opening_auction" },
+  { start = "09:30", end = "11:30", kind = "continuous" },
+  { start = "13:00", end = "14:57", kind = "continuous" },
+  { start = "14:57", end = "15:00", kind = "closing_auction" },
+]

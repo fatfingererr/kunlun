@@ -1,0 +1,61 @@
+[package]
+name = "kunlun-system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "kunlun system coordination service: range allocation, per-market halt control, order heartbeat, local child-service launcher, the manager back end (users, funds, accounts) persisted through kunlun-data, and trading-App update releases"
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[lib]
+name = "kunlun_system"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kunlun-system"
+path = "src/main.rs"
+
+[dependencies]
+kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "timezone", "client-update"] }
+# The table catalog and SCHEMA_VERSION only: without the `db` feature it links no database driver.
+kunlun-system-schema = { workspace = true }
+# The market rules of the risk settings: validation and use estimates.
+kunlun-risk = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+hyper = { workspace = true }
+argon2 = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+crc32fast = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The launcher test is its own child process (it plays kunlun-data), so it has its own `main`.
+[[test]]
+name = "launcher"
+harness = false
+
+[dev-dependencies]
+tempfile = { workspace = true }
+proptest = { workspace = true }
+# The tests run a real kunlun-data (its system store on SQLite) in the test process.
+kunlun-data = { path = "../data" }
+# Signs the release fixtures of the client-update tests
+minisign = { workspace = true }

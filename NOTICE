@@ -1,0 +1,84 @@
+Kunlun
+Copyright (c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors
+
+Kunlun is licensed under the MIT License; the full text is in the file LICENSE.
+This file lists the third-party assets the repository contains, the nature of
+its recorded test data, and statements on names and affiliation. DISCLAIMER.md
+sets out the terms of use concerning simulation, investment advice and
+regulated activities.
+
+
+1. Third-party assets in this repository
+----------------------------------------
+
+Noto Sans SC (GB2312 subset) and Noto Sans Mono (ASCII subset)
+  Files:   apps/kunlun-trading-app/assets/fonts/NotoSansSC-Regular-GB2312.otf
+           apps/kunlun-trading-app/assets/fonts/NotoSansMono-Regular-ASCII.ttf
+  License: SIL Open Font License, Version 1.1
+  Notices: apps/kunlun-trading-app/assets/fonts/OFL.txt holds the copyright
+           notices and the license text of both fonts, and
+           apps/kunlun-trading-app/assets/fonts/README.md describes how the
+           subsets were made. The trading App embeds both fonts; its packages
+           carry OFL.txt as licenses/OFL.txt.
+
+shadcn-admin
+  Files:   apps/kunlun-manager-app/src/ (the layout, the routing skeleton and
+           other parts of the manager App's window are derived from it)
+  License: MIT License, Copyright (c) 2024 Sat Naing
+  Notice:  apps/kunlun-manager-app/LICENSE-shadcn-admin
+
+shadcn/ui
+  Files:   apps/kunlun-manager-app/src/components/ui/ (components copied into
+           the repository by the shadcn command-line tool, some of them adapted)
+  License: MIT License, Copyright (c) 2023 shadcn
+  Notice:  apps/kunlun-manager-app/LICENSE-shadcn-ui
+
+The manager App's packages carry both MIT notices in licenses/.
+
+
+2. Dependencies
+---------------
+
+The Rust crates and npm packages Kunlun depends on are not part of the
+repository; Cargo and pnpm download them, and each is used under its own
+license. The release packages, the trading App's and the manager App's
+packages and the container images built from this repository carry
+licenses/THIRD_PARTY_LICENSES.html: every Rust crate of the workspace they are
+built from, with the full text of its license. cargo-about generates it from
+about.toml and about.hbs (scripts/dev/third-party-licenses.ps1 and .sh); the
+manager App's shell uses its own about.toml next to its Cargo.toml. The manager
+App's packages also carry licenses/THIRD_PARTY_NPM.txt, the npm packages
+compiled into its window.
+
+
+3. Recorded test data
+---------------------
+
+Some tests and the offline sample configurations read recorded data:
+
+- responses of public market-data services, recorded or written by hand in
+  their formats: 5-minute bars, instrument lists and ex-dividend lists of a
+  few securities listed on Chinese stock exchanges, for example under
+  services/quote/tests/fixtures/ and deploy/compose/quote/, and copies of them
+  used by the offline sample configurations;
+- excerpts of trading-calendar announcements published by stock exchanges,
+  reduced to the parts the calendar parser reads, and recorded responses of an
+  exchange's calendar service, under
+  common/src/market/trading_calendar/fixtures/.
+
+These files exist only to test the parsers and to run the system without a
+network connection. They are not a data product, are not kept up to date, and
+must not be relied on for any other purpose. The data and the announcements
+remain subject to the rights and terms of their publishers. Files marked as
+fictional, such as sse_notice_2027_fictional.txt, were written for the tests.
+
+
+4. Names and affiliation
+------------------------
+
+Kunlun is an independent open-source project. It is not affiliated with,
+endorsed by or sponsored by any stock exchange, market-data provider, broker or
+other financial institution, nor by any organization with the same or a similar
+name, including Bank of Kunlun (昆仑银行). Names of exchanges, data providers
+and instruments appear only to describe compatibility, data formats or test
+data; all trademarks belong to their respective owners.

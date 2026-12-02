@@ -1,0 +1,79 @@
+# kunlun-reply configuration for docker-compose.dev.yml (simulated host B).
+#
+# Matches configs/dev/reply/reply.toml except that [intake] allowed_peers contains host C (kunlun-c)
+# on the back network. logs_dir is relative to the /opt/kunlun working directory.
+
+[reply]
+logs_dir = "./logs"
+metrics_interval_ms = 10000
+
+[logging]
+utc_offset_hours = 0
+level = "info"
+
+[intake]
+bind = "0.0.0.0:4880"
+allowed_peers = ["203.0.113.30"]
+queue_capacity = 4096
+
+[reply_seq]
+system_addr = "127.0.0.1:7777"
+increment_max = 1
+refill_threshold_pct = 10.0
+request_timeout_ms = 6000
+retry_backoff_ms = 2000
+
+[dispatch_link]
+addr = "127.0.0.1:9102"
+max_inflight = 65536
+send_retry_backoff_ms = 200
+
+[position_link]
+enabled = true
+addr = "127.0.0.1:9120"
+send_deadline_ms = 5
+breaker_failures = 3
+breaker_cooldown_ms = 1000
+
+[fix_log]
+enabled = true
+channel_capacity = 65536
+batch_max = 1024
+fsync_interval_ms = 1000
+slow_fsync_warn_ms = 200
+
+[dead_letter]
+fsync = true
+
+[shutdown]
+grace_ms = 5000
+drain_ms = 500
+
+[redundant_channel.defaults]
+heartbeat_interval_ms = 500
+heartbeat_timeout_ms = 1500
+heartbeat_miss_threshold = 3
+reconnect_backoff_initial_us = 100_000
+reconnect_backoff_max_us = 2_000_000
+outbox_high_water_bytes = 67_108_864
+ack_batch_size = 16
+ack_batch_interval_ms = 5
+
+[redundant_channel.overrides.reply_intake]
+ack_model = "cumulative"
+slot_count = 2
+
+[redundant_channel.overrides.reply_dispatch]
+ack_model = "cumulative"
+slot_count = 1
+seq_rebase_resend_sent_frames = true
+
+[redundant_channel.overrides.reply_position]
+ack_model = "cumulative"
+slot_count = 1
+outbox_high_water_bytes = 268_435_456
+seq_rebase_resend_sent_frames = true
+
+[redundant_channel.overrides.system]
+ack_model = "cumulative"
+slot_count = 1
