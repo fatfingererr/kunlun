@@ -121,7 +121,9 @@ pub struct Data {
 }
 
 impl Data {
-    /// Starts kunlun-data on `addr` with its databases (SQLite) under `dir`.
+    /// Starts kunlun-data on `addr` with its databases (SQLite) under `dir`, and waits until it is
+    /// ready: its database migrated (tests also open the SQLite file directly) and its log
+    /// pipeline running.
     pub async fn start(dir: &Path, addr: &str) -> Self {
         Self::start_with(dir, addr, |_| {}).await
     }
@@ -138,10 +140,23 @@ impl Data {
         cfg.admin.bind = free_addr();
         cfg.shutdown.grace_ms = 2_000;
         tweak(&mut cfg);
+        let admin: SocketAddr = cfg.admin.bind.parse().unwrap();
         let (stop, rx) = oneshot::channel::<()>();
         let handle = tokio::spawn(kunlun_data::app::run(cfg, async move {
             let _ = rx.await;
         }));
+        let deadline = tokio::time::Instant::now() + WAIT;
+        loop {
+            assert!(!handle.is_finished(), "kunlun-data stopped while starting");
+            if TcpStream::connect(admin).await.is_ok() && http_get(admin, "/ready").await.0 == 200 {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "kunlun-data was not ready in time"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         Self {
             stop,
             handle,
