@@ -295,6 +295,9 @@ async fn update_hello_goes_to_system_and_bytes_flow_both_ways() {
     let closed = tokio::time::timeout(WAIT, up.stream.read(&mut buf)).await.unwrap();
     assert!(matches!(closed, Ok(0) | Err(_)), "the upstream side is closed too");
     let m = &gw.gateway.metrics;
+    // The violation is counted, then recorded against the address, once the relay has ended,
+    // after both sides saw the close.
+    wait_count(|| gw.gateway.guard.failures(), 1).await;
     assert_eq!(m.update_relays_total.load(Ordering::Relaxed), 1);
     assert_eq!(
         m.manager_relays_total.load(Ordering::Relaxed),
