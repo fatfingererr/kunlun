@@ -863,8 +863,9 @@ impl Actor {
             (Some(rid), true) => e.with_request_id(rid.clone()),
             _ => e,
         });
-        let _ = reply.send(outcome);
+        // The mode first: a caller that reads it after the answer sees what the write changed.
         self.publish();
+        let _ = reply.send(outcome);
     }
 
     fn head_seq(&self) -> u64 {
@@ -1478,8 +1479,8 @@ impl Actor {
             (Some(rid), true) => e.with_request_id(rid.clone()),
             _ => e,
         });
-        let _ = reply.send(outcome);
         self.publish();
+        let _ = reply.send(outcome);
     }
 
     /// `account.emergency_suspend`: a normal write while kunlun-data takes writes; otherwise
