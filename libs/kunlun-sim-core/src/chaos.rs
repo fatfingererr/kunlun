@@ -15,7 +15,7 @@
 //! sequence always produce the same sequence of outcomes.
 
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use serde::Deserialize;
 
 /// Chaos mode settings (`[engine.<market>.chaos]`).
@@ -85,7 +85,7 @@ impl ChaosRoller {
         if !self.cfg.enabled || self.total == 0 {
             return Outcome::NewAndFilled;
         }
-        let x = self.rng.gen_range(0..self.total);
+        let x = self.rng.random_range(0..self.total);
         let reject = u64::from(self.cfg.reject_weight);
         let new_only = u64::from(self.cfg.new_only_weight);
         if x < reject {

@@ -6,7 +6,7 @@
 
 use std::sync::{LazyLock, Mutex};
 
-use rand::RngCore;
+use rand::Rng;
 
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const RANDOM_BITS: u32 = 80;
@@ -29,7 +29,7 @@ impl UlidGen {
         let mut last = self.last.lock().unwrap_or_else(|p| p.into_inner());
         let (ms, random) = if now_ms > last.0 {
             let mut bytes = [0u8; 16];
-            rand::thread_rng().fill_bytes(&mut bytes);
+            rand::rng().fill_bytes(&mut bytes);
             (now_ms, u128::from_be_bytes(bytes) & RANDOM_MASK)
         } else if last.1 < RANDOM_MASK {
             (last.0, last.1 + 1)

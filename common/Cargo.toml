@@ -39,6 +39,7 @@ sha2 = { workspace = true }
 subtle = { workspace = true }
 hex = { workspace = true }
 argon2 = { workspace = true }
+password-hash = { workspace = true }
 arc-swap = { workspace = true }
 libc = "0.2"
 

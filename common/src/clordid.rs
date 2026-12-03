@@ -265,7 +265,7 @@ mod tests {
 mod codec_tests {
     use std::collections::HashSet;
 
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     use super::*;
 
@@ -306,7 +306,7 @@ mod codec_tests {
     fn decode_inverts_encode_on_edge_and_random_ids() {
         let codec = ClOrdIdCodec::new(&key(), DAY);
         let mut rng = rand::rngs::StdRng::seed_from_u64(0x5EED);
-        let random: Vec<u64> = (0..1_000).map(|_| rng.gen()).collect();
+        let random: Vec<u64> = (0..1_000).map(|_| rng.random()).collect();
         let edges = [
             0,
             1,

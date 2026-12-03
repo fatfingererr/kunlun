@@ -93,7 +93,6 @@ use chrono_tz::Tz;
 use kunlun_common::quote::cna::CnaBar;
 use kunlun_db::pool::DbPool;
 use kunlun_db::DbTarget;
-use rand::Rng;
 
 use super::cli::{admin_in_use, close, open_stores, Outcome, Stores};
 use super::rows::{day_number, day_of_number, BarRow};
@@ -838,7 +837,7 @@ async fn run(
             let gap = request_gap_ms(
                 cna.schedule.min_interval_ms,
                 cna.schedule.jitter_pct,
-                rand::thread_rng().gen_range(0..=1_000),
+                rand::random_range(0..=1_000),
             );
             tokio::time::sleep_until(t + Duration::from_millis(gap)).await;
         }

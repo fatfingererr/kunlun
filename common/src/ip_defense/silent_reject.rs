@@ -2,7 +2,7 @@
 //
 // Behavior:
 //   1. Log full details through `warn!` (peer IP, reason, trigger, and blacklist time remaining).
-//   2. Add 5–50 ms of uniform jitter with thread_rng to blur timing differences among reject paths.
+//   2. Add 5–50 ms of uniform jitter from the thread-local generator to blur timing differences among reject paths.
 //   3. Gracefully shut down both directions with FIN rather than RST, avoiding a
 //      distinguishable close behavior for different paths.
 //   4. Send zero response bytes to the peer.
@@ -13,7 +13,6 @@
 //   - Uniform rather than normal jitter avoids a prominent statistical peak.
 //   - `tokio::time::sleep` yields to the runtime instead of blocking a worker thread.
 
-use rand::Rng;
 use std::net::IpAddr;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
@@ -130,7 +129,7 @@ pub async fn silent_reject(mut stream: TcpStream, reason: SilentRejectReason) {
     warn!("common.silent: silent.reject peer.ip={ip} reason={label}{extra}");
 
     // Apply 5–50 ms uniform jitter to blur timing differences among rejection paths.
-    let jitter_ms = rand::thread_rng().gen_range(JITTER_MIN_MS..=JITTER_MAX_MS);
+    let jitter_ms = rand::random_range(JITTER_MIN_MS..=JITTER_MAX_MS);
     tokio::time::sleep(Duration::from_millis(jitter_ms)).await;
 
     // Graceful shutdown sends FIN, which the peer sees as a normal connection close.
@@ -146,7 +145,7 @@ pub const fn jitter_range_ms() -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::Rng;
+    use rand::RngExt;
     use std::net::Ipv4Addr;
 
     #[test]
@@ -155,9 +154,9 @@ mod tests {
         assert_eq!(lo, 5);
         assert_eq!(hi, 50);
         // Sample repeatedly to confirm all values lie in [5, 50].
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         for _ in 0..1000 {
-            let v: u64 = rng.gen_range(lo..=hi);
+            let v: u64 = rng.random_range(lo..=hi);
             assert!(v >= lo && v <= hi);
         }
     }

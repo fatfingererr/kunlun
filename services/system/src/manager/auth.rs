@@ -26,11 +26,13 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
 
-use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::SaltString;
 use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher as _, PasswordVerifier, Version};
 use kunlun_common::manager::{ManagerError, ManagerErrorCode, Secret};
-use rand::Rng;
+use password_hash::rand_core::OsRng;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
+use rand::{Rng, RngExt};
 use sha2::{Digest, Sha256};
 
 /// Characters of one-time passwords: no `0/O`, `1/l/I`.
@@ -40,10 +42,10 @@ const TEMP_LEN: usize = 16;
 
 /// A fresh one-time password.
 pub fn temp_password() -> Secret {
-    let mut rng = rand::rngs::OsRng;
+    let mut rng = UnwrapErr(SysRng);
     Secret::new(
         (0..TEMP_LEN)
-            .map(|_| char::from(TEMP_ALPHABET[rng.gen_range(0..TEMP_ALPHABET.len())]))
+            .map(|_| char::from(TEMP_ALPHABET[rng.random_range(0..TEMP_ALPHABET.len())]))
             .collect::<String>(),
     )
 }
@@ -346,7 +348,7 @@ impl ResumeTokens {
     /// A new token of `session_id` of `user_id`.
     pub fn issue(&self, user_id: u64, session_id: u64, now_us: i64) -> Secret {
         let mut bytes = [0u8; 32];
-        rand::Rng::fill(&mut rand::rngs::OsRng, &mut bytes[..]);
+        UnwrapErr(SysRng).fill_bytes(&mut bytes);
         let token = hex::encode(bytes);
         let mut g = self.map.lock().unwrap_or_else(|p| p.into_inner());
         g.retain(|_, e| e.expires_us.is_none_or(|t| t > now_us));

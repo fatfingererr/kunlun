@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 
 use super::fpe::{FeistelFpe, FpeError};
 
@@ -100,7 +100,7 @@ fn cycle_walks_stay_bounded() {
     let mut sum_walks: u64 = 0;
     let mut max_walks: u32 = 0;
     for _ in 0..iters {
-        let r: u128 = ((rng.gen::<u64>() as u128) << 64) | (rng.gen::<u64>() as u128);
+        let r: u128 = ((rng.random::<u64>() as u128) << 64) | (rng.random::<u64>() as u128);
         let (y, walks) = walks_of(&f, r % N_62_11);
         assert!(y < N_62_11);
         sum_walks += u64::from(walks);

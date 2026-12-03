@@ -181,12 +181,12 @@ impl ChannelId {
 
     /// Generate a random UUID v4 channel ID.
     ///
-    /// Draw 16 bytes from `rand::thread_rng`, set the high four bits of byte 6
+    /// Draw 16 bytes from `rand::rng()`, set the high four bits of byte 6
     /// to `0100`, and the high two bits of byte 8 to `10` (RFC 4122 variant 1).
     pub fn new_v4() -> Self {
-        use rand::RngCore;
+        use rand::Rng;
         let mut buf = [0u8; CHANNEL_ID_LEN];
-        rand::thread_rng().fill_bytes(&mut buf);
+        rand::rng().fill_bytes(&mut buf);
         buf[6] = (buf[6] & 0x0f) | 0x40;
         buf[8] = (buf[8] & 0x3f) | 0x80;
         Self(buf)

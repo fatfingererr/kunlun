@@ -28,7 +28,9 @@ pub mod update;
 use std::fmt::Write as _;
 
 use anyhow::{anyhow, ensure, Result};
-use rand::RngCore;
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
+use rand::Rng;
 
 /// Length of a generated DMA API secret in bytes.
 pub const DMA_SECRET_BYTES: usize = 32;
@@ -51,7 +53,7 @@ pub fn hash_password(password: &str) -> Result<String> {
 /// Random DMA API secret: [`DMA_SECRET_BYTES`] bytes from the OS RNG, lowercase hex.
 pub fn generate_dma_secret() -> String {
     let mut bytes = [0u8; DMA_SECRET_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    UnwrapErr(SysRng).fill_bytes(&mut bytes);
     hex::encode(bytes)
 }
 
@@ -61,7 +63,7 @@ pub fn generate_dma_secret() -> String {
 /// backslashes; hex digits are safe there and in a connection URL.
 pub fn generate_db_password() -> String {
     let mut bytes = [0u8; DB_PASSWORD_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    UnwrapErr(SysRng).fill_bytes(&mut bytes);
     hex::encode(bytes)
 }
 
@@ -72,7 +74,7 @@ pub fn generate_db_password() -> String {
 /// permutations whose ClOrdIDs could collide.
 pub fn generate_clordid_key() -> String {
     let mut bytes = [0u8; CLORDID_KEY_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    UnwrapErr(SysRng).fill_bytes(&mut bytes);
     hex::encode(bytes)
 }
 

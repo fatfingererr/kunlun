@@ -254,10 +254,7 @@ pub type JitterFn = Arc<dyn Fn() -> i32 + Send + Sync>;
 
 /// Uniformly random jitter.
 pub fn random_jitter() -> JitterFn {
-    Arc::new(|| {
-        use rand::Rng;
-        rand::thread_rng().gen_range(-1_000..=1_000)
-    })
+    Arc::new(|| rand::random_range(-1_000..=1_000))
 }
 
 /// A fallback of the module: it takes a request the sources before it failed, or cannot take

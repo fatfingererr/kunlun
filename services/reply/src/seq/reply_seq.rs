@@ -30,7 +30,6 @@ use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
 use kunlun_common::system_redundant_client::SystemClient;
 use kunlun_common::ver11_protocol::MAX_REPLY_SEQ;
-use rand::Rng;
 use tokio::sync::Notify;
 use tracing::{info, warn};
 
@@ -208,7 +207,7 @@ impl ReplySeqGenerator {
         if self.params.increment_max <= 1 {
             1
         } else {
-            rand::thread_rng().gen_range(1..=self.params.increment_max)
+            rand::random_range(1..=self.params.increment_max)
         }
     }
 

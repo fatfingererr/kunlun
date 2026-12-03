@@ -93,7 +93,7 @@ arc-swap = "1.7"
 clap = { version = "4", features = ["derive"] }
 
 # Randomness and time
-rand = "0.8"
+rand = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10", default-features = false }
 
@@ -127,6 +127,8 @@ pem = "3"
 
 # Hashing, signing, and encoding
 argon2 = "0.5"
+# Salts come from password_hash::rand_core::OsRng, which the getrandom feature provides.
+password-hash = { version = "0.5", features = ["getrandom"] }
 hmac = "0.13"
 sha2 = "0.11"
 subtle = "2.5"

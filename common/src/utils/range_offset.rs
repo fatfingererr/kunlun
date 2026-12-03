@@ -5,15 +5,13 @@
 //! they pick a random starting offset within it so that multiple instances do not all start
 //! from the same position, spreading out hot spots.
 
-use rand::Rng;
-
 /// Computes a random initial offset (inclusive of 0) within a `[start, end]` range.
 ///
 /// - `range_start` / `range_end`: closed-interval endpoints (inclusive), `end >= start`
 /// - `max_offset_bp`: the offset cap as a fraction of the range size in basis points (`1 bp = 0.01%`); `0` returns 0
 /// - Returns a random u64 in `0..=floor(range_size * max_offset_bp / 10000)`
 ///
-/// Pure function (except for `thread_rng`); returns 0 directly when the range size is 0 or
+/// Pure function (except for the thread-local random generator); returns 0 directly when the range size is 0 or
 /// the computed max_offset is 0.
 ///
 /// Deriving the offset bound is the job of [`crate::calc::bounds::max_offset_for`]; this
@@ -32,7 +30,7 @@ pub fn compute_initial_offset(range_start: u64, range_end: u64, max_offset_bp: u
     if max_offset == 0 {
         return 0;
     }
-    rand::thread_rng().gen_range(0..=max_offset)
+    rand::random_range(0..=max_offset)
 }
 
 #[cfg(test)]

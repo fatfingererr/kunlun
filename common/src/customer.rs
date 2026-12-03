@@ -54,10 +54,10 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::sync::Arc;
 
-use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use hmac::{Hmac, KeyInit, Mac};
+use password_hash::rand_core::OsRng;
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::Sha256;
 

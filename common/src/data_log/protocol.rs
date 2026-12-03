@@ -46,7 +46,6 @@
 
 use std::fmt;
 
-use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::account_id::FullAccount;
@@ -64,7 +63,7 @@ pub const MAX_KIND_CHARS: usize = 32;
 
 /// Draw a `boot_id` for a reporter that is starting: uniformly random in `1..=MAX_BOOT_ID`.
 pub fn new_boot_id() -> u64 {
-    rand::thread_rng().gen_range(1..=MAX_BOOT_ID)
+    rand::random_range(1..=MAX_BOOT_ID)
 }
 
 /// Severity of a log event.
