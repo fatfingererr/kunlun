@@ -267,6 +267,20 @@ impl FakeDispatch {
 // Gateway and raw clients
 // ---------------------------------------------------------------------------
 
+/// Waits until the gateway's link to kunlun-data is up: a request before it is answered
+/// unavailable.
+async fn wait_data_link(gw: &RunningGateway) {
+    let channel = gw.gateway.bars.as_ref().expect("[bars] enabled").channel().clone();
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while !channel.any_slot_up().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the link to kunlun-data never came up"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 async fn gateway(
     dispatch: SocketAddr,
     data: Option<&str>,
@@ -401,6 +415,7 @@ async fn pages_come_from_data_and_the_client_drives_the_cursor() {
     let data = FakeData::start().await;
     let (gw, ca) = gateway(dispatch.addr, Some(&data.addr), |_| {}).await;
     let mut c = Client::login(&gw, &ca, "A0010000001").await;
+    wait_data_link(&gw).await;
 
     // The morning in pages of the default size (10): 10, 10, 4.
     let (from, to) = (OPEN, OPEN + 24 * P);
@@ -533,6 +548,7 @@ async fn requests_before_the_login_answer_and_over_the_limits_are_refused() {
 
     // Two per second: the third at once is rate limited (answered, not rejected).
     let mut c = Client::login(&gw, &ca, "A0010000001").await;
+    wait_data_link(&gw).await;
     let reqs: Vec<BarsRequest> = (0..3).map(|_| c.request(OPEN, OPEN + 24 * P, 0, 0)).collect();
     for r in &reqs {
         c.send(Upstream::BarsRequest(r.clone())).await;
@@ -564,6 +580,7 @@ async fn requests_before_the_login_answer_and_over_the_limits_are_refused() {
     .await;
     data.set(Mode::Answer, Duration::from_millis(400));
     let mut c = Client::login(&gw, &ca, "A0010000001").await;
+    wait_data_link(&gw).await;
     let slow = c.request(OPEN, OPEN + 24 * P, 0, 0);
     let second = c.request(OPEN, OPEN + 24 * P, 0, 0);
     c.send(Upstream::BarsRequest(slow.clone())).await;

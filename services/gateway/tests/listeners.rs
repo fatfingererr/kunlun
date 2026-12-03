@@ -226,7 +226,19 @@ async fn every_listener_serves_logins_and_counts_what_it_accepted() {
         4,
         "the shared counters add up every listener"
     );
-    assert_eq!(m.relays_total.load(std::sync::atomic::Ordering::Relaxed), 4);
+    // The relay counter moves after dispatch has the login.
+    let deadline = tokio::time::Instant::now() + WAIT;
+    loop {
+        let relays = m.relays_total.load(std::sync::atomic::Ordering::Relaxed);
+        if relays == 4 {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "relays_total stayed at {relays} instead of 4"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     let a = &gw.addrs;
     assert_eq!(
         listeners_summary(&gw.listeners).unwrap(),
