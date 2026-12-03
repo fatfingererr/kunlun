@@ -7,6 +7,11 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+### Added
+
+- `kunlun-secret sign-file` and `verify-file`: sign any file with the update signing key and verify the signature
+  (the format of the minisign tool).
+
 ### Fixed
 
 - Quote subscriptions: a pushed batch numbered before a `sync` answer but arriving after it is delivered instead of

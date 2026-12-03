@@ -2496,6 +2496,7 @@ dependencies = [
  "kunlun-common",
  "libc",
  "minisign",
+ "minisign-verify",
  "rand",
  "serde_json",
  "tempfile",

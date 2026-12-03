@@ -9,6 +9,8 @@
 //! | [`check_unsigned`] | a version directory | — |
 //! | [`sign_checked`], [`sign_version_dir`] | a version directory | `update-manifest.json.minisig` |
 //! | [`load_trusted_keys`], [`verify_version_dir`] | `.pub` files, a version directory | — |
+//! | [`sign_file`] | any file | `<file>.minisig` |
+//! | [`load_public_keys`], [`verify_file`] | `.pub` files, a file and its `<file>.minisig` | — |
 //!
 //! - Keys and signatures are in minisign's own formats (written by the `minisign` crate), so the
 //!   minisign tool reads them too: `minisign -Vm update-manifest.json -p update.pub` verifies a
@@ -24,6 +26,11 @@
 //!   [`trusted_comment`]. An older signature is replaced through a temporary file, and the written
 //!   signature is verified again, with every file, by the same check the App runs
 //!   ([`SignatureCheck::Verify`]); a signature that fails it is removed.
+//! - [`sign_file`] signs any file (a release's `SHA256SUMS`, say) with the same key into
+//!   `<file>.minisig`, in the same pre-hashed format, with the trusted comment `file=<file name>`;
+//!   `minisign -Vm <file> -p update.pub` verifies it. The signature is verified again before it
+//!   stays. [`verify_file`] checks `<file>.minisig` against one or two public keys and accepts any
+//!   trusted comment.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -286,6 +293,108 @@ pub fn load_trusted_keys(paths: &[PathBuf]) -> Result<TrustedKeys> {
 /// comment, manifest, every file.
 pub fn verify_version_dir(keys: &TrustedKeys, dir: &Path) -> Result<CheckedVersion> {
     Ok(check_version_dir(dir, SignatureCheck::Verify(keys))?)
+}
+
+/// Extension of the signature file written next to a signed file.
+pub const FILE_SIGNATURE_EXT: &str = "minisig";
+
+/// `<file>.minisig`, next to `file`.
+pub fn file_signature_path(file: &Path) -> PathBuf {
+    let mut name = file.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(format!(".{FILE_SIGNATURE_EXT}"));
+    file.with_file_name(name)
+}
+
+fn file_name_of(file: &Path) -> Result<String> {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .with_context(|| format!("{} has no file name", file.display()))?;
+    ensure!(
+        !name.chars().any(char::is_control),
+        "the file name of {} holds control characters",
+        file.display()
+    );
+    Ok(name)
+}
+
+/// Sign `file` with `key` into `<file>.minisig` (an older one is replaced through a temporary
+/// file), verify the written signature, and return its path. A signature that does not verify
+/// is removed.
+pub fn sign_file(key: &SigningKey, file: &Path) -> Result<PathBuf> {
+    let name = file_name_of(file)?;
+    ensure!(file.is_file(), "{} is not a file", file.display());
+    let data = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
+    let signature = key.sign(&data, &format!("file={name}"))?;
+    let path = file_signature_path(file);
+    write_replacing(&path, &signature, 0o644)?;
+    let verified = verify_file(std::slice::from_ref(&key.public), file);
+    if let Err(e) = verified {
+        let _ = std::fs::remove_file(&path);
+        return Err(e.context("the new signature does not verify and was removed"));
+    }
+    Ok(path)
+}
+
+/// The signature of a file that [`verify_file`] accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileVerified {
+    /// Key id of the key that signed
+    pub key_id: KeyId,
+    /// The signed trusted comment
+    pub trusted_comment: String,
+}
+
+/// Read the public key files `paths` (one or two) for [`verify_file`].
+pub fn load_public_keys(paths: &[PathBuf]) -> Result<Vec<minisign::PublicKey>> {
+    ensure!(!paths.is_empty(), "no public key given");
+    ensure!(
+        paths.len() <= 2,
+        "{} public keys given; at most two are used",
+        paths.len()
+    );
+    paths
+        .iter()
+        .map(|p| {
+            let text = read_text(p)?;
+            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            let boxed = minisign::PublicKeyBox::from_string(text).map_err(|e| anyhow!("{e}"))?;
+            minisign::PublicKey::from_box(boxed)
+                .map_err(|e| anyhow!("not a minisign public key: {e}"))
+                .with_context(|| p.display().to_string())
+        })
+        .collect()
+}
+
+/// Verify `<file>.minisig` against `file` with the one of `keys` the signature names. Only
+/// pre-hashed signatures are accepted; the trusted comment is authenticated and returned, not
+/// interpreted.
+pub fn verify_file(keys: &[minisign::PublicKey], file: &Path) -> Result<FileVerified> {
+    let sig_path = file_signature_path(file);
+    let text = read_text(&sig_path)?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let signature = minisign::SignatureBox::from_string(text)
+        .map_err(|e| anyhow!("{} is not a minisign signature: {e}", sig_path.display()))?;
+    let id_bytes: [u8; 8] = signature
+        .keynum()
+        .try_into()
+        .map_err(|_| anyhow!("{} has an unexpected key id length", sig_path.display()))?;
+    let key_id = KeyId::from_bytes(id_bytes);
+    let key = keys
+        .iter()
+        .find(|k| k.keynum() == signature.keynum())
+        .ok_or_else(|| anyhow!("signed with key {key_id}, which is not one of the given public keys"))?;
+    ensure!(file.is_file(), "{} is not a file", file.display());
+    let reader = std::fs::File::open(file).with_context(|| format!("reading {}", file.display()))?;
+    minisign::verify(key, &signature, reader, true, false, false)
+        .map_err(|_| anyhow!("the signature does not match the file (key {key_id})"))?;
+    let trusted_comment = signature
+        .trusted_comment()
+        .map_err(|e| anyhow!("reading the trusted comment: {e}"))?;
+    Ok(FileVerified {
+        key_id,
+        trusted_comment,
+    })
 }
 
 /// A warning when `dir` is not laid out as `<platform>/<version>` of its manifest (kunlun-system
@@ -557,5 +666,95 @@ mod tests {
             warning.contains("windows/.incoming-0.0.2") && warning.contains("windows/0.0.2"),
             "{warning}"
         );
+    }
+
+    #[test]
+    fn sign_file_round_trip_and_every_failure() {
+        let tmp = tempfile::tempdir().unwrap();
+        let generated = generate_key(&tmp.path().join("keys"), DEFAULT_KEY_NAME, "pw").unwrap();
+        let key = SigningKey::unlock(&fs::read_to_string(&generated.secret_path).unwrap(), "pw").unwrap();
+        let keys = load_public_keys(std::slice::from_ref(&generated.public_path)).unwrap();
+
+        let file = tmp.path().join("SHA256SUMS");
+        let content = b"0123abcd  kunlun-trading-app-0.1.0.zip
+";
+        fs::write(&file, content).unwrap();
+        let sig_path = sign_file(&key, &file).unwrap();
+        assert_eq!(sig_path, tmp.path().join("SHA256SUMS.minisig"));
+        assert_eq!(file_signature_path(&file), sig_path);
+        let sig_text = fs::read_to_string(&sig_path).unwrap();
+        assert_eq!(sig_text.lines().nth(2), Some("trusted comment: file=SHA256SUMS"));
+        assert!(!sig_text.contains(&tmp.path().display().to_string()));
+
+        let verified = verify_file(&keys, &file).unwrap();
+        assert_eq!(verified.key_id, generated.key_id);
+        assert_eq!(verified.trusted_comment, "file=SHA256SUMS");
+
+        // Read back by an implementation that shares no code with the signer: a pre-hashed
+        // signature (legacy ones are refused by `verify(.., false)`) that verifies against the public key.
+        let public = minisign_verify::PublicKey::from_base64(&generated.public_key).unwrap();
+        let decoded = minisign_verify::Signature::decode(&sig_text).unwrap();
+        public.verify(content, &decoded, false).unwrap();
+        assert_eq!(decoded.trusted_comment(), "file=SHA256SUMS");
+        assert!(public.verify(b"other", &decoded, false).is_err());
+
+        // Re-signing replaces the signature file.
+        sign_file(&key, &file).unwrap();
+        assert_ne!(fs::read_to_string(&sig_path).unwrap(), sig_text);
+        verify_file(&keys, &file).unwrap();
+
+        // A tampered file.
+        fs::write(
+            &file,
+            b"0123abcd  evil.zip
+",
+        )
+        .unwrap();
+        let err = verify_file(&keys, &file).unwrap_err().to_string();
+        assert!(err.contains("does not match"), "{err}");
+        fs::write(&file, content).unwrap();
+        verify_file(&keys, &file).unwrap();
+
+        // A tampered trusted comment.
+        let original = fs::read_to_string(&sig_path).unwrap();
+        fs::write(&sig_path, original.replace("file=SHA256SUMS", "file=OTHER")).unwrap();
+        assert!(verify_file(&keys, &file).is_err());
+        fs::write(&sig_path, &original).unwrap();
+
+        // Another key: not among the given keys, and a key that is given but did not sign.
+        let other = generate_key(&tmp.path().join("other"), "backup", "pw2").unwrap();
+        let only_other = load_public_keys(std::slice::from_ref(&other.public_path)).unwrap();
+        let err = verify_file(&only_other, &file).unwrap_err().to_string();
+        assert!(err.contains("not one of the given public keys"), "{err}");
+        let both = load_public_keys(&[other.public_path.clone(), generated.public_path.clone()]).unwrap();
+        assert_eq!(verify_file(&both, &file).unwrap().key_id, generated.key_id);
+
+        // A missing signature, a file that is no signature, a missing file.
+        let bare = tmp.path().join("bare.txt");
+        fs::write(&bare, "x").unwrap();
+        assert!(verify_file(&keys, &bare)
+            .unwrap_err()
+            .to_string()
+            .contains("bare.txt.minisig"));
+        fs::write(file_signature_path(&bare), "not a signature").unwrap();
+        assert!(verify_file(&keys, &bare)
+            .unwrap_err()
+            .to_string()
+            .contains("not a minisign signature"));
+        assert!(sign_file(&key, &tmp.path().join("missing")).is_err());
+        assert!(!tmp.path().join("missing.minisig").exists());
+        assert!(sign_file(&key, tmp.path())
+            .unwrap_err()
+            .to_string()
+            .contains("not a file"));
+
+        // Public key files: none, too many, not a key.
+        assert!(load_public_keys(&[]).is_err());
+        let three = vec![generated.public_path.clone(); 3];
+        assert!(load_public_keys(&three)
+            .unwrap_err()
+            .to_string()
+            .contains("at most two"));
+        assert!(load_public_keys(&[bare]).is_err());
     }
 }

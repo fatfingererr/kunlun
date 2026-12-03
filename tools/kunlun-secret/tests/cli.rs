@@ -884,3 +884,113 @@ fn update_key_sign_and_verify() {
         "--pub is required"
     );
 }
+
+#[test]
+fn sign_file_and_verify_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let keys = tmp.path().join("keys");
+    let keys_arg = keys.to_str().unwrap();
+    stdout(&run_env(
+        &["update-key", "generate", "--out-dir", keys_arg, "--password-stdin"],
+        Some("file pw\n"),
+        &[],
+    ));
+    let key_path = keys.join("update.key");
+    let key_arg = key_path.to_str().unwrap();
+    let pub_path = keys.join("update.pub");
+    let pub_arg = pub_path.to_str().unwrap();
+
+    let sums = tmp.path().join("SHA256SUMS");
+    let notes = tmp.path().join("notes.txt");
+    std::fs::write(&sums, "00ff  a.zip\n").unwrap();
+    std::fs::write(&notes, "notes\n").unwrap();
+    let (sums_arg, notes_arg) = (sums.to_str().unwrap(), notes.to_str().unwrap());
+
+    // The key comes from --key or the environment; one password for every file.
+    let out = run_env(
+        &["sign-file", "--key", key_arg, "--password-stdin", sums_arg, notes_arg],
+        Some("file pw\n"),
+        &[],
+    );
+    let signed = stdout(&out);
+    assert_eq!(signed.lines().count(), 2, "{signed}");
+    assert!(signed.contains(".minisig"), "{signed}");
+    assert!(sums.with_file_name("SHA256SUMS.minisig").is_file());
+    let env = [("KUNLUN_UPDATE_SIGNING_KEY", key_arg)];
+    stdout(&run_env(
+        &["sign-file", "--password-stdin", sums_arg],
+        Some("file pw\n"),
+        &env,
+    ));
+
+    let out = run_env(&["verify-file", "--pubkey", pub_arg, sums_arg, notes_arg], None, &[]);
+    let verified = stdout(&out);
+    assert_eq!(verified.lines().count(), 2, "{verified}");
+    assert!(
+        verified.lines().all(|l| l.starts_with("ok ") && l.contains("file=")),
+        "{verified}"
+    );
+
+    // Tampered file: that one fails, the other is still reported; exit status 2.
+    std::fs::write(&sums, "00ff  evil.zip\n").unwrap();
+    let out = run_env(&["verify-file", "--pubkey", pub_arg, sums_arg, notes_arg], None, &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stdout).contains(&format!("ok {notes_arg}")));
+    assert!(stderr(&out).contains("does not match"), "{}", stderr(&out));
+
+    // Another public key.
+    let other = tmp.path().join("other");
+    stdout(&run_env(
+        &[
+            "update-key",
+            "generate",
+            "--out-dir",
+            other.to_str().unwrap(),
+            "--password-stdin",
+        ],
+        Some("pw\n"),
+        &[],
+    ));
+    let other_pub = other.join("update.pub");
+    let out = run_env(
+        &["verify-file", "--pubkey", other_pub.to_str().unwrap(), notes_arg],
+        None,
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        stderr(&out).contains("not one of the given public keys"),
+        "{}",
+        stderr(&out)
+    );
+
+    // A wrong password or a missing file signs nothing and writes no signature.
+    std::fs::remove_file(notes.with_file_name("notes.txt.minisig")).unwrap();
+    let out = run_env(
+        &["sign-file", "--key", key_arg, "--password-stdin", notes_arg],
+        Some("nope\n"),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("wrong password"), "{}", stderr(&out));
+    assert!(!notes.with_file_name("notes.txt.minisig").exists());
+    let missing = tmp.path().join("missing");
+    let out = run_env(
+        &[
+            "sign-file",
+            "--key",
+            key_arg,
+            "--password-stdin",
+            notes_arg,
+            missing.to_str().unwrap(),
+        ],
+        Some("file pw\n"),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("nothing was signed"), "{}", stderr(&out));
+    assert!(!notes.with_file_name("notes.txt.minisig").exists());
+    let out = run_env(&["sign-file", notes_arg], Some("x\n"), &[]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(stderr(&out).contains("--key"), "{}", stderr(&out));
+}

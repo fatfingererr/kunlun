@@ -23,6 +23,11 @@
 //!                                                  check each version directory and write update-manifest.json.minisig
 //! kunlun-secret verify-update --pub <file.pub> [--pub <file.pub>] <version-dir>...
 //!                                                  the App's check: signature, trusted comment and every file
+//! kunlun-secret sign-file [--key <file.key>] [--password-stdin] <file>...
+//!                                                  sign any file with the same key: <file>.minisig, which the
+//!                                                  minisign tool verifies (minisign -Vm <file> -p update.pub)
+//! kunlun-secret verify-file --pubkey <file.pub> [--pubkey <file.pub>] <file>...
+//!                                                  check <file>.minisig of each file
 //! ```
 //!
 //! Values go to stdout and hints to stderr, so `kunlun-secret dma-secret > file` stores only
@@ -43,7 +48,10 @@
 //! `update-key generate` never replaces a file. `sign-update` takes the key from `--key` or
 //! `$KUNLUN_UPDATE_SIGNING_KEY`, checks every directory before asking for the password, signs
 //! nothing when one of them fails, and replaces older signatures. `verify-update` checks every
-//! directory and reports each; any failure makes the exit status 2.
+//! directory and reports each; any failure makes the exit status 2. `sign-file` takes the key and
+//! the password like `sign-update`, signs every file with one password prompt, replaces older
+//! `<file>.minisig` files, and signs nothing when a file cannot be read. `verify-file` reports each
+//! file and exits with 2 when any fails.
 //!
 //! Exit status: 0 on success, 2 on any failure (including usage errors and refusing to replace
 //! a file).
@@ -128,6 +136,27 @@ enum Command {
         /// version directories, e.g. dist/updates/windows/0.0.2
         #[arg(value_name = "VERSION_DIR", required = true)]
         dirs: Vec<PathBuf>,
+    },
+    /// Sign any file with the update signing key: writes <file>.minisig (minisign format, verified by `minisign -Vm <file> -p update.pub`)
+    SignFile {
+        /// password-protected secret key from `update-key generate`; defaults to $KUNLUN_UPDATE_SIGNING_KEY
+        #[arg(long, value_name = "FILE")]
+        key: Option<PathBuf>,
+        /// read the key's password as one line from stdin instead of prompting on the terminal
+        #[arg(long)]
+        password_stdin: bool,
+        /// files to sign, e.g. SHA256SUMS (the password is asked once for all)
+        #[arg(value_name = "FILE", required = true)]
+        files: Vec<PathBuf>,
+    },
+    /// Verify <file>.minisig of each file against a public key
+    VerifyFile {
+        /// trusted public key file, e.g. apps/kunlun-trading-app/update-keys/update.pub (repeatable, at most two)
+        #[arg(long = "pubkey", value_name = "FILE", required = true)]
+        public_keys: Vec<PathBuf>,
+        /// files to verify; each needs <file>.minisig next to it
+        #[arg(value_name = "FILE", required = true)]
+        files: Vec<PathBuf>,
     },
 }
 
@@ -289,6 +318,12 @@ fn run(command: Command) -> Result<()> {
             dirs,
         } => run_sign_update(key, password_stdin, &dirs)?,
         Command::VerifyUpdate { public_keys, dirs } => run_verify_update(&public_keys, &dirs)?,
+        Command::SignFile {
+            key,
+            password_stdin,
+            files,
+        } => run_sign_file(key, password_stdin, &files)?,
+        Command::VerifyFile { public_keys, files } => run_verify_file(&public_keys, &files)?,
     }
     Ok(())
 }
@@ -316,7 +351,9 @@ fn run_update_key_generate(out_dir: &std::path::Path, name: &str, password_stdin
     Ok(())
 }
 
-fn run_sign_update(key: Option<PathBuf>, password_stdin: bool, dirs: &[PathBuf]) -> Result<()> {
+/// The secret key file of `--key`, else `$KUNLUN_UPDATE_SIGNING_KEY`, read and checked (its
+/// password is not asked yet).
+fn read_signing_key_file(key: Option<PathBuf>) -> Result<(PathBuf, String)> {
     let key_path = match key {
         Some(path) => path,
         None => match std::env::var_os(update::SIGNING_KEY_ENV) {
@@ -326,6 +363,11 @@ fn run_sign_update(key: Option<PathBuf>, password_stdin: bool, dirs: &[PathBuf])
     };
     let key_text = std::fs::read_to_string(&key_path).with_context(|| format!("reading {}", key_path.display()))?;
     update::check_secret_key_text(&key_text).with_context(|| key_path.display().to_string())?;
+    Ok((key_path, key_text))
+}
+
+fn run_sign_update(key: Option<PathBuf>, password_stdin: bool, dirs: &[PathBuf]) -> Result<()> {
+    let (key_path, key_text) = read_signing_key_file(key)?;
 
     // Every directory is checked before the password is asked, so a broken one costs no typing.
     let mut checked = Vec::with_capacity(dirs.len());
@@ -372,6 +414,58 @@ fn run_sign_update(key: Option<PathBuf>, password_stdin: bool, dirs: &[PathBuf])
         }
     }
     ensure!(failed == 0, "{failed} of {} directories were not signed", dirs.len());
+    Ok(())
+}
+
+fn run_sign_file(key: Option<PathBuf>, password_stdin: bool, files: &[PathBuf]) -> Result<()> {
+    let (key_path, key_text) = read_signing_key_file(key)?;
+
+    // Every file is read before the password is asked, so a missing one costs no typing.
+    let unreadable: Vec<&PathBuf> = files.iter().filter(|f| !f.is_file()).collect();
+    for file in &unreadable {
+        eprintln!("kunlun-secret: {}: not a file", file.display());
+    }
+    ensure!(
+        unreadable.is_empty(),
+        "{} of {} files cannot be signed; nothing was signed",
+        unreadable.len(),
+        files.len()
+    );
+
+    let password = read_key_password(password_stdin, &format!("Password for {}: ", key_path.display()), false)?;
+    let key = update::SigningKey::unlock(&key_text, &password).with_context(|| key_path.display().to_string())?;
+    let mut failed = 0;
+    for file in files {
+        match update::sign_file(&key, file) {
+            Ok(path) => println!("signed {}: {}, key {}", file.display(), path.display(), key.key_id()),
+            Err(e) => {
+                eprintln!("kunlun-secret: {}: {e:#}", file.display());
+                failed += 1;
+            }
+        }
+    }
+    ensure!(failed == 0, "{failed} of {} files were not signed", files.len());
+    Ok(())
+}
+
+fn run_verify_file(public_keys: &[PathBuf], files: &[PathBuf]) -> Result<()> {
+    let keys = update::load_public_keys(public_keys)?;
+    let mut failed = 0;
+    for file in files {
+        match update::verify_file(&keys, file) {
+            Ok(verified) => println!(
+                "ok {}: key {}, {}",
+                file.display(),
+                verified.key_id,
+                verified.trusted_comment
+            ),
+            Err(e) => {
+                eprintln!("kunlun-secret: {}: {e:#}", file.display());
+                failed += 1;
+            }
+        }
+    }
+    ensure!(failed == 0, "{failed} of {} files failed verification", files.len());
     Ok(())
 }
 
