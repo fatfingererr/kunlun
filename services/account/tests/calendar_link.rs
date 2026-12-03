@@ -293,7 +293,12 @@ async fn a_restart_without_quote_uses_the_cache_until_quote_answers() {
         "{}",
         acct.log()
     );
-    assert_eq!(cache(tmp.path()).read(), Ok(Some(calendar(1, vec![]))));
+    // The cache file is written after the calendar takes effect.
+    let wait = tokio::time::Instant::now() + WAIT;
+    while cache(tmp.path()).read() != Ok(Some(calendar(1, vec![]))) {
+        assert!(tokio::time::Instant::now() < wait, "the calendar was not cached");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(
         cna(&s)["next_release"],
         "2027-01-01T09:29:00+08:00",
