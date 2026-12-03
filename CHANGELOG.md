@@ -17,6 +17,8 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   steps and checksums) that connects the Apps of a GitHub download to an operator's gateway.
 - `kunlun-secret sign-file` and `verify-file`: sign any file with the update signing key and verify the signature
   (the format of the minisign tool).
+- `scripts/dev/release-sign.ps1`: verifies the attestations and checksums of a draft release, signs its
+  `SHA256SUMS` and, with `-UpdateLayout`, builds the update directories from the release's executables.
 
 ### Fixed
 
