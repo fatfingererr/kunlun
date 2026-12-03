@@ -9,6 +9,11 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ### Added
 
+- GitHub Releases: a release workflow builds the packages of both Apps for Windows (x86_64), macOS (universal) and
+  Linux (x86_64), without any connection settings or CA, writes one `SHA256SUMS`, attests where each file was built
+  (build provenance) and creates a draft release; a manual run is a rehearsal that creates no release. The packages
+  of the Linux trading App and of the manager App on macOS and Linux are experimental. The maintainer runbook is
+  `docs/operations/release-github.md`; `docs/getting-started.md` explains how to verify and use the packages.
 - `pack-client` and `pack-manager` take the profile `none`, which packs without `connection.env`, CA and personal
   settings and adds `connection.env.example`; `pack-client.sh` checks the update public keys of an executable of
   another operating system in its bytes instead of running it.
