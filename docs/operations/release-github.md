@@ -132,7 +132,7 @@ update directories must therefore work for everyone who connects to you; the con
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z -UpdateLayout
-   .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Step sign,verify
+   .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Build -Step sign,verify
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target local     # a local cluster first
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target prod
    ```

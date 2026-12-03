@@ -1,4 +1,4 @@
-<!-- translation-of: docs/operations/release-github.md sha256:e6d1a461c181 -->
+<!-- translation-of: docs/operations/release-github.md sha256:b2908cbd0e6f -->
 [English](release-github.md) | **简体中文**
 
 # 在 GitHub 发布（各平台安装包）
@@ -79,7 +79,7 @@
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z -UpdateLayout
-   .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Step sign,verify
+   .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Build -Step sign,verify
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target local     # 先上本地集群
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target prod
    ```
