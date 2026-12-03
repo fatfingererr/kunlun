@@ -1,4 +1,4 @@
-<!-- translation-of: README.md sha256:7c1bb5fc6441 -->
+<!-- translation-of: README.md sha256:1473a7167a01 -->
 [English](README.md) | **简体中文**
 
 # 昆仑（Kunlun）
@@ -96,11 +96,13 @@ target/debug/kunlun-cli --account A0010000002 --ca logs/gateway-dev-ca.pem
 
 ## 支持的平台
 
-| 组件 | 支持 | 可以构建，未经测试 |
+| 组件 | 支持 | 实验性 |
 |---|---|---|
 | 各服务、`kunlun-cli`、`kunlun-secret` | Linux（以 systemd 部署）；Windows 用于开发 | — |
 | 昆仑交易终端 | Windows、macOS | Linux 桌面 |
 | 昆仑经理人 | Windows | macOS、Linux 桌面 |
+
+**下载。** [GitHub Releases](https://github.com/fatfingererr/kunlun/releases) 上的每个版本都提供两个 App 的便携安装包，涵盖 Windows（x86_64）、macOS（universal，Intel 与 Apple silicon）与 Linux（x86_64），附带已签名的 `SHA256SUMS` 与构建来源证明。安装包不含连接设置：你所连接的网关的运营者会给你一个连接包和一个账号。Linux 上的交易 App，以及 macOS 与 Linux 上的经理人 App 是实验性的。验证与使用方法见 [docs/getting-started.zh-CN.md](docs/getting-started.zh-CN.md#使用发布安装包)。
 
 ## 目录结构
 
@@ -146,6 +148,7 @@ docker-compose.dev.yml  three-machine simulation
 | [docs/deployment.md](docs/deployment.md) | 部署模式、端口与防火墙、启动顺序、NTP、TLS、持久化数据、监控、各功能的上线步骤 |
 | [deploy/README.md](deploy/README.md) | 在三台机器上以 systemd 逐步安装 |
 | [docs/operations/release-trading-app.md](docs/operations/release-trading-app.md) | 发布可在线更新的交易 App 版本（[简体中文](docs/operations/release-trading-app.zh-CN.md)） |
+| [docs/operations/release-github.md](docs/operations/release-github.md) | 在 GitHub Releases 发布某个版本的安装包、连接包、为用户开通（[简体中文](docs/operations/release-github.zh-CN.md)） |
 | [docs/protocols/client-v1.md](docs/protocols/client-v1.md) | 客户端帧 v1：登录、消息、行情、K 线与商品档分页、目标、风控计划、任务、经理人协议 |
 | [docs/protocols/update-v1.md](docs/protocols/update-v1.md) | 交易 App 更新协议：版本、清单与签名、文件下载 |
 | [docs/protocols/fix-dialect.md](docs/protocols/fix-dialect.md) | 昆仑的 FIX 4.4 执行回报方言 |

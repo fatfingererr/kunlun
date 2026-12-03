@@ -1,4 +1,4 @@
-<!-- translation-of: docs/getting-started.md sha256:e16a4cad6f1e -->
+<!-- translation-of: docs/getting-started.md sha256:5de6fd49c676 -->
 [English](getting-started.md) | **简体中文**
 
 # 快速入门
@@ -6,6 +6,8 @@
 本指南带你从刚克隆的仓库开始，在一台机器上、无需任何网络连接，一直走到在桌面交易 App 中成交一笔委托：`configs/dev/` 中的模板配置读取录制的行情数据，由模拟撮合引擎成交委托，所有存储都使用本地 SQLite 文件。每一步都给出 Windows（PowerShell）与 Linux（bash）两套命令。
 
 昆仑是供学习、研究与模拟使用的模拟交易系统，请先阅读 [DISCLAIMER.zh-CN.md](../DISCLAIMER.zh-CN.md)。更深入的参考文档（英文）是 [development.md](development.md)（构建、测试、命令行工具）、[configuration.md](configuration.md)（每个配置键）与 [architecture.md](architecture.md)。
+
+如果你只想用现成的交易 App 或经理人 App 连到别人正在运行的网关，而不想自己构建，请看 [使用发布安装包](#使用发布安装包)。
 
 ## 1. 前置条件
 
@@ -23,7 +25,7 @@
 
 在 Windows 上，**请在 PowerShell（或 cmd）中运行 cargo，不要在 Git Bash 中运行**：Git Bash 的 `/usr/bin/link` 会遮蔽 MSVC 链接器。各服务第一次监听端口时，Windows Defender 防火墙可能弹出询问；选择拒绝不影响本指南使用的本机连接。
 
-支持的平台：服务端运行在 Linux（以 systemd 部署）上，Windows 用于开发；交易 App 运行在 Windows 与 macOS 上；经理人 App 运行在 Windows 上。Linux 桌面上的交易 App，以及 macOS 与 Linux 上的经理人 App 可以构建，但未经测试。
+支持的平台：服务端运行在 Linux（以 systemd 部署）上，Windows 用于开发；交易 App 运行在 Windows 与 macOS 上；经理人 App 运行在 Windows 上。Linux 桌面上的交易 App，以及 macOS 与 Linux 上的经理人 App 是实验性的：GitHub Release 提供它们的安装包，但测试较少。
 
 ## 2. 克隆仓库
 
@@ -189,6 +191,30 @@ docker compose -f docker-compose.dev.yml up --build -d
 ```
 
 该 compose 文件以三个容器运行主机 A（gateway）、B（dispatch、account、reply、system、data、position）与 C（order、quote），使用 `deploy/compose/` 中的覆盖配置，并读取同一个 `.env`。见 [deploy/compose/README.md](../deploy/compose/README.md)（英文）。
+
+## 使用发布安装包
+
+GitHub 的 Releases 页面为每个 App 提供 Windows（x86_64）、macOS（Intel 与 Apple silicon）与 Linux（x86_64；Ubuntu 22.04 或同样新的发行版）的安装包。安装包不含连接设置：运营者（运行网关的人）会给你一个连接包和一个账号。Linux 上的交易 App，以及 macOS 与 Linux 上的经理人 App 都是实验性的。
+
+1. **下载**：从 Releases 页面把你系统对应的安装包与 `SHA256SUMS` 下载到同一个文件夹。交易 App 的安装包是 `kunlun-trading-app-<version>-x86_64-pc-windows-msvc.zip`、`kunlun-trading-app-<version>-universal-apple-darwin.tar.gz` 与 `kunlun-trading-app-<version>-x86_64-unknown-linux-gnu.tar.gz`；经理人 App 的命名类似，为 `kunlun-manager-app-…`，Windows 还有安装程序 `kunlun-manager-app_<version>_x64-setup.exe`。
+2. **验证**：文件的 SHA-256 必须与 `SHA256SUMS` 中它那一行相同：
+
+   ```powershell
+   (Get-FileHash .\<file> -Algorithm SHA256).Hash.ToLower()
+   ```
+
+   ```bash
+   grep " <file>$" SHA256SUMS | shasum -a 256 --check      # macOS
+   grep " <file>$" SHA256SUMS | sha256sum --check          # Linux
+   ```
+
+   还可以用 [minisign](https://jedisct1.github.io/minisign/) 和本仓库的 `apps/kunlun-trading-app/update-keys/update.pub` 检查维护者对 `SHA256SUMS` 的签名（`minisign -Vm SHA256SUMS -p update.pub`），并用 [GitHub CLI](https://cli.github.com/) 检查文件的构建来源（`gh attestation verify <file> -R fatfingererr/kunlun`）。
+3. **解压**到你可以写入的文件夹，例如 `Documents\kunlun` 或 `~/kunlun`，不要放进 `C:\Program Files` 或 `/Applications`：App 把设置、日志与缓存放在可执行文件旁边，交易 App 也在那里更新自己。
+4. **加入连接**：把运营者连接包里的 `connection.env` 复制到可执行文件旁边，把 `certs/ca.pem` 复制到解压文件夹的 `certs/ca.pem`（`certs` 文件夹已经在那里）。计算 `certs/ca.pem` 的 SHA-256，用电话或当面向运营者确认，不要用传送连接包的那个渠道；哈希不同的 CA 文件不要使用。
+5. **启动**：Windows 上双击 `kunlun-trading-app.exe`（`kunlun-manager-app.exe`）；SmartScreen 提示“Windows 已保护你的电脑”时，点击“更多信息”，再点“仍要运行”。macOS 上先对解压后的文件夹执行一次 `xattr -dr com.apple.quarantine <folder>` 去掉隔离标记，再启动程序。Linux 上 `./kunlun-trading-app` 需要带 OpenGL 的 X11 或 Wayland 桌面；经理人 App 需要 WebKitGTK 4.1 与 GTK 3。
+6. **登录**：用运营者给你的账号和密码。登录窗口不能修改服务器与 CA：它们来自 `connection.env` 与 `certs/ca.pem`，**关于** 会显示正在使用的那一份。
+
+**更新。** Windows 与 macOS 上的交易 App 在启动时向它所设置的网关检查新版本（**设置**、**关于…**、**检查更新**）；更新会把 `connection.env` 换成该网关的那一份，并且从不动 `certs/ca.pem`。Linux 上的交易 App，以及所有系统上的经理人 App，请下载新的安装包，解压到新文件夹，再从旧文件夹复制 `connection.env` 与 `certs/`（交易 App 还要复制 `.env` 与 `cache/`）。运营者发来新的连接包（新地址或新 CA）时，重做第 4 步，包括哈希核对。
 
 ## 常见问题
 

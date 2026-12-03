@@ -1724,6 +1724,18 @@ kunlun-secret verify-update --pub apps\kunlun-trading-app\update-keys\update.pub
 - The password is typed on the terminal without echo. Scripts pass `--password-stdin` and write the password as one
   line to standard input; it is never a command-line argument.
 - The minisign tool reads the same files: `minisign -Vm update-manifest.json -p update.pub` verifies a manifest.
+- `sign-file` signs any file with the same key and writes `<file>.minisig` next to it, in the format the minisign tool
+  verifies (`minisign -Vm <file> -p update.pub`); the release of the GitHub packages signs their `SHA256SUMS` with it
+  ([operations/release-github.md](operations/release-github.md)). It takes the key and the password like `sign-update`
+  (`--key` or `KUNLUN_UPDATE_SIGNING_KEY`, one password prompt or `--password-stdin` for any number of files), refuses a
+  key without a password, signs nothing when one of the files cannot be read, and replaces an older signature.
+- `verify-file --pubkey <update.pub> [--pubkey <update-backup.pub>] <file>...` checks `<file>.minisig` of each file against
+  the public keys and prints one `ok` line per file; any failure makes the exit status 2.
+
+```powershell
+kunlun-secret sign-file --key <signing-dir>\update.key SHA256SUMS
+kunlun-secret verify-file --pubkey apps\kunlun-trading-app\update-keys\update.pub SHA256SUMS
+```
 
 ## 8. Persistent Data
 

@@ -133,11 +133,18 @@ of HTTP sources with placeholders; the vendor adapters are compiled only with th
 
 ## Supported platforms
 
-| Component | Supported | Builds, untested |
+| Component | Supported | Experimental |
 |---|---|---|
 | Services, `kunlun-cli`, `kunlun-secret` | Linux (deployed with systemd); Windows for development | — |
 | Kunlun Trading Terminal | Windows, macOS | Linux desktops |
 | Kunlun Manager | Windows | macOS, Linux desktops |
+
+**Downloads.** Every release on [GitHub Releases](https://github.com/fatfingererr/kunlun/releases) carries portable
+packages of both Apps for Windows (x86_64), macOS (universal, Intel and Apple silicon) and Linux (x86_64), with a
+signed `SHA256SUMS` and build provenance. The packages contain no connection settings: the operator of the gateway you
+connect to gives you a connection pack and an account. The Linux trading App and the manager App on macOS and Linux
+are experimental. [docs/getting-started.md](docs/getting-started.md#using-the-release-packages) explains how to verify
+and use them.
 
 ## Directory layout
 
@@ -184,6 +191,7 @@ the deep references (configuration, protocols, architecture) are in English.
 | [docs/deployment.md](docs/deployment.md) | Deployment model, ports and firewall, start-up order, NTP, TLS, persistent data, monitoring, rollout of each function |
 | [deploy/README.md](deploy/README.md) | Step-by-step installation on three machines with systemd |
 | [docs/operations/release-trading-app.md](docs/operations/release-trading-app.md) | Releasing a trading App version for online update ([简体中文](docs/operations/release-trading-app.zh-CN.md)) |
+| [docs/operations/release-github.md](docs/operations/release-github.md) | Publishing the packages of a version on GitHub Releases, the connection pack, onboarding a user ([简体中文](docs/operations/release-github.zh-CN.md)) |
 | [docs/protocols/client-v1.md](docs/protocols/client-v1.md) | Client frame v1: login, messages, market data, bar and instrument master pages, targets, the risk plan, tasks, the manager protocol |
 | [docs/protocols/update-v1.md](docs/protocols/update-v1.md) | Trading App update protocol: releases, manifest and signature, file downloads |
 | [docs/protocols/fix-dialect.md](docs/protocols/fix-dialect.md) | Kunlun's FIX 4.4 execution-report dialect |

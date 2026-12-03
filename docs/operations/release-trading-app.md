@@ -12,6 +12,7 @@ Related: the update protocol [protocols/update-v1.md](../protocols/update-v1.md)
 [deployment.md §7.10](../deployment.md#710-trading-app-update-signing-key); packaging
 [development.md §2.1](../development.md#21-app-package); installation on three hosts
 [deploy/README.md](../../deploy/README.md). The App's own guide is `apps/kunlun-trading-app/package/README.md`.
+The packages of the GitHub releases, which carry no connection, are in [release-github.md](release-github.md).
 
 ## 1. Overview
 

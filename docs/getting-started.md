@@ -11,6 +11,9 @@ Kunlun is a simulated trading system for learning, research and simulation; read
 first. The deeper references are [development.md](development.md) (building, testing, the CLI tools),
 [configuration.md](configuration.md) (every key) and [architecture.md](architecture.md).
 
+To use a ready-made trading or manager App against somebody's running gateway instead of building everything, see
+[Using the release packages](#using-the-release-packages).
+
 ## 1. Prerequisites
 
 | Item | Windows | Linux |
@@ -32,7 +35,7 @@ local connections this guide uses.
 
 Supported platforms: the servers run on Linux (deployed with systemd) and on Windows for development; the trading
 App runs on Windows and macOS; the manager App runs on Windows. The trading App on Linux desktops and the manager App
-on macOS and Linux can be built but are untested.
+on macOS and Linux are experimental: the GitHub releases carry packages for them, but they are less tested.
 
 ## 2. Clone
 
@@ -230,6 +233,54 @@ docker compose -f docker-compose.dev.yml up --build -d
 The compose file runs the hosts A (gateway), B (dispatch, account, reply, system, data, position) and C (order,
 quote) as three containers with the overrides of `deploy/compose/`, reading the same `.env`. See
 [deploy/compose/README.md](../deploy/compose/README.md).
+
+## Using the release packages
+
+The GitHub Releases page carries a package of each App for Windows (x86_64), macOS (Intel and Apple silicon) and Linux
+(x86_64; Ubuntu 22.04 or a distribution at least as recent). The packages hold no connection settings: your operator, the
+person who runs the gateway, gives you a connection pack and an account. The Linux trading App and the manager App on
+macOS and Linux are experimental.
+
+1. **Download** the package of your system and `SHA256SUMS` from the Releases page into one folder. The trading App
+   packages are `kunlun-trading-app-<version>-x86_64-pc-windows-msvc.zip`,
+   `kunlun-trading-app-<version>-universal-apple-darwin.tar.gz` and
+   `kunlun-trading-app-<version>-x86_64-unknown-linux-gnu.tar.gz`; the manager App's are named `kunlun-manager-app-…`
+   alike, and Windows also has the installer `kunlun-manager-app_<version>_x64-setup.exe`.
+2. **Verify** the download. The SHA-256 of the file must equal its line in `SHA256SUMS`:
+
+   ```powershell
+   (Get-FileHash .\<file> -Algorithm SHA256).Hash.ToLower()
+   ```
+
+   ```bash
+   grep " <file>$" SHA256SUMS | shasum -a 256 --check      # macOS
+   grep " <file>$" SHA256SUMS | sha256sum --check          # Linux
+   ```
+
+   Optionally check the maintainer's signature of `SHA256SUMS` with [minisign](https://jedisct1.github.io/minisign/),
+   using `apps/kunlun-trading-app/update-keys/update.pub` of this repository (`minisign -Vm SHA256SUMS -p update.pub`),
+   and where the file was built with the [GitHub CLI](https://cli.github.com/)
+   (`gh attestation verify <file> -R fatfingererr/kunlun`).
+3. **Unpack** it into a folder you can write to, such as `Documents\kunlun` or `~/kunlun`, never into
+   `C:\Program Files` or `/Applications`: the App keeps its settings, logs and cache next to the executable, and the
+   trading App updates itself there.
+4. **Add the connection.** From the operator's connection pack, copy `connection.env` next to the executable and
+   `certs/ca.pem` to `certs/ca.pem` of the unpacked folder (the `certs` folder is there). Compute the SHA-256 of
+   `certs/ca.pem` and confirm it with the operator, by phone or in person and not through the channel that carried
+   the pack; do not use a CA file whose hash differs.
+5. **Start it.** Windows: double-click `kunlun-trading-app.exe` (`kunlun-manager-app.exe`); when SmartScreen says
+   "Windows protected your PC", choose "More info", then "Run anyway". macOS: remove the quarantine mark from the
+   unpacked folder once, `xattr -dr com.apple.quarantine <folder>`, then start the program. Linux:
+   `./kunlun-trading-app` needs an X11 or Wayland desktop with OpenGL; the manager App needs WebKitGTK 4.1 and GTK 3.
+6. **Log in** with the account and password the operator gives you. The login window cannot change the server or the
+   CA: they come from `connection.env` and `certs/ca.pem`, and **About** shows the ones in use.
+
+**Updates.** The trading App on Windows and macOS checks for a new version at start-up, against the gateway it is
+configured for (**Settings**, **About…**, **Check for updates**); an update replaces `connection.env` with the one of
+that gateway and never touches `certs/ca.pem`. For the Linux trading App and for the manager App on every system,
+download the new package, unpack it into a new folder and copy `connection.env` and `certs/` from the old one (the
+trading App also `.env` and `cache/`). When the operator sends a new connection pack (new address or new CA), repeat
+step 4, including the hash check.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/operations/release-trading-app.md sha256:4f053ef15cf8 -->
+<!-- translation-of: docs/operations/release-trading-app.md sha256:230055992b34 -->
 [English](release-trading-app.md) | **简体中文**
 
 # 交易 App 发版手册（在线更新）
@@ -6,6 +6,7 @@
 本手册说明如何通过在线更新把新版交易 App（`kunlun-trading-app`）发给用户：一次性准备、每次发版、撤回版本、停止更新、排错，以及手动分发安装包所带的 CA 证书。实际工作由 `scripts/dev/publish-update.ps1`（Windows PowerShell 5.1+）完成；`Get-Help .\scripts\dev\publish-update.ps1 -Detailed` 列出全部参数。
 
 相关文档：更新协议 [protocols/update-v1.md](../protocols/update-v1.md)；服务器端设置 [deployment.md §2.9](../deployment.md#29-trading-app-updates-kunlun-system)，签名密钥 [deployment.md §7.10](../deployment.md#710-trading-app-update-signing-key)；打包 [development.md §2.1](../development.md#21-app-package)；三台主机的安装 [deploy/README.md](../../deploy/README.md)。App 自身的使用说明是 `apps/kunlun-trading-app/package/README.md`。
+GitHub Release 的安装包不含连接设置，见 [release-github.md](release-github.md)。
 
 ## 1. 概览
 

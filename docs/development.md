@@ -119,6 +119,21 @@ HEAD (with `-dirty` when the tree is not clean), and the build receives the same
 the About window shows it too. The copy is unsigned: sign it on Windows with `kunlun-secret sign-update <dir>`
 and check it with `kunlun-secret verify-update --pub <update.pub> <dir>`.
 
+The profile `none` (`-Profile none`, `--profile none`) builds the neutral package that is published on GitHub: no
+`connection.env`, no `certs/ca.pem` and no `.env`, but `connection.env.example` (the keys of
+`configs/app-connection/connection.env.example`) and `certs/README.md`, with the names of the release profile. It
+reads no connection file and no CA, is refused together with every option that would add one (`--ca`,
+`--connection-file`, `--account`, `--update-layout`, ...), and leaves only the archive in `--out-dir`. It makes the
+release checks (tag on HEAD, clean tree; `--allow-untagged` turns them into warnings for trial runs). For executables of
+another operating system given with `--bin-dir`, pack-client.sh does not run them: the version comes from the
+`update-manifest.json` of `--bin-dir`, and the update public keys are looked up in the executable's bytes. The release
+workflow ([operations/release-github.md](operations/release-github.md)) builds these packages, and
+`scripts/dev/make-connection-pack.ps1` (`.sh`) makes the connection pack that supplies the missing files.
+
+`kunlun-secret sign-file <file>` signs any file with the update signing key (`<file>.minisig`, verified by the minisign
+tool or by `kunlun-secret verify-file --pubkey <update.pub> <file>`); the release of the GitHub packages signs
+`SHA256SUMS` with it (`scripts\dev\release-sign.ps1`, [deployment.md §7.10](deployment.md#710-trading-app-update-signing-key)).
+
 Release notes are committed per version as `apps/kunlun-trading-app/package/release-notes/<version>.json`, so
 the Windows and macOS builds of a tag read the same file, and reach the manifest through `-NotesFile`
 (`--notes-file`): a UTF-8 JSON object with the string fields `en` and `zh-CN` (at least one), whose Chinese text
@@ -188,6 +203,11 @@ takes `-Profile` (`release` by default), `-Ca` and `-ConnectionFile`, and the in
 next to `src-tauri\target\debug\kunlun-manager-app.exe` (§2.3, and §4.6 for a local cluster). `pnpm test` also
 renders the sign-in form. Interface texts exist in English and Simplified Chinese (`src/i18n/`), including the
 error-code dictionary `src/i18n/error-codes.json`.
+
+`scripts/dev/pack-manager.sh` is the Linux and macOS counterpart: it builds the bare executable
+(`cargo tauri build --no-bundle`; `--universal` on macOS) and packs the portable directory and its `.tar.gz`, with the
+same options (`--profile none`, `--ca`, `--connection-file`, `--allow-untagged`, ...). On Linux the build needs the
+WebKitGTK 4.1 and GTK 3 development packages.
 
 ### 2.3 Running the Apps from source
 
