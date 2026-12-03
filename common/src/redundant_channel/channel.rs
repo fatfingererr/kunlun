@@ -794,7 +794,7 @@ impl<T: Transport> RedundantChannel<T> {
             let cur_seq = self.seq.load(Ordering::Acquire);
             let lag = cur_seq.saturating_sub(ack_up_to);
             self.metrics.ack_lag_seq.store(lag, Ordering::Relaxed);
-            self.outbox.evict_le(ack_up_to).await;
+            // The watch first: whoever an acknowledged ticket wakes sees the watch at least there.
             self.acked_tx.send_if_modified(|v| {
                 if ack_up_to > *v {
                     *v = ack_up_to;
@@ -803,6 +803,7 @@ impl<T: Transport> RedundantChannel<T> {
                     false
                 }
             });
+            self.outbox.evict_le(ack_up_to).await;
         }
     }
 
