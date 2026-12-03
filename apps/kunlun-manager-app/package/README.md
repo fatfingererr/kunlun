@@ -13,9 +13,10 @@ investment advice. **About** shows the whole disclaimer.
 
 | File | Purpose |
 |---|---|
-| `kunlun-manager-app.exe` | The App |
-| `connection.env` | Where the App connects: server address, backup ports, where the CA certificate is. Provided with the App; do not edit it, the next installation replaces it |
-| `certs/ca.pem` | Certificate of the gateway's certificate authority (CA) |
+| `kunlun-manager-app.exe` (macOS and Linux: `kunlun-manager-app`) | The App |
+| `connection.env` | Where the App connects: server address, backup ports, where the CA certificate is. Provided with the App by your administrator; do not edit it, the next installation replaces it. A package downloaded from GitHub has none: see [A package without connection settings](#a-package-without-connection-settings) |
+| `connection.env.example` | Only in a package downloaded from GitHub: the keys of `connection.env` with a placeholder address; the App does not read it |
+| `certs/ca.pem` | Certificate of the gateway's certificate authority (CA); in a package prepared by your administrator, or put there from the connection pack |
 | `certs/README.md` | What to do when the CA certificate is missing, unusable or expired |
 | `.env` | Your personal settings (username, language, time zone); only in a package prepared for you |
 | `.env.example` | Template that lists every personal setting |
@@ -43,12 +44,41 @@ The package contains no password and no private key.
 You receive your username and first password from your administrator through a separate channel.
 The App never stores a password.
 
+### A package without connection settings
+
+The packages on the GitHub Releases page carry no `connection.env` and no `certs/ca.pem`; the App cannot sign in
+until you add the two files your administrator gives you in a connection pack:
+
+1. Unpack the package into a folder you can write to (not `C:\Program Files` or `/Applications`). With the Windows
+   installer, the folder is the installation folder, `%LOCALAPPDATA%\kunlun-manager-app\`.
+2. Copy the pack's `connection.env` next to the executable and its `certs/ca.pem` to `certs/ca.pem` of the folder.
+3. Compute the SHA-256 of `certs/ca.pem` (`Get-FileHash .\certs\ca.pem -Algorithm SHA256`,
+   `shasum -a 256 certs/ca.pem` or `sha256sum certs/ca.pem`) and confirm it with your administrator by phone or in
+   person. Do not use a CA file whose hash differs.
+4. Start the App and sign in with the username and password your administrator gives you separately.
+
+The App has no online update. A new package needs the same two files: copy `connection.env` and `certs/` from the old
+folder.
+
 ### Requirements
 
 - Windows 10 (version 1803 or later) or Windows 11, x64.
 - Microsoft Edge WebView2 Runtime. It is part of Windows 11 and of current Windows 10; the
   installer downloads it when it is missing. For the portable package, install it from Microsoft
   if the window does not open (the log file then says so).
+- macOS and Linux (x86_64) are experimental. macOS uses the system web view and needs nothing more. On Linux the App
+  needs WebKitGTK 4.1 and GTK 3 (on Ubuntu 22.04 or newer: `libwebkit2gtk-4.1-0` and `libgtk-3-0`) and a desktop
+  session; the packages are built on Ubuntu 22.04 (glibc 2.35).
+
+### macOS
+
+The executable is not signed or notarized, and a downloaded archive carries the quarantine mark, so Gatekeeper may
+refuse the first start. After unpacking, remove the mark from the whole folder once, then start the App:
+
+```bash
+xattr -dr com.apple.quarantine <folder>
+./kunlun-manager-app
+```
 
 ### Windows SmartScreen
 

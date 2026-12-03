@@ -12,6 +12,7 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 - `pack-client` and `pack-manager` take the profile `none`, which packs without `connection.env`, CA and personal
   settings and adds `connection.env.example`; `pack-client.sh` checks the update public keys of an executable of
   another operating system in its bytes instead of running it.
+- `scripts/dev/pack-manager.sh`: the manager App as a portable `tar.gz` on Linux and macOS (universal).
 - `kunlun-secret sign-file` and `verify-file`: sign any file with the update signing key and verify the signature
   (the format of the minisign tool).
 

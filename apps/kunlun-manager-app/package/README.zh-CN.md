@@ -1,4 +1,4 @@
-<!-- translation-of: apps/kunlun-manager-app/package/README.md sha256:c8d4082b7883 -->
+<!-- translation-of: apps/kunlun-manager-app/package/README.md sha256:2b08e82495b7 -->
 [English](README.md) | **简体中文**
 
 # 昆仑经理人
@@ -9,9 +9,10 @@
 
 | 文件 | 用途 |
 |---|---|
-| `kunlun-manager-app.exe` | 程序本体 |
-| `connection.env` | 程序连接到哪里：服务器地址、备用端口、CA 证书的位置。随程序提供，请勿修改，下次安装会整份替换 |
-| `certs/ca.pem` | 网关证书颁发机构（CA）的证书 |
+| `kunlun-manager-app.exe`（macOS 与 Linux 为 `kunlun-manager-app`） | 程序本体 |
+| `connection.env` | 程序连接到哪里：服务器地址、备用端口、CA 证书的位置。由管理员随程序提供，请勿修改，下次安装会整份替换。从 GitHub 下载的安装包不含此文件：见 [不含连接设置的安装包](#不含连接设置的安装包) |
+| `connection.env.example` | 仅在从 GitHub 下载的安装包中：`connection.env` 的键名加一个占位地址；程序不读取它 |
+| `certs/ca.pem` | 网关证书颁发机构（CA）的证书；在管理员准备的包中，或由连接包放入 |
 | `certs/README.md` | CA 证书不存在、无法使用或已过期时该怎么做 |
 | `.env` | 你的个人设置（用户名、语言、时区）；只在专门为你准备的包中提供 |
 | `.env.example` | 列出所有个人设置项的模板 |
@@ -29,10 +30,31 @@
 
 用户名与初始密码由管理员通过其他渠道交给你。本程序从不保存密码。
 
+### 不含连接设置的安装包
+
+GitHub Releases 页面上的安装包不含 `connection.env` 与 `certs/ca.pem`；你把管理员在连接包里给你的两个文件加进去之前，程序无法登录：
+
+1. 把安装包解压到你可以写入的文件夹（不要放进 `C:\Program Files` 或 `/Applications`）。用 Windows 安装程序时，该文件夹就是安装文件夹 `%LOCALAPPDATA%\kunlun-manager-app\`。
+2. 把连接包里的 `connection.env` 复制到可执行文件旁边，把其中的 `certs/ca.pem` 复制到该文件夹的 `certs/ca.pem`。
+3. 计算 `certs/ca.pem` 的 SHA-256（`Get-FileHash .\certs\ca.pem -Algorithm SHA256`、`shasum -a 256 certs/ca.pem` 或 `sha256sum certs/ca.pem`），用电话或当面向管理员确认；哈希不同的 CA 文件不要使用。
+4. 启动程序，用管理员另行提供的用户名与密码登录。
+
+本程序没有在线更新。新的安装包需要同样的两个文件：从旧文件夹复制 `connection.env` 与 `certs/`。
+
 ### 运行环境
 
 - Windows 10（1803 或更新版本）或 Windows 11，x64。
 - Microsoft Edge WebView2 Runtime。Windows 11 与较新的 Windows 10 已内置；缺少时安装包会自动下载。便携包如果窗口无法打开（日志文件会说明原因），请从微软官网安装。
+- macOS 与 Linux（x86_64）是实验性的。macOS 使用系统的网页视图，不需要其他组件。Linux 上程序需要 WebKitGTK 4.1 与 GTK 3（Ubuntu 22.04 或更新：`libwebkit2gtk-4.1-0` 与 `libgtk-3-0`）以及桌面会话；安装包在 Ubuntu 22.04（glibc 2.35）上构建。
+
+### macOS
+
+程序没有签名也没有公证，下载的压缩包带有隔离标记，所以 Gatekeeper 可能拒绝首次启动。解压后，对整个文件夹执行一次去掉该标记的命令，再启动程序：
+
+```bash
+xattr -dr com.apple.quarantine <folder>
+./kunlun-manager-app
+```
 
 ### Windows SmartScreen
 
