@@ -2126,7 +2126,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kunlun-account"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2174,7 +2174,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "bytes",
@@ -2199,7 +2199,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-common"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2250,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-data"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-db"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kunlun-common",
  "serde",
@@ -2286,7 +2286,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-dispatch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-e2e"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2335,7 +2335,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2358,7 +2358,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-manager-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "bytes",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-order"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-position"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-quote"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-reply"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-risk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2487,7 +2487,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-secret"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2506,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-sim-cna"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "kunlun-common",
@@ -2516,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-sim-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2531,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-sim-fx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "kunlun-common",
@@ -2542,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-system"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2573,7 +2573,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-system-schema"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kunlun-common",
  "kunlun-db",
@@ -2586,7 +2586,7 @@ dependencies = [
 
 [[package]]
 name = "kunlun-trading-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "bytes",

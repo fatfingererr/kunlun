@@ -7,6 +7,8 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
 - GitHub Releases: a release workflow builds the packages of both Apps for Windows (x86_64), macOS (universal) and
