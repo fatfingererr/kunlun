@@ -10,6 +10,8 @@
         connection.env            connection settings of the profile (gateway address, backup ports, where the
                                   CA certificate is); part of the App, replaced by every update
         certs\ca.pem              gateway CA certificate of the profile (or -Ca); never part of an update
+                                  (not with -Profile none)
+        connection.env.example    template of connection.env, only with -Profile none
         certs\README.md           what to do when the CA certificate is missing or cannot be used
         docs\                     error-codes.md, protocols\client-v1.md, protocols\fix-dialect.md
         licenses\OFL.txt          license of the embedded fonts
@@ -51,6 +53,20 @@
     (basic constraints CA:TRUE); release only: at least one certificate is valid now and the latest end of
     validity is at least 30 days away (-AllowExpiringCa accepts fewer). The log names the subject, the end of
     validity in UTC and UTC+08:00, the days left and the SHA-256 fingerprint.
+
+    Neutral package: -Profile none builds the package that is published openly. It carries no connection and no
+    CA: no connection.env, no certs\ca.pem, no ca.pem and no .env; instead connection.env.example (the keys of
+    configs\app-connection\connection.env.example with a placeholder gateway address, to be replaced as a
+    whole by the connection.env of the operator) and certs\README.md. The package and archive names are those
+    of the release profile, without a suffix. Refused together with none (exit code 2, nothing written): -Ca,
+    -ConnectionFile, -AllowExpiringCa, -Account, -Password, -Lang, -Tz, -UpdateLayout and -NotesFile (an update
+    directory always carries the release connection.env). The release checks of -UpdateLayout (tag v<version>
+    on HEAD, clean working tree, App version, update public keys) apply to it too, and -AllowUntagged turns
+    them into warnings. SHA256SUMS covers every file of the package; the connection.env and certs\ca.pem a
+    user adds later are protected paths and not part of it. With an archive, <OutDir> receives the archive
+    only: the package directory is removed afterwards and no <OutDir>\SHA256SUMS is written or changed;
+    -NoArchive keeps the directory. Other files of <OutDir>, such as the archives of other packages, are left
+    alone.
 
     Personal settings: -Account, -Password, -Lang and -Tz write .env with exactly those keys; without them the
     package carries only .env.example. The connection never goes into .env. -Account makes a package for one
@@ -129,8 +145,9 @@
     update layout; skips cargo test and cargo build.
 
 .PARAMETER Profile
-    Connection profile: release (default) or dev (the local cluster of start-all; the package name ends in
-    -dev, and -UpdateLayout refuses it).
+    Connection profile: release (default), dev (the local cluster of start-all; the package name ends in
+    -dev, and -UpdateLayout refuses it) or none (a neutral package without connection and CA; see
+    "Neutral package").
 
 .PARAMETER ConnectionFile
     Connection file to package as connection.env instead of configs\app-connection\<profile>.env; the profile
@@ -163,8 +180,8 @@
     profile only; see "Update layout" and "Release checks" above.
 
 .PARAMETER AllowUntagged
-    With -UpdateLayout: a missing or misplaced tag v<version>, a working tree that is not clean, and an
-    App without update public keys only warn instead of stopping the run. For trial runs; never publish
+    With -UpdateLayout or -Profile none: a missing or misplaced tag v<version>, a working tree that is not
+    clean, and an App without update public keys only warn instead of stopping the run. For trial runs; never publish
     the result.
 
 .PARAMETER NotesFile
@@ -200,6 +217,9 @@
 
 .EXAMPLE
     .\scripts\dev\pack-client.ps1 -BinDir dist\updates\windows\0.0.5
+
+.EXAMPLE
+    .\scripts\dev\pack-client.ps1 -Profile none
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -712,8 +732,24 @@ if ($unknown.Count -gt 0) {
 if ([string]::IsNullOrEmpty($OutDir)) { $OutDir = Join-Path $RepoRoot 'dist' }
 $outFull = Resolve-UserPath $OutDir
 
-if (@('dev', 'release') -cnotcontains $Profile) {
-    Exit-Pack 2 'pack.args' ('msg="-Profile must be dev or release" value="{0}"' -f $Profile)
+if (@('dev', 'release', 'none') -cnotcontains $Profile) {
+    Exit-Pack 2 'pack.args' ('msg="-Profile must be dev, release or none" value="{0}"' -f $Profile)
+}
+
+# A neutral package carries neither a connection nor a CA nor personal settings
+if ($Profile -ceq 'none') {
+    $refused = [ordered]@{
+        '-Ca' = $Ca; '-ConnectionFile' = $ConnectionFile; '-Account' = $Account; '-Password' = $Password
+        '-Lang' = $Lang; '-Tz' = $Tz; '-UpdateLayout' = $UpdateLayout; '-NotesFile' = $NotesFile
+    }
+    foreach ($name in $refused.Keys) {
+        if ($refused[$name]) {
+            Exit-Pack 2 'pack.args' ('msg="-Profile none is refused together with {0}: a neutral package carries no connection, CA or personal settings"' -f $name)
+        }
+    }
+    if ($AllowExpiringCa) {
+        Exit-Pack 2 'pack.args' 'msg="-Profile none is refused together with -AllowExpiringCa: a neutral package carries no CA"'
+    }
 }
 
 # An update root serves every client: only the release profile goes there, and never a CA or a .env
@@ -732,8 +768,11 @@ if ($UpdateLayout) {
     }
     if ($NotesFile) { $notes = Read-ReleaseNotes (Resolve-UserPath $NotesFile) }
 }
-elseif ($NotesFile -or $AllowUntagged) {
-    Exit-Pack 2 'pack.args' 'msg="-NotesFile and -AllowUntagged need -UpdateLayout"'
+elseif ($NotesFile) {
+    Exit-Pack 2 'pack.args' 'msg="-NotesFile needs -UpdateLayout"'
+}
+elseif ($AllowUntagged -and $Profile -cne 'none') {
+    Exit-Pack 2 'pack.args' 'msg="-AllowUntagged needs -UpdateLayout or -Profile none"'
 }
 
 if ($Target -and $Target -cnotmatch '^[A-Za-z0-9._-]+\z') {
@@ -761,30 +800,36 @@ if ($Password) {
 }
 
 # ---------------------------------------------------------------- connection and CA
-if ($ConnectionFile) { $connFile = Resolve-UserPath $ConnectionFile }
-else { $connFile = Get-AppConnectionProfilePath -RepoRoot $RepoRoot -ProfileName $Profile }
-$conn = Test-AppConnectionFile -Path $connFile -RequireCertsCa
-if (-not $conn.Ok) { Exit-Pack 2 'pack.connection' ('msg="{0}" file="{1}"' -f $conn.Problem, $connFile) }
-foreach ($w in $conn.Warnings) { Write-KLog 'WARN' 'pack.connection' ('msg="{0}" file="{1}"' -f $w, $connFile) }
-$guard = Test-AppConnectionTrackedPublicAddress -Path $connFile -HostName $conn.HostName
-if ($guard.Problem) { Exit-Pack 2 'pack.connection' ('msg="{0}" file="{1}"' -f $guard.Problem, $connFile) }
-if ($guard.Warning) { Write-KLog 'WARN' 'pack.connection' ('msg="{0}"' -f $guard.Warning) }
-$connBytes = [System.IO.File]::ReadAllBytes($connFile)
+$conn = $null
+$connFile = ''
+$caSource = $null
+$caCheck = $null
+if ($Profile -cne 'none') {
+    if ($ConnectionFile) { $connFile = Resolve-UserPath $ConnectionFile }
+    else { $connFile = Get-AppConnectionProfilePath -RepoRoot $RepoRoot -ProfileName $Profile }
+    $conn = Test-AppConnectionFile -Path $connFile -RequireCertsCa
+    if (-not $conn.Ok) { Exit-Pack 2 'pack.connection' ('msg="{0}" file="{1}"' -f $conn.Problem, $connFile) }
+    foreach ($w in $conn.Warnings) { Write-KLog 'WARN' 'pack.connection' ('msg="{0}" file="{1}"' -f $w, $connFile) }
+    $guard = Test-AppConnectionTrackedPublicAddress -Path $connFile -HostName $conn.HostName
+    if ($guard.Problem) { Exit-Pack 2 'pack.connection' ('msg="{0}" file="{1}"' -f $guard.Problem, $connFile) }
+    if ($guard.Warning) { Write-KLog 'WARN' 'pack.connection' ('msg="{0}"' -f $guard.Warning) }
+    $connBytes = [System.IO.File]::ReadAllBytes($connFile)
 
-$caSource = Resolve-AppConnectionCaSource -RepoRoot $RepoRoot -ProfileName $Profile -Ca $Ca
-$caCheck = Test-AppConnectionCa -Path $caSource.Path -ProfileName $Profile -AllowExpiringCa:$AllowExpiringCa
-if (-not $caCheck.Ok) {
-    $msg = $caCheck.Problem
-    if ($caSource.Origin -eq 'dev_gateway' -and -not (Test-Path -LiteralPath $caSource.Path)) {
-        $msg += '; start the local cluster with start-all.ps1 first (its gateway writes this file at every start)'
+    $caSource = Resolve-AppConnectionCaSource -RepoRoot $RepoRoot -ProfileName $Profile -Ca $Ca
+    $caCheck = Test-AppConnectionCa -Path $caSource.Path -ProfileName $Profile -AllowExpiringCa:$AllowExpiringCa
+    if (-not $caCheck.Ok) {
+        $msg = $caCheck.Problem
+        if ($caSource.Origin -eq 'dev_gateway' -and -not (Test-Path -LiteralPath $caSource.Path)) {
+            $msg += '; start the local cluster with start-all.ps1 first (its gateway writes this file at every start)'
+        }
+        elseif ($caSource.Origin -ne 'argument' -and -not (Test-Path -LiteralPath $caSource.Path)) {
+            $msg += '; pass -Ca <ca.pem> or set ReleaseCa in scripts\dev\release.local.ps1'
+        }
+        Exit-Pack 2 'pack.ca' ('msg="{0}" path="{1}" source={2}' -f $msg, $caSource.Path, $caSource.Origin)
     }
-    elseif ($caSource.Origin -ne 'argument' -and -not (Test-Path -LiteralPath $caSource.Path)) {
-        $msg += '; pass -Ca <ca.pem> or set ReleaseCa in scripts\dev\release.local.ps1'
-    }
-    Exit-Pack 2 'pack.ca' ('msg="{0}" path="{1}" source={2}' -f $msg, $caSource.Path, $caSource.Origin)
+    foreach ($w in $caCheck.Warnings) { Write-KLog 'WARN' 'pack.ca' ('msg="{0}"' -f $w) }
+    $caBytes = [System.IO.File]::ReadAllBytes($caSource.Path)
 }
-foreach ($w in $caCheck.Warnings) { Write-KLog 'WARN' 'pack.ca' ('msg="{0}"' -f $w) }
-$caBytes = [System.IO.File]::ReadAllBytes($caSource.Path)
 
 $binFull = ''
 $binManifest = $null
@@ -888,11 +933,15 @@ else {
 # ---------------------------------------------------------------- release checks
 $platform = ''
 $commit = ''
+# The release checks run for an update layout and for a neutral package, both of which are published
+$releaseChecks = [bool]$layoutFull -or ($Profile -ceq 'none')
 if ($layoutFull) {
     $platform = Get-UpdatePlatform $Target
     if (-not $platform) {
         Exit-Pack 2 'pack.args' ('msg="-UpdateLayout serves only Windows (*-windows-*) and macOS (*-apple-darwin) targets" target={0}' -f $Target)
     }
+}
+if ($releaseChecks) {
     $commit = 'unknown'
     $tagName = 'v' + $Version
     $releaseProblems = @()
@@ -932,7 +981,9 @@ if ($layoutFull) {
     if ($releaseProblems.Count -gt 0 -and -not $AllowUntagged) {
         Exit-Pack 2 'pack.release' 'msg="release checks failed; commit, tag v<version> on HEAD, or pass -AllowUntagged for a trial run"'
     }
-    Write-KLog 'INFO' 'pack.release' ('platform={0} commit={1} problems={2}' -f $platform, $commit, $releaseProblems.Count)
+    $platformShown = $platform
+    if (-not $platformShown) { $platformShown = 'none' }
+    Write-KLog 'INFO' 'pack.release' ('platform={0} commit={1} problems={2}' -f $platformShown, $commit, $releaseProblems.Count)
 }
 
 # ---------------------------------------------------------------- test and build
@@ -998,13 +1049,13 @@ if ($null -ne $binManifest) {
     if (Test-Path -LiteralPath (Join-Path $binFull $SignatureName) -PathType Leaf) { $signed = 'yes' }
     Write-KLog 'INFO' 'pack.build' ('bin_dir.version={0} commit={1} signed={2} executables=match' -f $mVersion, [string](Get-JsonProp $binManifest 'commit'), $signed)
     $binConn = Join-Path $binFull 'connection.env'
-    if ((Test-Path -LiteralPath $binConn -PathType Leaf) -and (Get-Sha256 $binConn) -cne $conn.Sha256) {
+    if ($Profile -cne 'none' -and (Test-Path -LiteralPath $binConn -PathType Leaf) -and (Get-Sha256 $binConn) -cne $conn.Sha256) {
         Write-KLog 'WARN' 'pack.connection' ('msg="the connection.env of -BinDir differs from the one packaged now; updated installations and this package then connect differently until the next update" bin_dir="{0}" file="{1}"' -f $binConn, $connFile)
     }
 }
 
 # The version must match in any case; the update keys only with -AllowUntagged may be missing
-if ($layoutFull) {
+if ($releaseChecks) {
     $appExe = Join-Path $StageBin ('kunlun-trading-app' + $exeSuffix)
     $probe = Invoke-Probe -Path $appExe -Argument '--version'
     $expected = 'kunlun-trading-app ' + $Version
@@ -1032,6 +1083,7 @@ if ($layoutFull) {
 # ---------------------------------------------------------------- assemble
 $pkgName = 'kunlun-trading-app-{0}-{1}' -f $Version, $Target
 $kind = 'app'
+if ($Profile -ceq 'none') { $kind = 'neutral' }
 if ($Account) {
     $pkgName = '{0}-{1}' -f $pkgName, $Account
     $kind = 'account'
@@ -1082,8 +1134,14 @@ try {
         & (Join-Path $PSScriptRoot 'third-party-licenses.ps1') -OutDir $pkgLicenses
         if ($LASTEXITCODE -ne 0) { Exit-Pack 1 'pack.licenses' 'msg="THIRD_PARTY_LICENSES.html could not be generated"' }
     }
-    # The connection belongs to the App: listed in the manifest and replaced by every update
-    [System.IO.File]::WriteAllBytes((Join-Path $pkgDir 'connection.env'), $connBytes)
+    if ($Profile -ceq 'none') {
+        # The user replaces this template as a whole by the connection.env of the operator
+        Copy-Item -LiteralPath (Join-Path $RepoRoot 'configs/app-connection/connection.env.example') -Destination (Join-Path $pkgDir 'connection.env.example')
+    }
+    else {
+        # The connection belongs to the App: listed in the manifest and replaced by every update
+        [System.IO.File]::WriteAllBytes((Join-Path $pkgDir 'connection.env'), $connBytes)
+    }
 
     # Every file except the executables is text; normalize it to LF
     $converted = 0
@@ -1157,8 +1215,10 @@ try {
     # ------------------------------------------------------------ CA and personal settings
     # Only the package handed out gets them, after the version directory was copied
     New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir 'certs') | Out-Null
-    $caText = $Latin1.GetString($caBytes)
-    [System.IO.File]::WriteAllBytes((Join-Path $pkgDir 'certs\ca.pem'), $Latin1.GetBytes($caText.Replace("`r`n", "`n")))
+    if ($Profile -cne 'none') {
+        $caText = $Latin1.GetString($caBytes)
+        [System.IO.File]::WriteAllBytes((Join-Path $pkgDir 'certs\ca.pem'), $Latin1.GetBytes($caText.Replace("`r`n", "`n")))
+    }
     $envLines = @()
     if ($Account) { $envLines += 'KUNLUN_ACCOUNT=' + $Account }
     if ($Password) { $envLines += 'KUNLUN_PASSWORD=' + (ConvertTo-EnvQuoted $Password) }
@@ -1215,36 +1275,47 @@ try {
         Write-KLog 'INFO' 'pack.archive' ('archive="{0}"' -f $archive)
     }
 
+    # A neutral package leaves only its archive in <OutDir>: the package directory is removed, and no
+    # <OutDir>\SHA256SUMS is written (the publisher checksums all archives together)
+    if ($Profile -ceq 'none' -and -not $NoArchive) { Remove-Item -LiteralPath $pkgDir -Recurse -Force }
+
     # <OutDir>\SHA256SUMS keeps one line per archive; this run replaces or removes its own line
-    $sumsPath = Join-Path $outFull 'SHA256SUMS'
-    $byName = New-Object 'System.Collections.Generic.Dictionary[string,string]' -ArgumentList ([StringComparer]::Ordinal)
-    if (Test-Path -LiteralPath $sumsPath -PathType Leaf) {
-        foreach ($line in [System.IO.File]::ReadAllLines($sumsPath)) {
-            if ($line -match '^[0-9A-Fa-f]{64} [ *](.+)$') { $byName[$Matches[1]] = $line }
+    if ($Profile -cne 'none') {
+        $sumsPath = Join-Path $outFull 'SHA256SUMS'
+        $byName = New-Object 'System.Collections.Generic.Dictionary[string,string]' -ArgumentList ([StringComparer]::Ordinal)
+        if (Test-Path -LiteralPath $sumsPath -PathType Leaf) {
+            foreach ($line in [System.IO.File]::ReadAllLines($sumsPath)) {
+                if ($line -match '^[0-9A-Fa-f]{64} [ *](.+)$') { $byName[$Matches[1]] = $line }
+            }
         }
-    }
-    $null = $byName.Remove($archiveName)
-    if (-not $NoArchive) { $byName[$archiveName] = '{0}  {1}' -f (Get-Sha256 $archive), $archiveName }
-    if ($byName.Count -gt 0) {
-        $names = [string[]]@($byName.Keys)
-        [Array]::Sort($names, [StringComparer]::Ordinal)
-        Write-LfText -Path $sumsPath -Lines @($names | ForEach-Object { $byName[$_] })
-    }
-    elseif (Test-Path -LiteralPath $sumsPath) {
-        Remove-Item -LiteralPath $sumsPath -Force
+        $null = $byName.Remove($archiveName)
+        if (-not $NoArchive) { $byName[$archiveName] = '{0}  {1}' -f (Get-Sha256 $archive), $archiveName }
+        if ($byName.Count -gt 0) {
+            $names = [string[]]@($byName.Keys)
+            [Array]::Sort($names, [StringComparer]::Ordinal)
+            Write-LfText -Path $sumsPath -Lines @($names | ForEach-Object { $byName[$_] })
+        }
+        elseif (Test-Path -LiteralPath $sumsPath) {
+            Remove-Item -LiteralPath $sumsPath -Force
+        }
     }
 }
 catch {
     Exit-Pack 1 'pack.assemble' ('msg="{0}"' -f $_.Exception.Message)
 }
 
-$backupShown = $conn.BackupPorts
-if (-not $backupShown) { $backupShown = 'default' }
-$layoutShown = 'none'
-if ($layoutFull) { $layoutShown = $versionDir }
-Write-KLog 'INFO' 'pack.connection' ('profile={0} file="{1}" sha256={2} addr={3} backup_ports={4}' -f $Profile, (Get-ShownPath $connFile), $conn.Sha256, $conn.Addr, $backupShown)
-Write-KLog 'INFO' 'pack.ca' ('{0} source={1} packaged=certs/ca.pem' -f $caCheck.Summary, $caSource.Origin)
-Write-KLog 'INFO' 'pack.ca' ('ca.in_update_layout=no update_layout="{0}"' -f $layoutShown)
+if ($Profile -ceq 'none') {
+    Write-KLog 'INFO' 'pack.connection' 'profile=none connection=none ca=none template=connection.env.example'
+}
+else {
+    $backupShown = $conn.BackupPorts
+    if (-not $backupShown) { $backupShown = 'default' }
+    $layoutShown = 'none'
+    if ($layoutFull) { $layoutShown = $versionDir }
+    Write-KLog 'INFO' 'pack.connection' ('profile={0} file="{1}" sha256={2} addr={3} backup_ports={4}' -f $Profile, (Get-ShownPath $connFile), $conn.Sha256, $conn.Addr, $backupShown)
+    Write-KLog 'INFO' 'pack.ca' ('{0} source={1} packaged=certs/ca.pem' -f $caCheck.Summary, $caSource.Origin)
+    Write-KLog 'INFO' 'pack.ca' ('ca.in_update_layout=no update_layout="{0}"' -f $layoutShown)
+}
 Write-KLog 'INFO' 'pack.done' ('version={0} target={1} kind={2} profile={3} dir="{4}"' -f $Version, $Target, $kind, $Profile, $pkgDir)
 if ($layoutFull) {
     Write-KLog 'INFO' 'pack.next' ('msg="sign it on Windows, then verify it, before it goes to an update root" sign="kunlun-secret sign-update {0}" verify="kunlun-secret verify-update --pub <update.pub> {0}"' -f $versionDir)

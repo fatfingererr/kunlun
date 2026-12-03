@@ -15,8 +15,9 @@ investment advice. **Settings** > **About…** shows the whole disclaimer.
 | `kunlun-cli.exe` (Linux and macOS: `kunlun-cli`) | Command-line client for troubleshooting and scripted orders |
 | `.env` | Your own settings (account, language, time zone, chart); only in a package prepared for you, or created by the App to keep the language you pick |
 | `.env.example` | Template that lists every setting of `.env` |
-| `connection.env` | Connection settings: the server address, its backup ports and where the CA certificate is. The package and every update provide it, and an update replaces it; do not edit it |
-| `certs/ca.pem` | Certificate of the gateway's certificate authority (CA); in a package prepared by your operator. Updates never touch it |
+| `connection.env` | Connection settings: the server address, its backup ports and where the CA certificate is. A package from your operator and every update provide it, and an update replaces it; do not edit it. A package downloaded from GitHub has none: see [A package without connection settings](#a-package-without-connection-settings) |
+| `connection.env.example` | Only in a package downloaded from GitHub: the keys of `connection.env` with a placeholder address; the App does not read it |
+| `certs/ca.pem` | Certificate of the gateway's certificate authority (CA); in a package prepared by your operator, or put there from your operator's connection pack. Updates never touch it |
 | `certs/README.md` | What to do when the CA certificate is missing or cannot be used |
 | `docs/` | Client protocol, FIX report dialect, error codes |
 | `SHA256SUMS` | SHA-256 checksums of the App's files in this package; `.env` (your own settings) and the CA certificate (`certs/ca.pem`) are not listed, because they are not part of the App and updates never touch them. The list is the same as in the App's online update |
@@ -81,10 +82,37 @@ Get-FileHash .\kunlun-trading-app.exe -Algorithm SHA256
 The hash must match the `kunlun-trading-app.exe` line in `SHA256SUMS` (on Linux: `sha256sum -c SHA256SUMS`).
 If it matches, click **More info**, then **Run anyway**.
 
+### A package without connection settings
+
+The packages on the GitHub Releases page carry no `connection.env` and no `certs/ca.pem`; they cannot log in until
+you add the two files your operator gives you in a connection pack:
+
+1. Unpack the package into a folder you can write to (not `C:\Program Files` or `/Applications`).
+2. Copy the pack's `connection.env` next to the executable and its `certs/ca.pem` to `certs/ca.pem` of the folder.
+3. Compute the SHA-256 of `certs/ca.pem` (`Get-FileHash .\certs\ca.pem -Algorithm SHA256`,
+   `shasum -a 256 certs/ca.pem` or `sha256sum certs/ca.pem`) and confirm it with your operator by phone or in person.
+   Do not use a CA file whose hash differs.
+4. Start the App and log in with the account and password your operator gives you separately.
+
+The `SHA256SUMS` of such a package covers every file it ships; the two files you add are not part of it, so adding them
+does not break a check. A new package (for example on Linux, which has no online update) needs the same two files:
+copy them, with `.env` and `cache/`, from the old folder.
+
+### macOS
+
+The executables are not signed or notarized, and a downloaded archive carries the quarantine mark, so Gatekeeper may
+refuse the first start ("cannot be opened because the developer cannot be verified", or "is damaged"). After unpacking,
+remove the mark from the whole folder once, then start the App:
+
+```bash
+xattr -dr com.apple.quarantine <folder>
+./kunlun-trading-app
+```
+
 ### Requirements
 
-- Windows 10 or 11 (x64), macOS on Apple silicon or Intel, or Linux x86_64 with a desktop session
-  (X11 or Wayland).
+- Windows 10 or 11 (x64), macOS on Apple silicon or Intel, or Linux x86_64 (experimental, built on Ubuntu 22.04: glibc 2.35 or newer)
+  with a desktop session (X11 or Wayland).
 - OpenGL 2.0 or later. Some virtual machines without a graphics driver and some remote-desktop
   sessions offer only OpenGL 1.1; the window then does not open and the log file says why.
 
@@ -1102,6 +1130,9 @@ PDF         保存
 
 The App updates itself on Windows and macOS: **Settings** > **About…** > **Check for updates**
 (`设置` ▸ `关于…` ▸ `检查更新` in Chinese).
+
+On Linux there is no online update: download the new package, unpack it into a new folder and copy
+`connection.env`, `certs/`, `.env` and `cache/` from the old one.
 
 1. **Check for updates** asks the server whether a newer version exists. It uses its own connection
    to the server and CA certificate of `connection.env` (while logged in, those of the session); no

@@ -8,6 +8,8 @@
 #     connection.env            connection settings of the profile (gateway address, backup ports, where the
 #                               CA certificate is); part of the App, replaced by every update
 #     certs/ca.pem              gateway CA certificate of the profile (or --ca); never part of an update
+#                               (not with --profile none)
+#     connection.env.example    template of connection.env, only with --profile none
 #     certs/README.md           what to do when the CA certificate is missing or cannot be used
 #     docs/                     error-codes.md, protocols/client-v1.md, protocols/fix-dialect.md
 #     licenses/OFL.txt          license of the embedded fonts
@@ -54,6 +56,20 @@
 # the -text output where openssl x509 -ext is missing); release only: at least one certificate is valid
 # now and the latest end of validity is at least 30 days away (--allow-expiring-ca accepts fewer). The log
 # names the subject, the end of validity in UTC and UTC+08:00, the days left and the SHA-256 fingerprint.
+#
+# Neutral package: --profile none builds the package that is published openly. It carries no connection
+# and no CA: no connection.env, no certs/ca.pem, no ca.pem and no .env; instead connection.env.example
+# (the keys of configs/app-connection/connection.env.example with a placeholder gateway address, to be
+# replaced as a whole by the connection.env of the operator) and certs/README.md. The package and archive
+# names are those of the release profile, without a suffix. Refused together with none (exit code 2,
+# nothing written): --ca, --connection-file, --allow-expiring-ca, --account, --password, --lang, --tz,
+# --update-layout and --notes-file (an update directory always carries the release connection.env). The
+# release checks of --update-layout (tag v<version> on HEAD, clean working tree, App version, update public
+# keys) apply to it too, and --allow-untagged turns them into warnings. SHA256SUMS covers every file of the
+# package; the connection.env and certs/ca.pem a user adds later are protected paths and not part of it.
+# With an archive, <out-dir> receives the archive only: the package directory is removed afterwards and
+# no <out-dir>/SHA256SUMS is written or changed; --no-archive keeps the directory. Other files of
+# <out-dir>, such as the archives of other packages, are left alone.
 #
 # Personal settings: --account, --password, --lang and --tz write .env with exactly those keys; without them
 # the package carries only .env.example. The connection never goes into .env. --account makes a package
@@ -107,7 +123,11 @@
 #
 # Release checks of --update-layout, before anything is written: the tag v<version> exists and points
 # to HEAD, and git status --porcelain is empty. After the build: kunlun-trading-app --version prints
-# <version>, and kunlun-trading-app --update-keys prints at least one update public key.
+# <version>, and kunlun-trading-app --update-keys prints at least one update public key. An executable
+# of another operating system than the machine's (--bin-dir with a --target of another OS, such as the macOS
+# executables on Windows) is not run: its version comes from the update-manifest.json of --bin-dir (checked
+# against <version>; without one the version is not checked and a warning says so), and every update public
+# key line of apps/kunlun-trading-app/update-keys must occur in the executable's bytes.
 # --allow-untagged turns the tag, clean-tree and key checks into warnings, for trial runs; such a
 # package must not be published. The manifest's commit is the short HEAD, followed by -dirty when git
 # status --porcelain lists anything; the build receives the same value as KUNLUN_APP_COMMIT, so the
@@ -127,8 +147,10 @@
 #   --no-archive            Create only the directory, without an archive
 #   --bin-dir <dir>         Use built kunlun-trading-app and kunlun-cli from <dir>, or a version directory of
 #                           an update layout; skip cargo test and build
-#   --profile <release|dev> Connection profile (default release); dev is the local cluster of start-all,
-#                           names the package ...-dev and is refused with --update-layout
+#   --profile <release|dev|none>
+#                           Connection profile (default release); dev is the local cluster of start-all,
+#                           names the package ...-dev and is refused with --update-layout; none packs
+#                           without connection and CA (see Neutral package)
 #   --connection-file <file>
 #                           Connection file to package as connection.env instead of the profile's; the
 #                           profile still decides the CA source and its checks. Refused with --update-layout
@@ -143,9 +165,9 @@
 #   --update-layout <dir>   Write update-manifest.json and copy the package directory without the CA and
 #                           .env, unsigned, to <dir>/<platform>/<version>/; release profile only (see
 #                           Update layout)
-#   --allow-untagged        With --update-layout: a missing or misplaced tag, a working tree that is not
-#                           clean, and an App without update public keys only warn; for trial runs,
-#                           never publish the result
+#   --allow-untagged        With --update-layout or --profile none: a missing or misplaced tag, a working
+#                           tree that is not clean, and an App without update public keys only warn; for
+#                           trial runs, never publish the result
 #   --notes-file <json>     With --update-layout: release notes for the manifest's notes, shown when the
 #                           update is offered (none without it). A UTF-8 JSON object (at most 64 KiB)
 #                           with the optional string fields en and zh-CN, at least one, neither empty;
@@ -163,6 +185,7 @@
 #   scripts/dev/pack-client.sh --universal --update-layout ~/dist/updates --ca ~/kunlun-ca/ca.pem
 #   scripts/dev/pack-client.sh --bin-dir ~/dist/updates/macos/0.0.5 --ca ~/kunlun-ca/ca.pem
 #   scripts/dev/pack-client.sh --profile dev --skip-tests
+#   scripts/dev/pack-client.sh --profile none --universal
 #
 # Exit codes: 0 success; 1 build, test or packaging failure (a private key in the package included);
 # 2 invalid options or inputs, or a release check that fails before the build (nothing is written).
@@ -503,9 +526,19 @@ done
 if [ -n "$OUT_DIR" ]; then OUT_FULL="$(abs_path "$OUT_DIR")"; else OUT_FULL="$REPO_ROOT/dist"; fi
 
 case "$PROFILE" in
-    dev | release) ;;
-    *) die 2 pack.args msg="\"--profile must be dev or release\"" value="\"$PROFILE\"" ;;
+    dev | release | none) ;;
+    *) die 2 pack.args msg="\"--profile must be dev, release or none\"" value="\"$PROFILE\"" ;;
 esac
+
+# A neutral package carries neither a connection nor a CA nor personal settings
+if [ "$PROFILE" = none ]; then
+    for refused in "--ca:$CA" "--connection-file:$CONNECTION_FILE" "--account:$ACCOUNT" "--password:$PASSWORD"         "--lang:$GUI_LANG" "--tz:$GUI_TZ" "--update-layout:$UPDATE_LAYOUT" "--notes-file:$NOTES_FILE"; do
+        [ -z "${refused#*:}" ] ||
+            die 2 pack.args msg="\"--profile none is refused together with ${refused%%:*}: a neutral package carries no connection, CA or personal settings\""
+    done
+    [ "$ALLOW_EXPIRING_CA" -eq 0 ] ||
+        die 2 pack.args msg="\"--profile none is refused together with --allow-expiring-ca: a neutral package carries no CA\""
+fi
 
 # An update root serves every client: only the release profile goes there, and never a CA or a .env
 LAYOUT_FULL=""
@@ -540,8 +573,10 @@ if [ -n "$UPDATE_LAYOUT" ]; then
 $notes_lines
 EOF
     fi
-elif [ -n "$NOTES_FILE" ] || [ "$ALLOW_UNTAGGED" -eq 1 ]; then
-    die 2 pack.args msg="\"--notes-file and --allow-untagged need --update-layout\""
+elif [ -n "$NOTES_FILE" ]; then
+    die 2 pack.args msg="\"--notes-file needs --update-layout\""
+elif [ "$ALLOW_UNTAGGED" -eq 1 ] && [ "$PROFILE" != none ]; then
+    die 2 pack.args msg="\"--allow-untagged needs --update-layout or --profile none\""
 fi
 if [ "$UNIVERSAL" -eq 1 ]; then
     [ "$(uname -s)" = Darwin ] || die 2 pack.args msg="\"--universal builds on macOS only\""
@@ -572,41 +607,46 @@ if [ -n "$PASSWORD" ]; then
     [ "${#PASSWORD}" -le 256 ] || die 2 pack.args msg="\"--password is longer than 256 bytes\""
 fi
 # ---------------------------------------------------------------- connection and CA
-if [ -n "$CONNECTION_FILE" ]; then
-    CONN_FILE="$(abs_path "$CONNECTION_FILE")"
-else
-    CONN_FILE="$(app_connection_profile_path "$REPO_ROOT" "$PROFILE")"
-fi
-if ! app_connection_check_file "$CONN_FILE" 1; then
-    die 2 pack.connection msg="\"$AC_PROBLEM\"" file="\"$CONN_FILE\""
-fi
-if [ -n "$AC_WARNINGS" ]; then
-    while IFS= read -r w; do klog WARN pack.connection msg="\"$w\"" file="\"$CONN_FILE\""; done <<EOF
+CONN_FILE=""
+CONN_SHA256=""
+CA_FULL=""
+if [ "$PROFILE" != none ]; then
+    if [ -n "$CONNECTION_FILE" ]; then
+        CONN_FILE="$(abs_path "$CONNECTION_FILE")"
+    else
+        CONN_FILE="$(app_connection_profile_path "$REPO_ROOT" "$PROFILE")"
+    fi
+    if ! app_connection_check_file "$CONN_FILE" 1; then
+        die 2 pack.connection msg="\"$AC_PROBLEM\"" file="\"$CONN_FILE\""
+    fi
+    if [ -n "$AC_WARNINGS" ]; then
+        while IFS= read -r w; do klog WARN pack.connection msg="\"$w\"" file="\"$CONN_FILE\""; done <<EOF
 $AC_WARNINGS
 EOF
-fi
-CONN_ADDR="$AC_ADDR"
-CONN_BACKUP="${AC_BACKUP_PORTS:-default}"
-CONN_SHA256="$AC_FILE_SHA256"
-if ! app_connection_guard "$CONN_FILE" "$AC_HOST"; then
-    die 2 pack.connection msg="\"$AC_PROBLEM\"" file="\"$CONN_FILE\""
-fi
-[ -z "$AC_WARNING" ] || klog WARN pack.connection msg="\"$AC_WARNING\""
-
-app_connection_ca_source "$REPO_ROOT" "$PROFILE" "$CA"
-CA_FULL="$AC_CA_PATH"
-CA_ORIGIN="$AC_CA_ORIGIN"
-if ! app_connection_check_ca "$CA_FULL" "$PROFILE" "$ALLOW_EXPIRING_CA"; then
-    msg="$AC_PROBLEM"
-    if [ ! -e "$CA_FULL" ] && [ "$CA_ORIGIN" = dev_gateway ]; then
-        msg="$msg; start the local cluster with start-all first (its gateway writes this file at every start)"
-    elif [ ! -e "$CA_FULL" ] && [ "$CA_ORIGIN" != argument ]; then
-        msg="$msg; pass --ca <ca.pem>"
     fi
-    die 2 pack.ca msg="\"$msg\"" path="\"$CA_FULL\"" source="$CA_ORIGIN"
+    CONN_ADDR="$AC_ADDR"
+    CONN_BACKUP="${AC_BACKUP_PORTS:-default}"
+    CONN_SHA256="$AC_FILE_SHA256"
+    if ! app_connection_guard "$CONN_FILE" "$AC_HOST"; then
+        die 2 pack.connection msg="\"$AC_PROBLEM\"" file="\"$CONN_FILE\""
+    fi
+    [ -z "$AC_WARNING" ] || klog WARN pack.connection msg="\"$AC_WARNING\""
+
+    app_connection_ca_source "$REPO_ROOT" "$PROFILE" "$CA"
+    CA_FULL="$AC_CA_PATH"
+    CA_ORIGIN="$AC_CA_ORIGIN"
+    if ! app_connection_check_ca "$CA_FULL" "$PROFILE" "$ALLOW_EXPIRING_CA"; then
+        msg="$AC_PROBLEM"
+        if [ ! -e "$CA_FULL" ] && [ "$CA_ORIGIN" = dev_gateway ]; then
+            msg="$msg; start the local cluster with start-all first (its gateway writes this file at every start)"
+        elif [ ! -e "$CA_FULL" ] && [ "$CA_ORIGIN" != argument ]; then
+            msg="$msg; pass --ca <ca.pem>"
+        fi
+        die 2 pack.ca msg="\"$msg\"" path="\"$CA_FULL\"" source="$CA_ORIGIN"
+    fi
+    [ -z "$AC_WARNINGS" ] || klog WARN pack.ca msg="\"$AC_WARNINGS\""
+    CA_SUMMARY="$AC_CA_SUMMARY"
 fi
-[ -z "$AC_WARNINGS" ] || klog WARN pack.ca msg="\"$AC_WARNINGS\""
-CA_SUMMARY="$AC_CA_SUMMARY"
 
 BIN_FULL=""
 BIN_MANIFEST=""
@@ -712,6 +752,9 @@ fi
 PLATFORM=""
 MANIFEST_TARGETS=""
 GIT_COMMIT=""
+# The release checks run for an update layout and for a neutral package, both of which are published
+RELEASE_CHECKS=0
+if [ -n "$UPDATE_LAYOUT" ] || [ "$PROFILE" = none ]; then RELEASE_CHECKS=1; fi
 if [ -n "$UPDATE_LAYOUT" ]; then
     case "$TARGET" in
         *-windows-*) PLATFORM=windows ;;
@@ -719,6 +762,8 @@ if [ -n "$UPDATE_LAYOUT" ]; then
         *) die 2 pack.args msg="\"--update-layout serves only Windows (*-windows-*) and macOS (*-apple-darwin) targets\"" target="$TARGET" ;;
     esac
     if [ "$TARGET" = "$UNIVERSAL_TARGET" ]; then MANIFEST_TARGETS="${UNIVERSAL_TRIPLES[*]}"; else MANIFEST_TARGETS="$TARGET"; fi
+fi
+if [ "$RELEASE_CHECKS" -eq 1 ]; then
     GIT_COMMIT=unknown
     problems=()
     if ! command -v git >/dev/null 2>&1; then
@@ -750,7 +795,7 @@ if [ -n "$UPDATE_LAYOUT" ]; then
         [ "$ALLOW_UNTAGGED" -eq 1 ] ||
             die 2 pack.release msg="\"release checks failed; commit, tag v<version> on HEAD, or pass --allow-untagged for a trial run\""
     fi
-    klog INFO pack.release platform="$PLATFORM" commit="$GIT_COMMIT" problems="${#problems[@]}"
+    klog INFO pack.release platform="${PLATFORM:-none}" commit="$GIT_COMMIT" problems="${#problems[@]}"
 fi
 
 # ---------------------------------------------------------------- test and build
@@ -809,32 +854,84 @@ if [ -n "$BIN_MANIFEST" ]; then
     signed=no
     [ ! -f "$BIN_FULL/$SIGNATURE_NAME" ] || signed=yes
     klog INFO pack.build bin_dir.version="$m_version" commit="$(manifest_string "$BIN_MANIFEST" commit)" signed="$signed" executables=match
-    if [ -f "$BIN_FULL/connection.env" ] && [ "$(sha256_of "$BIN_FULL/connection.env")" != "$CONN_SHA256" ]; then
+    if [ "$PROFILE" != none ] && [ -f "$BIN_FULL/connection.env" ] && [ "$(sha256_of "$BIN_FULL/connection.env")" != "$CONN_SHA256" ]; then
         klog WARN pack.connection msg="\"the connection.env of --bin-dir differs from the one packaged now; updated installations and this package then connect differently until the next update\"" \
             bin_dir="\"$BIN_FULL/connection.env\"" file="\"$CONN_FILE\""
     fi
 fi
 
-# The version must match in any case; the update keys only with --allow-untagged may be missing
-if [ -n "$UPDATE_LAYOUT" ]; then
+# Operating system of a target triple (windows, macos, linux) and of the machine running this script
+target_os() {
+    case "$1" in
+        *-windows-*) echo windows ;;
+        *-apple-darwin) echo macos ;;
+        *-linux-*) echo linux ;;
+        *) echo unknown ;;
+    esac
+}
+host_os() {
+    case "$(uname -s)" in
+        MINGW* | MSYS* | CYGWIN*) echo windows ;;
+        Darwin) echo macos ;;
+        *) echo linux ;;
+    esac
+}
+
+# The base64 key line of the minisign public key file $1 (the line after its comment), as build.rs embeds it
+update_key_line() {
+    tr -d '\r' <"$1" | awk 'NF { n++; if (n == 2) { gsub(/^[ \t]+|[ \t]+$/, ""); print; exit } }'
+}
+
+# The version must match in any case; the update keys only with --allow-untagged may be missing.
+# An executable of another operating system (--bin-dir) is not run: its version comes from the
+# update-manifest.json of --bin-dir, which was checked above against <version> and pins the executable by
+# size and SHA-256, and its update keys are looked up in its bytes, where build.rs embeds the key lines.
+if [ "$RELEASE_CHECKS" -eq 1 ]; then
     APP_EXE="$STAGE_BIN/kunlun-trading-app$EXE"
-    rc=0
-    out="$("$APP_EXE" --version 2>/dev/null)" || rc=$?
-    out="$(printf '%s\n' "$out" | tr -d '\r' | awk 'NF && !seen { print; seen = 1 }')"
-    if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then
-        release_check_failed "$INPUT_CODE" "the version and update keys of the App are not checked: it cannot run on this machine (exit $rc)"
-    elif [ "$rc" -ne 0 ] || [ "$out" != "kunlun-trading-app $VERSION" ]; then
-        die "$INPUT_CODE" pack.release msg="\"kunlun-trading-app --version does not print kunlun-trading-app $VERSION\"" \
-            found="\"$out\"" exit="$rc" path="\"$APP_EXE\""
-    else
-        klog INFO pack.release app_version="$VERSION"
-        rc=0
-        out="$("$APP_EXE" --update-keys 2>/dev/null)" || rc=$?
-        keys="$(printf '%s\n' "$out" | tr -d '\r' | awk 'NF { n++ } END { print n + 0 }')"
-        if [ "$rc" -ne 0 ] || [ "$keys" -eq 0 ]; then
-            release_check_failed "$INPUT_CODE" "the App carries no update public key (kunlun-trading-app --update-keys prints nothing); put update.pub into apps/kunlun-trading-app/update-keys and rebuild"
+    if [ -n "$BIN_FULL" ] && [ "$(target_os "$TARGET")" != unknown ] && [ "$(target_os "$TARGET")" != "$(host_os)" ]; then
+        if [ -n "$BIN_MANIFEST" ]; then
+            klog INFO pack.release app_version="$VERSION" source=manifest
         else
-            klog INFO pack.release update_keys="$keys"
+            klog WARN pack.release msg="\"the executable is for another operating system and --bin-dir has no update-manifest.json: its version is not checked\"" path="\"$APP_EXE\""
+        fi
+        keys_found=0
+        keys_missing=0
+        for key_file in update.pub update-backup.pub; do
+            [ -f "$REPO_ROOT/apps/kunlun-trading-app/update-keys/$key_file" ] || continue
+            key="$(update_key_line "$REPO_ROOT/apps/kunlun-trading-app/update-keys/$key_file")"
+            if [ -n "$key" ] && grep -a -q -F -e "$key" -- "$APP_EXE"; then
+                keys_found=$((keys_found + 1))
+            else
+                keys_missing=$((keys_missing + 1))
+                klog ERROR pack.release msg="\"the update public key of $key_file is not in the executable\"" path="\"$APP_EXE\""
+            fi
+        done
+        if [ "$keys_missing" -gt 0 ]; then
+            release_check_failed "$INPUT_CODE" "the App does not carry every update public key of apps/kunlun-trading-app/update-keys; rebuild it from this checkout"
+        elif [ "$keys_found" -eq 0 ]; then
+            release_check_failed "$INPUT_CODE" "apps/kunlun-trading-app/update-keys holds no update public key"
+        else
+            klog INFO pack.release update_keys="$keys_found" check=static
+        fi
+    else
+        rc=0
+        out="$("$APP_EXE" --version 2>/dev/null)" || rc=$?
+        out="$(printf '%s\n' "$out" | tr -d '\r' | awk 'NF && !seen { print; seen = 1 }')"
+        if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then
+            release_check_failed "$INPUT_CODE" "the version and update keys of the App are not checked: it cannot run on this machine (exit $rc)"
+        elif [ "$rc" -ne 0 ] || [ "$out" != "kunlun-trading-app $VERSION" ]; then
+            die "$INPUT_CODE" pack.release msg="\"kunlun-trading-app --version does not print kunlun-trading-app $VERSION\"" \
+                found="\"$out\"" exit="$rc" path="\"$APP_EXE\""
+        else
+            klog INFO pack.release app_version="$VERSION"
+            rc=0
+            out="$("$APP_EXE" --update-keys 2>/dev/null)" || rc=$?
+            keys="$(printf '%s\n' "$out" | tr -d '\r' | awk 'NF { n++ } END { print n + 0 }')"
+            if [ "$rc" -ne 0 ] || [ "$keys" -eq 0 ]; then
+                release_check_failed "$INPUT_CODE" "the App carries no update public key (kunlun-trading-app --update-keys prints nothing); put update.pub into apps/kunlun-trading-app/update-keys and rebuild"
+            else
+                klog INFO pack.release update_keys="$keys"
+            fi
         fi
     fi
 fi
@@ -938,6 +1035,7 @@ write_manifest() {
 # ---------------------------------------------------------------- assemble
 PKG_NAME="kunlun-trading-app-$VERSION-$TARGET"
 KIND=app
+[ "$PROFILE" != none ] || KIND=neutral
 if [ -n "$ACCOUNT" ]; then
     PKG_NAME="$PKG_NAME-$ACCOUNT"
     KIND=account
@@ -992,8 +1090,13 @@ else
         die 1 pack.licenses msg="\"THIRD_PARTY_LICENSES.html could not be generated\""
 fi
 
-# The connection belongs to the App: listed in the manifest and replaced by every update
-cp "$CONN_FILE" "$PKG_DIR/connection.env"
+if [ "$PROFILE" = none ]; then
+    # The user replaces this template as a whole by the connection.env of the operator
+    cp "$REPO_ROOT/configs/app-connection/connection.env.example" "$PKG_DIR/connection.env.example"
+else
+    # The connection belongs to the App: listed in the manifest and replaced by every update
+    cp "$CONN_FILE" "$PKG_DIR/connection.env"
+fi
 
 FILES=()
 while IFS= read -r rel; do FILES+=("$rel"); done < <(list_files)
@@ -1061,7 +1164,7 @@ fi
 # ---------------------------------------------------------------- CA and personal settings
 # Only the package handed out gets them, after the version directory was copied
 mkdir -p "$PKG_DIR/certs"
-tr -d '\r' <"$CA_FULL" >"$PKG_DIR/certs/ca.pem"
+[ "$PROFILE" = none ] || tr -d '\r' <"$CA_FULL" >"$PKG_DIR/certs/ca.pem"
 env_lines=()
 [ -z "$ACCOUNT" ] || env_lines+=("KUNLUN_ACCOUNT=$ACCOUNT")
 [ -z "$PASSWORD" ] || env_lines+=("KUNLUN_PASSWORD=$(env_quote "$PASSWORD")")
@@ -1105,8 +1208,15 @@ if [ "$NO_ARCHIVE" -eq 0 ]; then
     klog INFO pack.archive archive="\"$ARCHIVE\""
 fi
 
+# A neutral package leaves only its archive in <out-dir>: the package directory is removed, and no
+# <out-dir>/SHA256SUMS is written (the publisher checksums all archives together)
+if [ "$PROFILE" = none ] && [ "$NO_ARCHIVE" -eq 0 ]; then
+    rm -rf -- "$PKG_DIR"
+fi
+
 # <out-dir>/SHA256SUMS keeps one line per archive; this run replaces or removes its own line
 SUMS="$OUT_FULL/SHA256SUMS"
+if [ "$PROFILE" != none ]; then
 {
     if [ -f "$SUMS" ]; then
         awk -v name="$ARCHIVE_NAME" '
@@ -1122,13 +1232,18 @@ if [ -s "$SUMS.tmp" ]; then
 else
     rm -f -- "$SUMS.tmp" "$SUMS"
 fi
+fi
 
 CLEAN_PKG=""
 CLEAN_ARCHIVE=""
 CLEAN_LAYOUT=""
-klog INFO pack.connection profile="$PROFILE" file="\"$(shown_path "$CONN_FILE")\"" sha256="$CONN_SHA256" addr="$CONN_ADDR" backup_ports="$CONN_BACKUP"
-klog INFO pack.ca "$CA_SUMMARY" source="$CA_ORIGIN" packaged=certs/ca.pem
-klog INFO pack.ca ca.in_update_layout=no update_layout="\"${VERSION_DIR:-none}\""
+if [ "$PROFILE" = none ]; then
+    klog INFO pack.connection profile=none connection=none ca=none template=connection.env.example
+else
+    klog INFO pack.connection profile="$PROFILE" file="\"$(shown_path "$CONN_FILE")\"" sha256="$CONN_SHA256" addr="$CONN_ADDR" backup_ports="$CONN_BACKUP"
+    klog INFO pack.ca "$CA_SUMMARY" source="$CA_ORIGIN" packaged=certs/ca.pem
+    klog INFO pack.ca ca.in_update_layout=no update_layout="\"${VERSION_DIR:-none}\""
+fi
 klog INFO pack.done version="$VERSION" target="$TARGET" kind="$KIND" profile="$PROFILE" dir="\"$PKG_DIR\""
 if [ "$TARGET" = "$UNIVERSAL_TARGET" ] && command -v lipo >/dev/null 2>&1; then
     klog INFO pack.universal lipo="\"$(lipo -info "$PKG_DIR/kunlun-trading-app")\""
