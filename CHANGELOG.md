@@ -19,6 +19,7 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   (the format of the minisign tool).
 - `scripts/dev/release-sign.ps1`: verifies the attestations and checksums of a draft release, signs its
   `SHA256SUMS` and, with `-UpdateLayout`, builds the update directories from the release's executables.
+- A macOS build check in CI.
 
 ### Fixed
 
