@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  createExpandedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getExpandedRowModel,
-  getSortedRowModel,
-  useReactTable,
+  rowExpandingFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
   type ColumnDef,
   type ExpandedState,
-  type SortingFn,
+  type SortFn,
   type SortingState,
 } from '@tanstack/react-table'
 import {
@@ -99,8 +101,17 @@ const PNL_COLUMNS: {
   { id: 'toDate', label: 'board.toDate', tip: 'board.toDateTip' },
 ]
 
+/** The table's features: sorting (every sortable column names its sort function) and expandable rows. */
+const features = tableFeatures({
+  rowSortingFeature,
+  rowExpandingFeature,
+  sortedRowModel: createSortedRowModel(),
+  expandedRowModel: createExpandedRowModel(),
+})
+type Features = typeof features
+
 /** Orders two values of a numeric column (`bigint` or number); unknown values sort last. */
-const byValue: SortingFn<TableLine> = (a, b, id) => {
+const byValue: SortFn<Features, TableLine> = (a, b, id) => {
   const x = a.getValue<bigint | number>(id)
   const y = b.getValue<bigint | number>(id)
   return x === y ? 0 : x < y ? -1 : 1
@@ -217,10 +228,10 @@ export function SymbolTable({
     value: (l: TableLine) => bigint | number | undefined,
     cell: (l: TableLine) => React.ReactNode,
     footer?: () => React.ReactNode
-  ): ColumnDef<TableLine> => ({
+  ): ColumnDef<Features, TableLine> => ({
     id,
     accessorFn: (l) => value(l),
-    sortingFn: byValue,
+    sortFn: byValue,
     sortUndefined: 'last',
     sortDescFirst: true,
     header: ({ column }) => (
@@ -236,7 +247,7 @@ export function SymbolTable({
   })
 
   const total = table?.total
-  const columns: ColumnDef<TableLine>[] = [
+  const columns: ColumnDef<Features, TableLine>[] = [
     {
       id: 'instrument',
       header: () => t('common.instrument'),
@@ -444,9 +455,8 @@ export function SymbolTable({
     },
   ]
 
-  // The table's functions are read in this component only; nothing memoized receives them.
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const rt = useReactTable({
+  const rt = useTable({
+    features,
     data: lines,
     columns,
     state: { sorting, expanded },
@@ -455,9 +465,6 @@ export function SymbolTable({
     getRowId: (l) => l.id,
     getSubRows: (l) =>
       !perAccount && l.members.length > 0 ? l.members : undefined,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getExpandedRowModel: getExpandedRowModel(),
   })
   // Every column but the instrument's holds a figure, right-aligned.
   const isNumeric = (id: string) => id !== 'instrument'
@@ -517,7 +524,7 @@ export function SymbolTable({
                   key={r.id}
                   className={cn(r.depth > 0 && 'bg-muted/30 text-sm')}
                 >
-                  {r.getVisibleCells().map((c) => (
+                  {r.getAllCells().map((c) => (
                     <TableCell
                       key={c.id}
                       className={cn(
