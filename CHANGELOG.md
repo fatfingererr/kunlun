@@ -13,6 +13,8 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   settings and adds `connection.env.example`; `pack-client.sh` checks the update public keys of an executable of
   another operating system in its bytes instead of running it.
 - `scripts/dev/pack-manager.sh`: the manager App as a portable `tar.gz` on Linux and macOS (universal).
+- `scripts/dev/make-connection-pack.ps1` and `.sh`: the connection pack (`connection.env`, `certs/ca.pem`, first
+  steps and checksums) that connects the Apps of a GitHub download to an operator's gateway.
 - `kunlun-secret sign-file` and `verify-file`: sign any file with the update signing key and verify the signature
   (the format of the minisign tool).
 
