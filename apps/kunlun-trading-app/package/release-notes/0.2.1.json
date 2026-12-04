@@ -1,0 +1,4 @@
+{
+  "en": "The login panel can remember your account and password: ticked, a successful login saves them in .env in the App's folder (the password in plain text). A login error that names the log file has a link that opens its folder, to send the log to your operator. A CA certificate that does not fit the server no longer starts the login countdown when the App opens; it shows at the first login.",
+  "zh-CN": "登录面板新增“记住账号与密码”：勾选后，登录成功时账号与密码会保存到程序目录的 .env（密码为明文）。登录出错并提示日志时，下方新增“打开日志目录”，方便把日志发给管理员。启动时若 CA 证书与服务器不符，不再立即倒数，点击登录后才提示。"
+}

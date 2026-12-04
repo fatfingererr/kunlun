@@ -7,6 +7,8 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-04
+
 ### Added
 
 - Trading App: **Remember account and password** (`记住账号与密码`) on the login panel. Ticked, a successful login
