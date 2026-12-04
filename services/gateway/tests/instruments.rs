@@ -457,12 +457,33 @@ async fn gateway(
         fast_channel(&mut cfg, "gateway_data");
     }
     tweak(&mut cfg);
-    (
-        start_with_tls(cfg, Some(acceptor_from_der(dev.chain, dev.key).unwrap()), None)
-            .await
-            .unwrap(),
-        ca,
-    )
+    let gw = start_with_tls(cfg, Some(acceptor_from_der(dev.chain, dev.key).unwrap()), None)
+        .await
+        .unwrap();
+    if data.is_some() {
+        wait_data_link(&gw).await;
+    }
+    (gw, ca)
+}
+
+/// Waits until the gateway's link to kunlun-data is up: a page asked for before it is answered
+/// `unavailable`, which a test that expects a page must not see.
+async fn wait_data_link(gw: &RunningGateway) {
+    let channel = gw
+        .gateway
+        .instruments
+        .as_ref()
+        .expect("[instruments] enabled")
+        .channel()
+        .clone();
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while !channel.any_slot_up().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the link to kunlun-data never came up"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 fn with_market(cfg: &mut GatewayConfig, quote_port: u16) {
