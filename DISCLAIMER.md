@@ -1,4 +1,4 @@
-**English** | [简体中文](DISCLAIMER.zh-CN.md)
+**English** | [简体中文](DISCLAIMER.zh-CN.md) | [繁體中文](DISCLAIMER.zh-TW.md)
 
 # Disclaimer
 
@@ -41,5 +41,5 @@ provider. Data obtained that way comes with no guarantee that it is correct, tim
 
 ## Translations
 
-The Simplified Chinese translation is provided for convenience. Where it differs from this English
-text, the English text applies.
+The Simplified Chinese and Traditional Chinese translations are provided for convenience. Where they
+differ from this English text, the English text applies.

@@ -1,5 +1,5 @@
-<!-- translation-of: docs/getting-started.md sha256:5de6fd49c676 -->
-[English](getting-started.md) | **简体中文**
+<!-- translation-of: docs/getting-started.md sha256:bb00f4ad9f02 -->
+[English](getting-started.md) | **简体中文** | [繁體中文](getting-started.zh-TW.md)
 
 # 快速入门
 
