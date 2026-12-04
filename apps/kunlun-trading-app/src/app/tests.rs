@@ -3786,9 +3786,8 @@ fn drawn(out: &egui::FullOutput) -> (Vec<(String, egui::Rect)>, usize) {
 
 #[test]
 fn the_settings_menu_switches_the_language_and_opens_the_about_window() {
-    use crate::build_info::about_line;
     use crate::i18n::{EN, ZH_CN};
-    use crate::ui::about::{AUTHOR_LINES, COPYRIGHT};
+    use crate::ui::about::{connection_table, disclaimer_points, identity_rows, AUTHOR};
 
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
@@ -3866,78 +3865,85 @@ fn the_settings_menu_switches_the_language_and_opens_the_about_window() {
         "{texts:?}"
     );
 
-    // About… opens the window: name, version line, the build line, the author and the copyright
-    // notice as they are in both languages, licenses, each centred in the window.
+    // About… opens the window: the App's name centred above a table about the App, then the
+    // connection table, the update and, at the bottom, the disclaimer.
     let (texts, _) = click(&mut app, &texts, "关于…");
     assert!(app.about_open);
-    let (version, build) = (about_line(ZH_CN.about_version), about_line(ZH_CN.about_build));
-    assert_eq!(version, format!("版本：v{}", crate::build_info::VERSION));
-    let lines: Vec<&str> = [
-        "昆仑交易终端",
-        version.as_str(),
-        build.as_str(),
-        COPYRIGHT,
-        ZH_CN.about_license,
-        ZH_CN.about_third_party,
-    ]
-    .into_iter()
-    .chain(AUTHOR_LINES)
-    .collect();
-    for line in &lines {
-        assert!(has(&texts, line), "{line:?} in {texts:?}");
-    }
-    // Below them the disclaimer: its heading, then its points, left aligned below the heading.
-    let heading = texts
-        .iter()
-        .rev()
-        .find(|(t, _)| t == ZH_CN.about_disclaimer)
-        .map(|(_, r)| *r)
-        .expect("the disclaimer's heading");
-    let first = at(&texts, crate::ui::about::disclaimer_points(&ZH_CN)[0]).expect("the disclaimer's first point");
-    assert!(first.y > heading.bottom(), "{first:?} below {heading:?}");
-    // The title is centred in the title bar, as wide as the window.
     // The login block behind the window shows the App's name too: the window's is drawn last.
-    let last = |text: &str| {
+    let last = |texts: &[(String, egui::Rect)], text: &str| {
         texts
             .iter()
             .rev()
             .find(|(t, _)| t == text)
             .map(|(_, r)| *r)
-            .unwrap_or_else(|| panic!("{text:?} is not drawn"))
+            .unwrap_or_else(|| panic!("{text:?} is not drawn in {texts:?}"))
     };
-    let middle = last("关于").center().x;
-    for line in &lines {
-        let x = last(line).center().x;
+    let identity = identity_rows(&ZH_CN);
+    assert_eq!(identity[0].1, format!("v{}", crate::build_info::VERSION));
+    let connection = connection_table(&ZH_CN, &app);
+    let rows: Vec<&(&str, String)> = identity.iter().chain(&connection.rows).collect();
+    // The labels of both tables share one column, and so do the values; both are in small type. The
+    // rectangles are the glyphs' ink, so the first letter's side bearing moves them by a pixel.
+    let (label_left, value_left) = (last(&texts, rows[0].0).left(), last(&texts, &rows[0].1).left());
+    let name = last(&texts, "昆仑交易终端");
+    for (label, value) in &rows {
+        let (l, v) = (last(&texts, label), last(&texts, value));
         assert!(
-            (x - middle).abs() < 2.0,
-            "{line:?} centred at {x}, the window at {middle}"
+            (l.left() - label_left).abs() < 2.0,
+            "{label:?} at {l:?}, the labels at {label_left}"
         );
+        assert!(
+            (v.left() - value_left).abs() < 2.0,
+            "{value:?} at {v:?}, the values at {value_left}"
+        );
+        assert!(l.right() < v.left(), "{label:?} left of {value:?}");
+        assert!(l.height() < name.height(), "{label:?} is small");
     }
+    // The name is centred in the window: the title is centred in the title bar, as wide as the window.
+    let middle = last(&texts, "关于").center().x;
     assert!(
-        last(&build).height() < last(&version).height(),
-        "the build line is smaller"
+        (name.center().x - middle).abs() < 2.0,
+        "the name centred at {}, the window at {middle}",
+        name.center().x
     );
+    // The connection table follows the table about the App; the update follows it, and the
+    // disclaimer, its heading then its points, comes last.
+    let check = last(&texts, ZH_CN.update_check);
+    let heading = last(&texts, ZH_CN.about_disclaimer);
+    let first = last(&texts, disclaimer_points(&ZH_CN)[0]);
+    let below = |a: egui::Rect, b: egui::Rect| a.bottom() <= b.top();
+    assert!(below(
+        last(&texts, identity.last().unwrap().0),
+        last(&texts, connection.rows[0].0)
+    ));
+    assert!(below(last(&texts, connection.rows.last().unwrap().0), check));
+    assert!(
+        below(check, heading) && below(heading, first),
+        "{check:?} {heading:?} {first:?}"
+    );
+
     app.lang = Lang::En;
     let (texts, _) = run(&mut app, vec![]);
-    for line in [
+    let identity = identity_rows(&EN);
+    let connection = connection_table(&EN, &app);
+    for text in [
         "About",
         "Kunlun Trading Terminal",
-        about_line(EN.about_version).as_str(),
-        about_line(EN.about_build).as_str(),
-        COPYRIGHT,
-        EN.about_license,
-        EN.about_third_party,
         EN.about_disclaimer,
         EN.disclaimer_simulation,
     ]
     .into_iter()
-    .chain(AUTHOR_LINES)
-    {
-        assert!(has(&texts, line), "{line:?} in {texts:?}");
+    .chain(
+        identity
+            .iter()
+            .chain(&connection.rows)
+            .flat_map(|(l, v)| [*l, v.as_str()]),
+    ) {
+        assert!(has(&texts, text), "{text:?} in {texts:?}");
     }
     app.about_open = false;
     let (texts, _) = run(&mut app, vec![]);
-    assert!(!has(&texts, AUTHOR_LINES[0]), "the window closed");
+    assert!(!has(&texts, AUTHOR), "the window closed");
 }
 
 #[test]

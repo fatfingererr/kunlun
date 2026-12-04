@@ -42,13 +42,16 @@ texts! {
     logout,
     // The connection light before the round trip, and its hover
     link_good, link_slow, link_poor, link_unmeasured, link_rtt, link_legend,
-    // Settings menu and the About window, with the labels of its read-only connection table and the
-    // value of its last row when no connection file was found
-    settings, language, about, about_title, about_version, about_build, about_license,
-    about_server, about_ca, about_ca_name, about_ca_expiry, about_connection, about_connection_defaults,
-    // The About window's line on the third-party licenses; the disclaimer: its heading and its five
-    // points in the About window, and the login screen's line with the link that opens them
-    about_third_party, about_disclaimer, disclaimer_simulation, disclaimer_advice, disclaimer_as_is,
+    // Settings menu and the About window: the labels of its table about the App (and the values that
+    // are translated: the build line and the license), and the labels of its read-only connection
+    // table with the value of its last row when no connection file was found
+    settings, language, about, about_title, about_version, about_build, about_build_value, about_author,
+    about_twitter, about_issues, about_copyright, about_license, about_license_value, about_fonts,
+    about_third_party, about_server, about_cert, about_cert_name, about_cert_expiry, about_connection,
+    about_connection_defaults,
+    // The disclaimer: its heading and its five points in the About window, and the login screen's
+    // line with the link that opens them
+    about_disclaimer, disclaimer_simulation, disclaimer_advice, disclaimer_as_is,
     disclaimer_regulated, disclaimer_affiliation, login_disclaimer, login_disclaimer_link,
     // Screenshots: the status bar's menu and the note on the last screenshot
     shot, shot_window, shot_chart, shot_save, shot_copied, shot_saved, shot_failed, shot_no_dir,
@@ -264,16 +267,23 @@ pub const EN: Texts = Texts {
     language: "Language",
     about: "About…",
     about_title: "About",
-    about_version: "Version: v{version}",
-    about_build: "{commit}, {date}, {target}",
-    about_license: "MIT License; embedded fonts: SIL Open Font License 1.1",
+    about_version: "Version",
+    about_build: "Build",
+    about_build_value: "{commit}, {date}, {target}",
+    about_author: "Author",
+    about_twitter: "Twitter",
+    about_issues: "Issues",
+    about_copyright: "Copyright",
+    about_license: "License",
+    about_license_value: "MIT License",
+    about_fonts: "Embedded fonts",
+    about_third_party: "Third-party licenses",
     about_server: "Server",
-    about_ca: "CA certificate",
-    about_ca_name: "CA name",
-    about_ca_expiry: "CA expires",
+    about_cert: "Cert file",
+    about_cert_name: "Cert name",
+    about_cert_expiry: "Cert expires",
     about_connection: "Connection settings",
     about_connection_defaults: "Built-in defaults ({file} not found)",
-    about_third_party: "Third-party licenses: licenses/THIRD_PARTY_LICENSES.html",
     about_disclaimer: "Disclaimer",
     disclaimer_simulation: "1. For learning, research and simulation only. The matching engines are simulators: the App connects to no real broker or exchange, and no real trade is made.",
     disclaimer_advice: "2. Not investment advice. Prices, bars, profit and loss and risk figures may be delayed, wrong or incomplete.",
@@ -933,16 +943,23 @@ pub const ZH_CN: Texts = Texts {
     language: "语言选择",
     about: "关于…",
     about_title: "关于",
-    about_version: "版本：v{version}",
-    about_build: "{commit}，{date}，{target}",
-    about_license: "MIT 许可证；内嵌字体：SIL Open Font License 1.1",
+    about_version: "版本",
+    about_build: "构建",
+    about_build_value: "{commit}，{date}，{target}",
+    about_author: "作者",
+    about_twitter: "Twitter",
+    about_issues: "问题反馈",
+    about_copyright: "版权",
+    about_license: "许可证",
+    about_license_value: "MIT 许可证",
+    about_fonts: "内嵌字体",
+    about_third_party: "第三方许可证",
     about_server: "服务器",
-    about_ca: "CA 证书",
-    about_ca_name: "CA 名称",
-    about_ca_expiry: "CA 到期",
+    about_cert: "凭证证书",
+    about_cert_name: "凭证名称",
+    about_cert_expiry: "凭证到期",
     about_connection: "连接设置",
     about_connection_defaults: "内置默认值（未找到 {file}）",
-    about_third_party: "第三方许可证：licenses/THIRD_PARTY_LICENSES.html",
     about_disclaimer: "免责声明",
     disclaimer_simulation: "1. 仅供学习、研究与模拟使用。撮合引擎是模拟器：本程序不连接任何真实的券商或交易所，也不进行真实交易。",
     disclaimer_advice: "2. 不构成投资建议。价格、K 线、盈亏与风控数字都可能延迟、错误或不完整。",
@@ -1673,10 +1690,6 @@ mod tests {
                 t.orders_trading_day.contains("{day}"),
                 "the release hover takes the trading day"
             );
-            assert!(
-                t.about_version.contains("{version}"),
-                "the version line takes the version"
-            );
             assert!(t.shot_saved.contains("{file}"), "the saved note takes the file name");
             assert!(t.shot_failed.contains("{reason}"), "the failed note takes the reason");
             assert!(
@@ -1686,7 +1699,7 @@ mod tests {
             assert!(t.export_failed.contains("{reason}") && t.export_filters.contains("{filters}"));
             assert!(t.export_subtitle.contains("{account}") && t.export_subtitle.contains("{time}"));
             for field in ["{commit}", "{date}", "{target}"] {
-                assert!(t.about_build.contains(field), "the build line takes {field}");
+                assert!(t.about_build_value.contains(field), "the build line takes {field}");
             }
         }
         assert_eq!(
@@ -1712,20 +1725,33 @@ mod tests {
             ("打开目录", "Open folder")
         );
         assert_eq!(
-            texts(Lang::ZhCn).about_license,
-            "MIT 许可证；内嵌字体：SIL Open Font License 1.1"
+            (
+                zh.about_license,
+                zh.about_license_value,
+                zh.about_fonts,
+                zh.about_third_party
+            ),
+            ("许可证", "MIT 许可证", "内嵌字体", "第三方许可证")
+        );
+        let en = texts(Lang::En);
+        assert_eq!(
+            (
+                en.about_license,
+                en.about_license_value,
+                en.about_fonts,
+                en.about_third_party
+            ),
+            ("License", "MIT License", "Embedded fonts", "Third-party licenses")
+        );
+        // The certificate rows say Cert, not CA, which few users know.
+        assert_eq!(
+            (zh.about_cert, zh.about_cert_name, zh.about_cert_expiry),
+            ("凭证证书", "凭证名称", "凭证到期")
         );
         assert_eq!(
-            texts(Lang::En).about_license,
-            "MIT License; embedded fonts: SIL Open Font License 1.1"
+            (en.about_cert, en.about_cert_name, en.about_cert_expiry),
+            ("Cert file", "Cert name", "Cert expires")
         );
-        for t in [&EN, &ZH_CN] {
-            assert!(
-                t.about_third_party.ends_with("licenses/THIRD_PARTY_LICENSES.html"),
-                "{:?}",
-                t.about_third_party
-            );
-        }
     }
 
     #[test]
@@ -1902,9 +1928,9 @@ mod tests {
                 (t.ca_fault_not_yet_valid, &["{date}"]),
                 // The About window's connection table: labels, and the value of a missing file.
                 (t.about_server, &[]),
-                (t.about_ca, &[]),
-                (t.about_ca_name, &[]),
-                (t.about_ca_expiry, &[]),
+                (t.about_cert, &[]),
+                (t.about_cert_name, &[]),
+                (t.about_cert_expiry, &[]),
                 (t.about_connection, &[]),
                 (t.about_connection_defaults, &["{file}"]),
             ];

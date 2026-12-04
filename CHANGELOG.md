@@ -29,9 +29,12 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   topology, the directory layout and the document list moved into collapsible sections.
 - `CONTRIBUTING.md` describes the Traditional Chinese documents, the language bar and the wording check; the pull
   request template asks to keep the documentation site and its translations in step with the README.
-- Trading App: the About window shows the connection settings as a table: server, CA certificate, CA name, CA expiry
-  (now a row of its own) and the connection file; a missing or unusable certificate, or invalid settings, are explained
-  below the table.
+- Trading App: the About window is laid out as two tables whose columns line up. The first is about the App (version,
+  build, author, Twitter, issues, copyright, license, embedded fonts, third-party licenses); the second shows the
+  connection settings: server, certificate file, certificate name, its expiry (now a row of its own) and the
+  connection file. The certificate rows are labelled `凭证证书`, `凭证名称`, `凭证到期` (`Cert file`, `Cert name`,
+  `Cert expires`) instead of CA. A missing or unusable certificate, or invalid settings, are explained below the
+  table. The disclaimer moved to the bottom of the window.
 - Trading App: the login panel's remember box is labelled `记住账户密码` (was `记住账号与密码`), like the account field
   `账户`.
 

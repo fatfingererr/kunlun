@@ -64,7 +64,7 @@ mod tests {
 
     use super::*;
     use crate::i18n::{EN, LANGUAGES, ZH_CN};
-    use crate::ui::about::{AUTHOR_LINES, COPYRIGHT};
+    use crate::ui::about::AS_IS;
 
     /// Every Simplified Chinese description the SDK can return.
     fn sdk_zh_cn_texts() -> Vec<&'static str> {
@@ -273,8 +273,7 @@ mod tests {
         texts.extend(refusals.iter().map(String::as_str));
         texts.extend(LANGUAGES.map(|(_, name)| name));
         // Shown as they are in both languages.
-        texts.extend(AUTHOR_LINES);
-        texts.push(COPYRIGHT);
+        texts.extend(AS_IS);
         // Short names of the instrument master as the exchanges give them: full-width letters,
         // double spaces, prefixes and suffixes.
         texts.extend(INSTRUMENT_NAMES);

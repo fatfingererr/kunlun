@@ -1124,26 +1124,41 @@ PDF         保存
 - **Language** lists `简体中文` and `English`, each written in its own language, with the current one
   selected. Picking one switches the interface at once and keeps it for the next start (see
   `KUNLUN_GUI_LANG` below).
-- **About…** shows the App's version with the commit, build date and platform it was built from,
-  for example `Version 0.0.1 (cc1f5bc, 2026-11-05, x86_64-pc-windows-msvc)`, the author, the
-  copyright notice and the licenses. Quote the version line when you report a problem; every line can
-  be selected and copied. Below them is the disclaimer (`免责声明`): the App is for learning, research
-  and simulation, is not investment advice, is provided as is under the MIT License, must not be used
-  for other people's money or a regulated business, and is not affiliated with any exchange, data
-  provider or financial institution, including Bank of Kunlun.
-  After the disclaimer, read only, a table of the connection settings in use:
+- **About…** shows the App's name and logo above two tables, then **Check for updates** (see
+  [Updates](#updates)) and, at the bottom, the disclaimer. Every value in the tables can be selected
+  and copied; quote the version and build rows when you report a problem.
 
-  | Row (`中文`)                        | Value                                                     |
-  | ----------------------------------- | --------------------------------------------------------- |
-  | Server (`服务器`)                   | the server address, e.g. `100.64.0.7:8888`                |
-  | CA certificate (`CA 证书`)          | the CA certificate file, e.g. `…\certs\ca.pem`            |
-  | CA name (`CA 名称`)                 | its name, e.g. `CN=kunlun gateway CA 2027-06-30`          |
-  | CA expires (`CA 到期`)              | when it ends, e.g. `2027/06/30 23:59`                     |
-  | Connection settings (`连接设置`)    | the `connection.env` they come from                       |
+  The first table is about the App:
 
-  The three CA rows are there while the certificate can be used; a missing or unusable certificate,
-  or settings that cannot be used, are explained below the table instead. **Check for updates** in
-  the same window installs newer versions (see [Updates](#updates)).
+  | Row (`中文`)                          | Value                                                                  |
+  | ------------------------------------- | ---------------------------------------------------------------------- |
+  | Version (`版本`)                      | e.g. `v0.2.1`                                                          |
+  | Build (`构建`)                        | commit, build date and platform, e.g. `fd4a5fc, 2026-12-04, x86_64-pc-windows-msvc` |
+  | Author (`作者`)                       | `Ricky Wang`                                                           |
+  | Twitter                               | `@fatfingererr`                                                        |
+  | Issues (`问题反馈`)                   | `https://github.com/fatfingererr/kunlun/issues`                        |
+  | Copyright (`版权`)                    | `(c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors`           |
+  | License (`许可证`)                    | MIT License                                                            |
+  | Embedded fonts (`内嵌字体`)           | SIL Open Font License 1.1                                              |
+  | Third-party licenses (`第三方许可证`) | `licenses/THIRD_PARTY_LICENSES.html`                                   |
+
+  The second shows, read only, the connection settings in use:
+
+  | Row (`中文`)                          | Value                                                                  |
+  | ------------------------------------- | ---------------------------------------------------------------------- |
+  | Server (`服务器`)                     | the server address, e.g. `100.64.0.7:8888`                             |
+  | Cert file (`凭证证书`)                | the CA certificate file, e.g. `…\certs\ca.pem`                         |
+  | Cert name (`凭证名称`)                | its name, e.g. `CN=kunlun gateway CA 2027-06-30`                       |
+  | Cert expires (`凭证到期`)             | when it ends, e.g. `2027/06/30 23:59`                                  |
+  | Connection settings (`连接设置`)      | the `connection.env` they come from                                    |
+
+  The three Cert rows are there while the certificate can be used; a missing or unusable certificate,
+  or settings that cannot be used, are explained below the table instead.
+
+  The disclaimer (`免责声明`) says that the App is for learning, research and simulation, is not
+  investment advice, is provided as is under the MIT License, must not be used for other people's
+  money or a regulated business, and is not affiliated with any exchange, data provider or financial
+  institution, including Bank of Kunlun.
 
 ## Updates
 

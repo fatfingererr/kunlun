@@ -1,29 +1,29 @@
 //! The About window, opened from the settings menu in the status bar or from the link under the
-//! login card: the App's name, its logo, its version (`版本：v0.0.2`) with, in smaller grey text
-//! below, the commit, build date and target it was built from, the author, the copyright notice and
-//! the licenses; below a separator, the disclaimer; below another, the connection settings, as a
-//! table; below a third, the update. Apart from the disclaimer's points and the connection table,
-//! every line is centred in the window, which is [`ABOUT_WIDTH`] wide. The author lines and the
-//! copyright notice are the same in both languages and are not in the text tables. Every line of the
-//! identity and of the disclaimer, and every value of the connection table, is plain text that can be
-//! selected and copied; none is a link.
+//! login card, [`ABOUT_WIDTH`] wide. From top to bottom, each section after the first below a
+//! separator ([`window`]):
 //!
-//! The disclaimer ([`disclaimer`]) has a heading and five numbered points in small type, left
-//! aligned: simulation only, not investment advice, provided as is under the MIT License, not for
-//! other people's money or a regulated business, and no affiliation with exchanges, data providers
-//! or financial institutions of the same name. Its box scrolls when the points are taller than
-//! [`DISCLAIMER_HEIGHT`].
+//! - the App's name and its logo, centred, above a table about the App ([`identity_rows`]): its
+//!   version (`版本` `v0.2.1`), the commit, build date and target it was built from (`构建`
+//!   `fd4a5fc，2026-12-04，x86_64-pc-windows-msvc`), the author, Twitter and the issue tracker, the
+//!   copyright notice, the license, the license of the embedded fonts and the file of the
+//!   third-party licenses;
+//! - the connection settings, read only ([`connection_table`]);
+//! - the update ([`update`]);
+//! - the disclaimer ([`disclaimer`]), at the bottom.
 //!
-//! [`window`] draws the window's sections from top to bottom, each by a function of this module;
-//! a section after [`identity`] starts below a separator.
+//! Both tables ([`table`]) are striped, with two columns: the label in small grey type, the value in
+//! small type beside it, selectable and wrapped at the window's edge. Their label columns are as
+//! wide as the widest label of both ([`label_width`]), so the values of the two tables line up.
+//! The values that are the same in both languages (the author's, the copyright notice, the fonts'
+//! license, the third-party file) are constants of this module, not in the text tables. No value is
+//! a link.
 //!
-//! The connection section ([`connection`]) shows, read only, a striped table of two columns
-//! ([`connection_table`]), a label and its value: the server address (`服务器` `100.64.0.7:8888`),
-//! the CA certificate file the last check found usable, its name and when it ends (`CA 证书`
-//! `<path>`, `CA 名称` `CN=…`, `CA 到期` `2027/06/30 23:59`), and the connection file the settings
-//! come from (`连接设置` `<path>`). Long values wrap at the window's edge. Below the table, centred,
-//! is what the login card says about connection settings that cannot be used or about the CA
-//! certificate.
+//! The connection table has the server address (`服务器` `100.64.0.7:8888`), the certificate file
+//! the last check found usable, its name and when it ends (`凭证证书` `<path>`, `凭证名称`
+//! `CN=…`, `凭证到期` `2027/06/30 23:59`; `Cert file`, `Cert name` and `Cert expires` in English:
+//! "CA" says little to most users), and the connection file the settings come from (`连接设置`
+//! `<path>`). Below the table, centred, is what the login card says about connection settings that
+//! cannot be used or about the certificate.
 //!
 //! The update section ([`update`]) has the "Check for updates" button, which counts down instead
 //! while logins and checks pause after a certificate failure, and one line per status:
@@ -32,8 +32,14 @@
 //! not shown), the download's progress bar with Cancel, retrying after a lost connection,
 //! verifying, ready to install ([`ready`]: "Restart and install", which opens the dialog of
 //! [`super::install`], and "Install at next start"), or why the last check or download failed.
+//!
+//! The disclaimer ([`disclaimer`]) has a heading and five numbered points in small type, left
+//! aligned: simulation only, not investment advice, provided as is under the MIT License, not for
+//! other people's money or a regulated business, and no affiliation with exchanges, data providers
+//! or financial institutions of the same name. Its box scrolls when the points are taller than
+//! [`DISCLAIMER_HEIGHT`].
 
-use egui::{Align, Button, Grid, Label, Layout, ProgressBar, RichText, ScrollArea, Ui, WidgetText};
+use egui::{Align, Button, Grid, Label, Layout, ProgressBar, RichText, ScrollArea, TextStyle, Ui, WidgetText};
 use kunlun_common::wire::update::ReleaseSummary;
 
 use super::login::{ca_notice, cert_time, problem_notice};
@@ -46,16 +52,29 @@ use crate::model::timefmt::now_us;
 use crate::theme;
 use crate::update::{Blocker, UpdateFailure, UpdateStatus};
 
-/// The author, three lines shown as they are in both languages.
-pub const AUTHOR_LINES: [&str; 3] = [
-    "Ricky Wang",
-    "Twitter: @fatfingererr",
-    "Issues: https://github.com/fatfingererr/kunlun/issues",
-];
+/// The author.
+pub const AUTHOR: &str = "Ricky Wang";
 
-/// The copyright notice of the App, as the repository's LICENSE states it; the same in both
-/// languages.
+/// The author's Twitter account.
+pub const TWITTER: &str = "@fatfingererr";
+
+/// Where problems are reported.
+pub const ISSUES: &str = "https://github.com/fatfingererr/kunlun/issues";
+
+/// The copyright notice of the App, as the repository's LICENSE states it. The table shows it
+/// without its leading `Copyright `, which is the row's label.
 pub const COPYRIGHT: &str = "Copyright (c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors";
+
+/// The license of the embedded fonts.
+pub const FONT_LICENSE: &str = "SIL Open Font License 1.1";
+
+/// The file of the third-party licenses, in the App's folder.
+pub const THIRD_PARTY_FILE: &str = "licenses/THIRD_PARTY_LICENSES.html";
+
+/// The values of the table about the App that are the same in both languages, for the check that
+/// the embedded fonts draw them.
+#[cfg(test)]
+pub const AS_IS: [&str; 6] = [AUTHOR, TWITTER, ISSUES, COPYRIGHT, FONT_LICENSE, THIRD_PARTY_FILE];
 
 /// Width of the window's contents.
 const ABOUT_WIDTH: f32 = 400.0;
@@ -91,14 +110,26 @@ pub fn window(app: &mut TradingApp, ctx: &egui::Context) {
         .resizable(false)
         .show(ctx, |ui| {
             ui.set_width(ABOUT_WIDTH);
+            let identity = identity_rows(t);
+            let connection = connection_table(t, app);
+            let labels = identity.iter().chain(&connection.rows).map(|(label, _)| *label);
+            let label_width = label_width(ui, labels);
             ui.vertical_centered(|ui| {
-                identity(ui, t);
+                ui.heading(t.app_title);
+                ui.add_space(4.0);
+                logo::show(ui, LOGO_SIZE);
+                ui.add_space(4.0);
+                table(ui, "about_identity", label_width, &identity);
                 ui.separator();
-                disclaimer(ui, t);
-                ui.separator();
-                connection(ui, t, app);
+                table(ui, "about_connection", label_width, &connection.rows);
+                for (text, problem) in &connection.notices {
+                    let color = if *problem { theme::WARN } else { theme::HINT };
+                    selectable(ui, RichText::new(text).small().color(color));
+                }
                 ui.separator();
                 action = update(ui, t, app);
+                ui.separator();
+                disclaimer(ui, t);
             });
         });
     match action {
@@ -117,27 +148,54 @@ pub fn window(app: &mut TradingApp, ctx: &egui::Context) {
     }
 }
 
-/// The App's name, its logo and version, the author, the copyright notice and the licenses.
-fn identity(ui: &mut Ui, t: &Texts) {
-    ui.heading(t.app_title);
-    ui.add_space(4.0);
-    logo::show(ui, LOGO_SIZE);
-    ui.add_space(4.0);
-    selectable(ui, build_info::about_line(t.about_version));
-    selectable(
-        ui,
-        RichText::new(build_info::about_line(t.about_build))
-            .small()
-            .color(theme::HINT),
-    );
-    ui.add_space(8.0);
-    for line in AUTHOR_LINES {
-        selectable(ui, line);
-    }
-    ui.add_space(8.0);
-    selectable(ui, RichText::new(COPYRIGHT).small());
-    selectable(ui, t.about_license);
-    selectable(ui, RichText::new(t.about_third_party).small().color(theme::HINT));
+/// The rows of the table about the App, `(label, value)` from top to bottom: version, build, author,
+/// Twitter, issues, copyright, license, embedded fonts, third-party licenses.
+pub(crate) fn identity_rows(t: &Texts) -> Vec<(&'static str, String)> {
+    vec![
+        (t.about_version, build_info::version_text()),
+        (t.about_build, build_info::about_line(t.about_build_value)),
+        (t.about_author, AUTHOR.to_string()),
+        (t.about_twitter, TWITTER.to_string()),
+        (t.about_issues, ISSUES.to_string()),
+        (
+            t.about_copyright,
+            COPYRIGHT.strip_prefix("Copyright ").unwrap_or(COPYRIGHT).to_string(),
+        ),
+        (t.about_license, t.about_license_value.to_string()),
+        (t.about_fonts, FONT_LICENSE.to_string()),
+        (t.about_third_party, THIRD_PARTY_FILE.to_string()),
+    ]
+}
+
+/// Width of the widest of `labels` in the type of the tables' labels.
+fn label_width<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
+    let font = TextStyle::Small.resolve(ui.style());
+    labels
+        .map(|label| {
+            ui.painter()
+                .layout_no_wrap(label.to_string(), font.clone(), theme::HINT)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max)
+}
+
+/// A striped table of `(label, value)` rows: the labels in small grey type in a column at least
+/// `label_width` wide, the values in small type beside them, selectable and wrapped at the window's
+/// edge.
+fn table(ui: &mut Ui, id_salt: &str, label_width: f32, rows: &[(&'static str, String)]) {
+    Grid::new(id_salt)
+        .num_columns(2)
+        .striped(true)
+        .min_col_width(label_width)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for (label, value) in rows {
+                ui.label(RichText::new(*label).small().color(theme::HINT));
+                ui.add(Label::new(RichText::new(value).small()).selectable(true).wrap());
+                ui.end_row();
+            }
+        });
 }
 
 /// The disclaimer's five points, in order.
@@ -178,11 +236,11 @@ fn selectable(ui: &mut Ui, text: impl Into<WidgetText>) {
 /// The connection section, read only: the rows of its table and the notices below it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConnectionTable {
-    /// `(label, value)`, top to bottom: the server; the CA certificate's file, name and end when the
+    /// `(label, value)`, top to bottom: the server; the certificate's file, name and end when the
     /// check found it usable; the connection file
     pub rows: Vec<(&'static str, String)>,
     /// `(text, problem)`: what is wrong with the connection settings, else what the login card says
-    /// about the CA certificate; a problem is drawn in the warning colour
+    /// about the certificate; a problem is drawn in the warning colour
     pub notices: Vec<(String, bool)>,
 }
 
@@ -201,9 +259,9 @@ pub(crate) fn connection_table(t: &Texts, app: &TradingApp) -> ConnectionTable {
             ..
         } = &c.ca
         {
-            rows.push((t.about_ca, path.display().to_string()));
-            rows.push((t.about_ca_name, subject.clone()));
-            rows.push((t.about_ca_expiry, cert_time(*not_after, &app.cfg.tz)));
+            rows.push((t.about_cert, path.display().to_string()));
+            rows.push((t.about_cert_name, subject.clone()));
+            rows.push((t.about_cert_expiry, cert_time(*not_after, &app.cfg.tz)));
         }
         if let Some(n) = ca_notice(t, &c.ca, &app.cfg.tz) {
             notices.push((n.text, n.stops));
@@ -220,27 +278,6 @@ pub(crate) fn connection_table(t: &Texts, app: &TradingApp) -> ConnectionTable {
     };
     rows.push((t.about_connection, file));
     ConnectionTable { rows, notices }
-}
-
-/// The connection section ([`connection_table`]): a striped table, the labels in grey on the left,
-/// the values beside them, selectable and wrapped at the window's edge; the notices centred below.
-fn connection(ui: &mut Ui, t: &Texts, app: &TradingApp) {
-    let table = connection_table(t, app);
-    Grid::new("about_connection")
-        .num_columns(2)
-        .striped(true)
-        .spacing([12.0, 4.0])
-        .show(ui, |ui| {
-            for (label, value) in &table.rows {
-                ui.label(RichText::new(*label).small().color(theme::HINT));
-                ui.add(Label::new(RichText::new(value).small()).selectable(true).wrap());
-                ui.end_row();
-            }
-        });
-    for (text, problem) in table.notices {
-        let color = if problem { theme::WARN } else { theme::HINT };
-        selectable(ui, RichText::new(text).small().color(color));
-    }
 }
 
 /// The update section; returns the button pressed. Rows of several widgets are centred by
@@ -457,6 +494,63 @@ mod tests {
     }
 
     #[test]
+    fn the_table_about_the_app_names_version_build_author_copyright_and_licenses() {
+        let zh = identity_rows(&ZH_CN);
+        let labels: Vec<&str> = zh.iter().map(|(label, _)| *label).collect();
+        assert_eq!(
+            labels,
+            [
+                "版本",
+                "构建",
+                "作者",
+                "Twitter",
+                "问题反馈",
+                "版权",
+                "许可证",
+                "内嵌字体",
+                "第三方许可证"
+            ]
+        );
+        let values: Vec<&str> = zh.iter().map(|(_, value)| value.as_str()).collect();
+        assert_eq!(values[0], format!("v{}", build_info::VERSION));
+        assert_eq!(values[1], build_info::about_line("{commit}，{date}，{target}"));
+        assert_eq!(
+            values[2..],
+            [
+                "Ricky Wang",
+                "@fatfingererr",
+                "https://github.com/fatfingererr/kunlun/issues",
+                "(c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors",
+                "MIT 许可证",
+                "SIL Open Font License 1.1",
+                "licenses/THIRD_PARTY_LICENSES.html",
+            ]
+        );
+        let en = identity_rows(&EN);
+        let labels: Vec<&str> = en.iter().map(|(label, _)| *label).collect();
+        assert_eq!(
+            labels,
+            [
+                "Version",
+                "Build",
+                "Author",
+                "Twitter",
+                "Issues",
+                "Copyright",
+                "License",
+                "Embedded fonts",
+                "Third-party licenses"
+            ]
+        );
+        assert_eq!(en[1].1, build_info::about_line("{commit}, {date}, {target}"));
+        assert_eq!(en[6].1, "MIT License");
+        // Every value but the build line and the license is the same in both languages.
+        for (i, ((_, z), (_, e))) in zh.iter().zip(&en).enumerate() {
+            assert_eq!(z == e, i != 1 && i != 6, "row {i}: {z:?} / {e:?}");
+        }
+    }
+
+    #[test]
     fn sizes_are_shown_in_kb_or_mb() {
         assert_eq!(size_text(0), "1 KB");
         assert_eq!(size_text(1), "1 KB");
@@ -569,7 +663,7 @@ mod tests {
         let table = connection_table(&ZH_CN, &app);
         assert!(table.notices.is_empty(), "{table:?}");
         let labels: Vec<&str> = table.rows.iter().map(|(label, _)| *label).collect();
-        assert_eq!(labels, ["服务器", "CA 证书", "CA 名称", "CA 到期", "连接设置"]);
+        assert_eq!(labels, ["服务器", "凭证证书", "凭证名称", "凭证到期", "连接设置"]);
         let values: Vec<&str> = table.rows.iter().map(|(_, value)| value.as_str()).collect();
         assert_eq!(values[0], "100.64.0.7:8888");
         assert_eq!(values[1], ca_file.display().to_string());

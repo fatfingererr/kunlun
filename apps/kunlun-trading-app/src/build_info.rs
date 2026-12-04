@@ -32,10 +32,15 @@ fn fill(template: &str, version: &str, commit: &str, date: &str, target: &str) -
         .replace("{target}", target)
 }
 
-/// A line of the About window, `template` (the `about_version` or `about_build` text) filled with
-/// this executable's version, commit, build date and target.
+/// A value of the About window, `template` (such as the `about_build_value` text) filled with this
+/// executable's version, commit, build date and target.
 pub fn about_line(template: &str) -> String {
     fill(template, VERSION, COMMIT, &iso_date(BUILD_DATE), TARGET)
+}
+
+/// The version as the About window shows it, `v0.2.1`.
+pub fn version_text() -> String {
+    format!("v{VERSION}")
 }
 
 #[cfg(test)]
@@ -44,16 +49,14 @@ mod tests {
     use crate::i18n::{EN, ZH_CN};
 
     #[test]
-    fn the_about_lines_name_version_then_commit_date_and_target() {
+    fn the_build_value_names_the_commit_date_and_target() {
         let (v, c, d, tg) = ("0.0.1", "cc1f5bc", "2026-11-05", "x86_64-pc-windows-msvc");
-        assert_eq!(fill(EN.about_version, v, c, d, tg), "Version: v0.0.1");
-        assert_eq!(fill(ZH_CN.about_version, v, c, d, tg), "版本：v0.0.1");
         assert_eq!(
-            fill(EN.about_build, v, c, d, tg),
+            fill(EN.about_build_value, v, c, d, tg),
             "cc1f5bc, 2026-11-05, x86_64-pc-windows-msvc"
         );
         assert_eq!(
-            fill(ZH_CN.about_build, v, c, d, tg),
+            fill(ZH_CN.about_build_value, v, c, d, tg),
             "cc1f5bc，2026-11-05，x86_64-pc-windows-msvc"
         );
         assert_eq!(iso_date("20261105"), "2026-11-05");
@@ -83,8 +86,8 @@ mod tests {
             "{BUILD_DATE:?}"
         );
         assert!(TARGET.split('-').count() >= 3, "{TARGET:?} is a target triple");
-        assert_eq!(about_line(EN.about_version), format!("Version: v{VERSION}"));
-        let line = about_line(EN.about_build);
+        assert_eq!(version_text(), format!("v{VERSION}"));
+        let line = about_line(EN.about_build_value);
         assert!(line.starts_with(&format!("{COMMIT}, ")), "{line}");
         assert!(line.ends_with(&format!(", {TARGET}")) && !line.contains('{'), "{line}");
     }

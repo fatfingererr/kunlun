@@ -1137,11 +1137,11 @@ fn the_window_checks_through_the_connection_settings_shows_the_dot_and_downloads
     for text in [
         "Server".to_string(),
         k29.addr.clone(),
-        "CA certificate".to_string(),
+        "Cert file".to_string(),
         ca_file.display().to_string(),
-        "CA name".to_string(),
+        "Cert name".to_string(),
         "CN=kunlun-trading-app update test CA".to_string(),
-        "CA expires".to_string(),
+        "Cert expires".to_string(),
     ] {
         assert!(shown.contains(&text), "{text:?} in {shown:?}");
     }
