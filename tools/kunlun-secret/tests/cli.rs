@@ -16,10 +16,18 @@ fn run(args: &[&str], stdin: Option<&str>) -> Output {
     {
         let mut pipe = child.stdin.take().expect("stdin pipe");
         if let Some(text) = stdin {
-            pipe.write_all(text.as_bytes()).expect("write stdin");
+            write_stdin(&mut pipe, text);
         }
     }
     child.wait_with_output().expect("wait for kunlun-secret")
+}
+
+/// Writes `text` to the child's standard input. A command that fails before it reads its input exits
+/// and closes the pipe; its exit status and output are what the test checks, so a closed pipe is no error.
+fn write_stdin(pipe: &mut std::process::ChildStdin, text: &str) {
+    if let Err(e) = pipe.write_all(text.as_bytes()) {
+        assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "write stdin: {e}");
+    }
 }
 
 fn stdout(out: &Output) -> String {
@@ -600,7 +608,7 @@ fn run_env(args: &[&str], stdin: Option<&str>, env: &[(&str, &str)]) -> Output {
     {
         let mut pipe = child.stdin.take().expect("stdin pipe");
         if let Some(text) = stdin {
-            pipe.write_all(text.as_bytes()).expect("write stdin");
+            write_stdin(&mut pipe, text);
         }
     }
     child.wait_with_output().expect("wait for kunlun-secret")
