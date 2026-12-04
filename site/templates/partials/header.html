@@ -1,5 +1,7 @@
-{#- Header: logo, menu, search, language links, theme button, GitHub link. Menu links are plain paths
-    under the language prefix, so a language whose page is not written yet still builds. -#}
+{#- Header: logo, menu, search, language links, theme button, GitHub link. The menu has four entries:
+    getting started, an "advanced" list (features, gallery, architecture, reference, operations, FAQ, glossary),
+    downloads and an "about" list. Menu links are plain paths under the language prefix, so a language whose page
+    is not written yet still builds. -#}
 <header class="site-header">
   <div class="bar">
     <a class="brand" href="{{ get_url(path=prefix, trailing_slash=true) }}">
@@ -11,21 +13,27 @@
     <div class="drawer">
       <nav aria-label="{{ trans(key="main_nav_label", lang=lang) }}">
         <ul class="menu">
+          <li><a href="{{ get_url(path=prefix ~ "getting-started/", trailing_slash=true) }}">{{ trans(key="nav_getting_started", lang=lang) }}</a></li>
           <li class="has-sub">
-            <a href="{{ get_url(path=prefix ~ "features/", trailing_slash=true) }}">{{ trans(key="nav_features", lang=lang) }}</a>
+            <span class="sub-title" tabindex="0">{{ trans(key="nav_advanced", lang=lang) }}</span>
             <ul class="sub">
-              <li><a href="{{ get_url(path=prefix ~ "features/trading-terminal/", trailing_slash=true) }}">{{ trans(key="nav_trading_terminal", lang=lang) }}</a></li>
-              <li><a href="{{ get_url(path=prefix ~ "features/manager/", trailing_slash=true) }}">{{ trans(key="nav_manager", lang=lang) }}</a></li>
-              <li><a href="{{ get_url(path=prefix ~ "features/services/", trailing_slash=true) }}">{{ trans(key="nav_services", lang=lang) }}</a></li>
+              <li class="sub-group">
+                <a href="{{ get_url(path=prefix ~ "features/", trailing_slash=true) }}">{{ trans(key="nav_features", lang=lang) }}</a>
+                <ul>
+                  <li><a href="{{ get_url(path=prefix ~ "features/trading-terminal/", trailing_slash=true) }}">{{ trans(key="nav_trading_terminal", lang=lang) }}</a></li>
+                  <li><a href="{{ get_url(path=prefix ~ "features/manager/", trailing_slash=true) }}">{{ trans(key="nav_manager", lang=lang) }}</a></li>
+                  <li><a href="{{ get_url(path=prefix ~ "features/services/", trailing_slash=true) }}">{{ trans(key="nav_services", lang=lang) }}</a></li>
+                </ul>
+              </li>
+              <li><a href="{{ get_url(path=prefix ~ "gallery/", trailing_slash=true) }}">{{ trans(key="nav_gallery", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "architecture/", trailing_slash=true) }}">{{ trans(key="nav_architecture", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "reference/", trailing_slash=true) }}">{{ trans(key="nav_reference", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "operations/", trailing_slash=true) }}">{{ trans(key="nav_operations", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "faq/", trailing_slash=true) }}">{{ trans(key="nav_faq", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "glossary/", trailing_slash=true) }}">{{ trans(key="nav_glossary", lang=lang) }}</a></li>
             </ul>
           </li>
-          <li><a href="{{ get_url(path=prefix ~ "gallery/", trailing_slash=true) }}">{{ trans(key="nav_gallery", lang=lang) }}</a></li>
-          <li><a href="{{ get_url(path=prefix ~ "getting-started/", trailing_slash=true) }}">{{ trans(key="nav_getting_started", lang=lang) }}</a></li>
           <li><a href="{{ get_url(path=prefix ~ "downloads/", trailing_slash=true) }}">{{ trans(key="nav_downloads", lang=lang) }}</a></li>
-          <li><a href="{{ get_url(path=prefix ~ "architecture/", trailing_slash=true) }}">{{ trans(key="nav_architecture", lang=lang) }}</a></li>
-          <li><a href="{{ get_url(path=prefix ~ "reference/", trailing_slash=true) }}">{{ trans(key="nav_reference", lang=lang) }}</a></li>
-          <li><a href="{{ get_url(path=prefix ~ "faq/", trailing_slash=true) }}">{{ trans(key="nav_faq", lang=lang) }}</a></li>
-          <li><a href="{{ get_url(path=prefix ~ "glossary/", trailing_slash=true) }}">{{ trans(key="nav_glossary", lang=lang) }}</a></li>
           <li class="has-sub">
             <span class="sub-title" tabindex="0">{{ trans(key="nav_about", lang=lang) }}</span>
             <ul class="sub">
@@ -33,7 +41,6 @@
               <li><a href="{{ get_url(path=prefix ~ "about/security/", trailing_slash=true) }}">{{ trans(key="nav_security", lang=lang) }}</a></li>
               <li><a href="{{ get_url(path=prefix ~ "about/contributing/", trailing_slash=true) }}">{{ trans(key="nav_contributing", lang=lang) }}</a></li>
               <li><a href="{{ get_url(path=prefix ~ "about/license/", trailing_slash=true) }}">{{ trans(key="nav_license", lang=lang) }}</a></li>
-              <li><a href="{{ get_url(path=prefix ~ "operations/", trailing_slash=true) }}">{{ trans(key="nav_operations", lang=lang) }}</a></li>
               <li><a href="{{ get_url(path="changelog/", trailing_slash=true) }}">{{ trans(key="nav_changelog", lang=lang) }}</a></li>
             </ul>
           </li>

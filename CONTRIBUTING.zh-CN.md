@@ -1,4 +1,4 @@
-<!-- translation-of: CONTRIBUTING.md sha256:8350ace0ce9e -->
+<!-- translation-of: CONTRIBUTING.md sha256:d25a7cc9d9a6 -->
 [English](CONTRIBUTING.md) | **简体中文**
 
 # 参与贡献
@@ -149,4 +149,4 @@ git rebase --signoff master              # 为分支上的每个提交补上签�
 
 ## 维护者备忘
 
-`docs` 分支存放生成的文档网站，以及 README 与网站所用的媒体文件（在 `assets/` 下）。这个分支永远不删除、不改名。只有 `assets/` 手工编辑；分支上的其他内容都由网站工作流从 `site/` 生成。README 会立即显示新的媒体文件；网站在构建时才放入媒体，所以加入媒体后要在 master 上手动运行网站工作流（Actions、Site、Run workflow）。其他分支不能以 `docs/...` 命名：Git 不能同时存在 `docs` 分支和 `docs/<名称>` 分支。
+`docs` 分支存放生成的文档网站，以及 README 与网站所用的媒体文件（在 `assets/` 下）。这个分支永远不删除、不改名。只有 `assets/` 手工编辑；分支上的其他内容都由网站工作流从 `site/` 生成。README 会立即显示新的媒体文件；网站在构建时才放入媒体，所以加入媒体后要在 master 上手动运行网站工作流（Actions、Site、Run workflow）。网站的架构图由 `python scripts/site/make_architecture.py <docs 检出>/assets` 生成各语言版本。其他分支不能以 `docs/...` 命名：Git 不能同时存在 `docs` 分支和 `docs/<名称>` 分支。

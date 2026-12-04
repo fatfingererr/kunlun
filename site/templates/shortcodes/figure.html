@@ -6,8 +6,10 @@
 {%- set manifest = load_data(path="data/media-manifest.json", required=false) -%}
 {%- set item = catalog[id] -%}
 {%- set base = config.base_url -%}
+{#- The page language first, then English: screenshots exist in English and Simplified Chinese only, so a
+    Traditional Chinese page shows the English ones; diagrams exist in all three languages. -#}
 {%- set langs_try = ["en"] -%}
-{%- if lang == "zh-cn" -%}{%- set langs_try = ["zh-cn", "en"] -%}{%- endif -%}
+{%- if lang != "en" -%}{%- set langs_try = [lang, "en"] -%}{%- endif -%}
 {%- set_global found_light = "" -%}
 {%- set_global found_dark = "" -%}
 {%- if item -%}

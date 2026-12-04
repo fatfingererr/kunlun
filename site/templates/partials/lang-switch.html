@@ -9,6 +9,6 @@
       {%- elif rel is starting_with("operations/") %}{% set_global found = get_url(path=config.extra.lang_prefix[code] ~ "operations/", trailing_slash=true) %}
       {%- else %}{% set_global found = get_url(path=config.extra.lang_prefix[code], trailing_slash=true) %}{% endif %}
     {%- endif %}
-  <li><a href="{{ found | safe }}" lang="{{ config.extra.html_lang[code] }}" hreflang="{{ config.extra.html_lang[code] }}" data-lang-code="{{ code }}"{% if code == lang %} aria-current="true"{% endif %}>{{ name }}</a></li>
+  <li><a href="{{ found | safe }}" lang="{{ config.extra.html_lang[code] }}" hreflang="{{ config.extra.html_lang[code] }}" data-lang-code="{{ code }}" title="{{ config.extra.lang_full_names[code] }}" aria-label="{{ config.extra.lang_full_names[code] }}"{% if code == lang %} aria-current="true"{% endif %}>{{ name }}</a></li>
   {%- endfor %}
 </ul>

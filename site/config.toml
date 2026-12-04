@@ -48,7 +48,13 @@ en = "en_US"
 zh-cn = "zh_CN"
 zh-tw = "zh_TW"
 
+# Labels of the language switcher (short), and the full language names it shows as tooltips.
 [extra.lang_names]
+en = "EN"
+zh-cn = "简中"
+zh-tw = "繁中"
+
+[extra.lang_full_names]
 en = "English"
 zh-cn = "简体中文"
 zh-tw = "繁體中文"
@@ -63,6 +69,7 @@ zh-tw = "zh-tw/"
 # ---------------------------------------------------------------------------------------------------------
 [translations]
 site_tagline = "Simulated trading for FX and China A-shares"
+nav_advanced = "Advanced"
 nav_features = "Features"
 nav_trading_terminal = "Trading Terminal"
 nav_manager = "Manager"
@@ -148,6 +155,7 @@ build_search_index = false
 
 [languages.zh-cn.translations]
 site_tagline = "面向外汇与中国 A 股的模拟交易平台"
+nav_advanced = "进阶"
 nav_features = "功能"
 nav_trading_terminal = "交易终端"
 nav_manager = "经理人"
@@ -233,6 +241,7 @@ build_search_index = false
 
 [languages.zh-tw.translations]
 site_tagline = "適用於外匯與中國 A 股的模擬交易平台"
+nav_advanced = "進階"
 nav_features = "功能"
 nav_trading_terminal = "交易終端"
 nav_manager = "經理人"

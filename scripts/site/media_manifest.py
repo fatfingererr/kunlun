@@ -161,7 +161,7 @@ def present(item, files):
     """Whether the asset has at least the files a page needs to show it (any language, any theme)."""
     kind = item.get("kind")
     variants = []
-    for lang in ("en", "zh-cn"):
+    for lang in ("en", "zh-cn", "zh-tw"):
         base = item["file"].replace("{lang}", lang)
         if kind in ("picture", "diagram"):
             variants += [base.replace("{theme}", "light"), base.replace("{theme}", "dark")]

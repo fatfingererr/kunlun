@@ -102,28 +102,28 @@ target/debug/kunlun-cli --account A0010000002 --ca logs/gateway-dev-ca.pem
 
 ```mermaid
 flowchart LR
-  CL(["Clients<br/>Apps · kunlun-cli · SDK"]) -- "TLS :8888" --> GW
-  subgraph A["Machine A"]
-    GW["kunlun-gateway"]
+  CL(["客户端<br/>App · kunlun-cli · SDK"]) -- "TLS :8888" --> GW
+  subgraph A["主机 A"]
+    GW["网关服务<br/>kunlun-gateway"]
   end
-  subgraph B["Machine B"]
-    DP["kunlun-dispatch"] --> AC["kunlun-account<br/>risk control · off-hours queue"]
-    AC --> SY["kunlun-system<br/>manager back end"]
-    RP["kunlun-reply"] --> DP
-    PO["kunlun-position<br/>positions and P&L"]
-    DA[("kunlun-data<br/>MySQL or SQLite")]
+  subgraph B["主机 B"]
+    DP["分发服务<br/>kunlun-dispatch"] --> AC["账户服务<br/>风控 · 中台收单<br/>kunlun-account"]
+    AC --> SY["系统服务<br/>经理人后端<br/>kunlun-system"]
+    RP["回报服务<br/>kunlun-reply"] --> DP
+    PO["仓位服务<br/>持仓与盈亏<br/>kunlun-position"]
+    DA[("数据服务<br/>MySQL 或 SQLite<br/>kunlun-data")]
   end
-  subgraph C["Machine C"]
-    OR["kunlun-order<br/>FX and A-share engines"]
-    QU["kunlun-quote<br/>5-minute bars"]
+  subgraph C["主机 C"]
+    OR["订单服务<br/>外汇与 A 股撮合引擎<br/>kunlun-order"]
+    QU["行情服务<br/>5 分钟 K 线<br/>kunlun-quote"]
   end
   GW --> DP
-  AC -- orders --> OR
-  OR -- "FIX 4.4 reports" --> RP
-  RP -. copy .-> PO
-  QU -. bars .-> OR
-  QU -. bars .-> PO
-  QU -. bars .-> GW
+  AC -- 委托 --> OR
+  OR -- "FIX 4.4 回报" --> RP
+  RP -. 副本 .-> PO
+  QU -. K 线 .-> OR
+  QU -. K 线 .-> PO
+  QU -. K 线 .-> GW
   SY -.-> DA
   PO -.-> DA
 ```
