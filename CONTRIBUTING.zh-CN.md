@@ -1,9 +1,9 @@
-<!-- translation-of: CONTRIBUTING.md sha256:0bdfb1aefb05 -->
+<!-- translation-of: CONTRIBUTING.md sha256:112d974cea1f -->
 [English](CONTRIBUTING.md) | **简体中文**
 
 # 参与贡献
 
-感谢你对昆仑的关注。欢迎报告问题、提问、修正文档与贡献代码。昆仑由一位维护者以尽力而为的方式维护，不承诺响应时间（[README 的“项目状态”](README.zh-CN.md#项目状态)）；清晰、小而有测试的贡献最容易被接受。
+感谢你对昆仑的关注。欢迎报告问题、提问、修正文档与贡献代码。昆仑由一位维护者以尽力而为的方式维护，不承诺响应时间（[README 的“项目状态”](README.zh-CN.md#-项目状态)）；清晰、小而有测试的贡献最容易被接受。
 
 所有参与者都须遵守[行为准则](CODE_OF_CONDUCT.zh-CN.md)。安全问题请按 [SECURITY.zh-CN.md](SECURITY.zh-CN.md) 的说明私下报告，切勿开公开 issue。
 
@@ -26,7 +26,7 @@ cargo deny check licenses bans sources                   # deny.toml 规定的�
 
 - **在 Windows 上，请在 PowerShell 或 cmd 中运行 cargo，不要在 Git Bash 中运行。** Git Bash 的 `/usr/bin/link` 会遮蔽 MSVC 链接器，导致链接失败。内存较小的机器请加上 `-j 4`。
 - 所有测试都不访问互联网：行情来源用录制的响应与本机回环桩测试。请保持这一点；需要网络的新测试不会被接受。
-- CI 还会运行 `scripts/ci/` 中的仓库检查（Python 3，只用标准库）；推送之前请在仓库根目录运行：`check_links.py`（Markdown 文件的相对链接与锚点）、`check_translations.py`（译本的文件头，见下文）与 `check_forbidden.py`（用户路径、私有网络地址、VPN 主机名等与本机环境相关的字符串）。
+- CI 还会运行 `scripts/ci/` 中的仓库检查（Python 3，只用标准库）；推送之前请在仓库根目录运行：`check_links.py`（Markdown 文件的相对链接与锚点）、`check_translations.py`（译本的文件头与繁体中文的用词，见下文）与 `check_forbidden.py`（用户路径、私有网络地址、VPN 主机名等与本机环境相关的字符串）。这些检查有单元测试：`python3 -m unittest discover -s scripts/ci/tests`。
 - 端到端测试（`cargo test -p kunlun-e2e`）会构建并启动真实的服务程序，第一次运行需要一些时间。
 - 经理人 App 有自己的 workspace：
 
@@ -111,15 +111,21 @@ git rebase --signoff master              # 为分支上的每个提交补上签�
 
 ## 文档与翻译
 
-- **每份文档都以英文为原文。** 部分文档在旁边有后缀为 `.zh-CN.md` 的简体中文译本（例如 `README.zh-CN.md`）；两者不一致时，以英文为准。深度参考文档（配置、协议、架构）只有英文。
-- 有译本的英文文档以 `**English** | [简体中文](README.zh-CN.md)` 这样的一行开头（链接指向各自的译本）。译本以两行开头：
+- **每份文档都以英文为原文。** 部分文档在旁边有译本，文件名用后缀 `.zh-CN.md`（简体中文）或 `.zh-TW.md`（繁體中文），例如 `README.zh-CN.md` 与 `README.zh-TW.md`；译本与英文不一致时，以英文为准。`README`、`DISCLAIMER` 与 `docs/getting-started` 两种译本都有；其他文档大多只有简体中文译本，深度参考文档（配置、协议、架构）只有英文。文档网站的源码在 `site/` 中，以英文、简体中文与繁體中文发布。
+- 每个版本的文档都以一行**语言栏**开头，列出所有存在的版本，顺序为 English、简体中文、繁體中文。文档自己的那一项是粗体且不带链接，其余各项链接到旁边的文件。英文文档以语言栏开头，例如
+
+  ```markdown
+  **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+  ```
+
+  只有简体中文译本的文档，语言栏只有两项：`**English** | [简体中文](release-github.zh-CN.md)`。译本以两行开头，先是文件头，再是语言栏（下面是 `README.zh-TW.md` 的例子）：
 
   ```markdown
   <!-- translation-of: <英文文件相对于仓库根目录的路径> sha256:<前 12 位十六进制数字> -->
-  [English](<指向英文文件的相对链接>) | **简体中文**
+  [English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文**
   ```
 
-  哈希值是英文文件把 CRLF 换行替换为 LF 之后的 SHA-256，取前 12 位十六进制数字，用来记录译本对应的是哪一版英文：
+  哈希值是英文文件把 CRLF 换行替换为 LF 之后的 SHA-256，取前 12 位十六进制数字，用来记录译本对应的是哪一版英文；它始终是英文原文的哈希，繁体中文译本也一样：
 
   ```bash
   sed 's/\r$//' README.md | sha256sum | cut -c1-12
@@ -131,11 +137,16 @@ git rebase --signoff master              # 为分支上的每个提交补上签�
   (-join ($sha | ForEach-Object { $_.ToString('x2') })).Substring(0, 12)
   ```
 
-- `python scripts/ci/check_translations.py` 会列出英文文件已改动的译本；加上 `--fix` 时把当前的哈希写入它们的文件头。请在译本已跟上英文内容之后再运行 `--fix`。
-- **修改有译本的英文文档时**，二选一：在同一个拉取请求中更新译本，并把它的哈希改为新英文文件的哈希；或者保留译本与哈希不变，并在拉取请求中说明译本有待跟进。
+- `python scripts/ci/check_translations.py` 会检查文件头与语言栏，并列出英文文件已改动的译本；加上 `--fix` 时把当前的哈希写入它们的文件头。请在译本已跟上英文内容之后再运行 `--fix`。
+- **修改有译本的英文文档时**，二选一：在同一个拉取请求中更新译本，并把它们的哈希改为新英文文件的哈希；或者保留译本与哈希不变，并在拉取请求中说明译本有待跟进。
 - **简体中文使用中国大陆通用词**，以及[术语表](docs/glossary.md#chinese-terms)中的产品用语（社群、基金、银行、委托、持仓、商品档……）。界面文字在 `apps/kunlun-trading-app/src/i18n.rs`、`sdk/client/rust/src/i18n.rs` 与 `apps/kunlun-manager-app/src/i18n/` 中；它们的测试会拒绝繁体字以及一份共用的避免用词列表。交易 App 的中文文字必须在 GB2312 字符集之内，这是它内置字体的字符集。
-- **只维护英文与简体中文。** 交易 App 只内置了中文字体的 GB2312 子集，无法显示繁体中文或其他中日韩语言；而且每多一种语言，仍在频繁变动的文档的翻译工作量就要翻倍。目前不接受其他语言的翻译。
+- **繁体中文**由英文原文翻译，而不是由简体文本转换而来，并使用术语表中“繁體中文”一列的繁体用语（项目名称是“昆侖”，两个 App 是“昆侖交易終端”与“昆侖經理人”，持仓写作“部位”）。`check_translations.py` 还会检查每个 `.zh-TW.md` 文件的用词，检查时跳过围栏代码块、行内代码与文件头注释：只存在于简体字形中的字符以及写成“崑崙”的名称是错误；“配置”“地址”这类只属于简体中文的词是警告。繁体文本引用的简体界面标签要放在反引号中。
+- **App 与 SDK 的界面文字只有英文与简体中文。** 交易 App 只内置了中文字体的 GB2312 子集，无法显示繁体中文或其他中日韩语言。文档则不同：`README`、`DISCLAIMER` 与 `docs/getting-started` 另有繁体中文版本，文档网站也有。所有译本都由维护者维护。不接受其他语言的翻译，也不接受新增或修改译本的拉取请求。
 
 ## 报告问题
 
 开 issue 时请写明版本（`kunlun-cli --version`、App 的 **关于**）、平台、涉及的服务、你做了什么、预期结果与实际结果，并附上相关的日志行与配置片段。发布前请删除密码、密码哈希、密钥以及你不想公开的地址。
+
+## 维护者备忘
+
+`docs` 分支存放生成的文档网站，以及 README 与网站所用的媒体文件（在 `assets/` 下）。这个分支永远不删除、不改名。只有 `assets/` 手工编辑；分支上的其他内容都由网站工作流从 `site/` 生成。
