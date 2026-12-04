@@ -1,7 +1,9 @@
 {#- figure(id, alt, caption, hero): a screenshot, picture or diagram from the media catalog (media-catalog.toml),
-    shown from the docs branch (assets/) when media-manifest.json lists the file, otherwise as a placeholder.
-    Files of the language variant of the page win over the English ones; the light and dark variants are both
-    written and the style sheet shows the one of the active theme. Figures of charts add the "simulated data" note. -#}
+    shown from the docs branch (assets/) when media-manifest.json lists the file. A missing file shows a placeholder
+    when the asset is needed for the first full release of the site (priority P0) and nothing otherwise. Files of the
+    language variant of the page win over the English ones; when both the light and the dark variant exist, both are
+    written and the style sheet shows the one of the active theme, otherwise the one that exists serves both themes.
+    Figures of simulated orders and fills add the "simulated trading" note. -#}
 {%- set catalog = load_data(path="media-catalog.toml", format="toml") -%}
 {%- set manifest = load_data(path="data/media-manifest.json", required=false) -%}
 {%- set item = catalog[id] -%}
@@ -35,7 +37,7 @@
   <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ caption }}{{ note }}</figcaption>
   {%- endif %}
 </figure>
-{%- else %}
+{%- elif not item or item.priority == "P0" %}
 <figure class="media-missing" data-media="{{ id }}">
   {%- if item %}
   {%- set w = item.width | default(value=16) %}{% set h = item.height | default(value=9) %}

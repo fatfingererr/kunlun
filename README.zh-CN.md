@@ -1,4 +1,4 @@
-<!-- translation-of: README.md sha256:04cb2efb6bf9 -->
+<!-- translation-of: README.md sha256:75f5a2c01f02 -->
 [English](README.md) | **简体中文** | [繁體中文](README.zh-TW.md)
 
 <a name="top"></a>
@@ -27,7 +27,9 @@
 [![Downloads](https://img.shields.io/github/downloads/fatfingererr/kunlun/total?label=downloads)](https://github.com/fatfingererr/kunlun/releases)
 [![Stars](https://img.shields.io/github/stars/fatfingererr/kunlun?style=social)](https://github.com/fatfingererr/kunlun)
 
-<a href="#-重点功能">重点功能</a>&nbsp;&bull;&nbsp;<a href="#-快速开始">快速开始</a>&nbsp;&bull;&nbsp;<a href="#-下载">下载</a>&nbsp;&bull;&nbsp;<a href="#-架构">架构</a>&nbsp;&bull;&nbsp;<a href="#-文档">文档</a>&nbsp;&bull;&nbsp;<a href="#-贡献与安全">贡献</a>
+<a href="#-重点功能">重点功能</a>&nbsp;&bull;&nbsp;<a href="#-实际操作">实际操作</a>&nbsp;&bull;&nbsp;<a href="#-快速开始">快速开始</a>&nbsp;&bull;&nbsp;<a href="#-下载">下载</a>&nbsp;&bull;&nbsp;<a href="#-架构">架构</a>&nbsp;&bull;&nbsp;<a href="#-文档">文档</a>&nbsp;&bull;&nbsp;<a href="#-贡献与安全">贡献</a>
+
+<img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-overview-dark-en.png" alt="昆仑交易终端：下单表单、带成交与价格线的 5 分钟 K 线，以及委托列表" width="860">
 
 </div>
 
@@ -43,6 +45,33 @@
 - **走势图上看自己的成交：** 交易 App 中有 5 分钟 K 线、昨收、成交量分布、成交箭头与委托价格线。
 - **基金管理：** 经理人 App 中有基金、经理人、账户、银行、转账、账本、含目标与期限的任务、每日盈亏仪表板与系统公告。
 - **几分钟内离线运行：** `configs/dev/` 中的模板配置读取录制的 K 线，所有存储都使用 SQLite；无需网络，也不需要数据商。
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-overview-en.png" alt="交易终端" width="260"></a><br><b>交易终端</b><br>下单表单、5 分钟 K 线、委托</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-order-entry-en.png" alt="下单" width="260"></a><br><b>下单</b><br>从 K 线取价，按 L 买入</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#chart"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-chart-fills-en.png" alt="带成交的 K 线" width="260"></a><br><b>带成交的 K 线</b><br>成交箭头、成交量分布、价格线</td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#positions"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-positions-en.png" alt="持仓与盈亏" width="260"></a><br><b>持仓与盈亏</b><br>FIFO 批次、回撤、恢复因子</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#plan"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-plan-en.png" alt="计划与风控额度" width="260"></a><br><b>计划与风控额度</b><br>目标与当日额度</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-cn/gallery/#manager"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/manager-overview-en.png" alt="昆仑经理人" width="260"></a><br><b>昆仑经理人</b><br>基金、银行、风控、任务、每日盈亏</td>
+  </tr>
+</table>
+
+<p align="right"><a href="#top">返回顶部</a></p>
+
+## 🎬 实际操作
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-order-entry-en.gif" alt="从 K 线取价、用键盘下单并查看委托列表（模拟成交）" width="860">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/manager/manager-risk-en.gif" alt="在昆仑经理人中设置账户的当日交易额度与库存水平" width="860">
+</p>
+
+<sub>截图与录像中的委托、成交、持仓、基金与账户都是模拟的。</sub>更多截图见[图库](https://fatfingererr.github.io/kunlun/zh-cn/gallery/)。
 
 <p align="right"><a href="#top">返回顶部</a></p>
 

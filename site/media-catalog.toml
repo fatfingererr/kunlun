@@ -2,8 +2,8 @@
 # this repository; media-manifest.json (scripts/site/media_manifest.py) lists which of them exist, and the figure and
 # video shortcodes show a placeholder for those that do not.
 #
-#   kind       image (one file), picture and diagram (a light and a dark file), video (a base name: .webm, .mp4 and
-#              -poster.png)
+#   kind       image (one file: a PNG, SVG or animated GIF), picture and diagram (a light and a dark file; a picture
+#              with only one of them shows that one in both themes), video (a base name: .webm, .mp4 and -poster.png)
 #   file       path under assets/; {theme} is light or dark, {lang} is en or zh-cn (a zh-cn page uses the zh-cn
 #              file when it exists and the English one otherwise; zh-tw pages use the English files)
 #   width, height   pixel size, for the reserved space of the figure
@@ -61,24 +61,24 @@ simulated = false
 [T01]
 kind = "picture"
 file = "trading/trading-overview-{theme}-{lang}.png"
-width = 1888
-height = 860
+width = 1917
+height = 1031
 priority = "P0"
 simulated = true
 
 [T02]
-kind = "video"
-file = "trading/trading-order-entry-{lang}"
-width = 1280
-height = 720
+kind = "image"
+file = "trading/trading-order-entry-{lang}.gif"
+width = 1804
+height = 897
 priority = "P0"
 simulated = true
 
 [T03]
 kind = "image"
 file = "trading/trading-chart-fills-{lang}.png"
-width = 1888
-height = 860
+width = 1579
+height = 861
 priority = "P0"
 simulated = true
 
@@ -93,16 +93,16 @@ simulated = true
 [T04]
 kind = "image"
 file = "trading/trading-positions-{lang}.png"
-width = 1888
-height = 860
+width = 1598
+height = 292
 priority = "P0"
 simulated = true
 
 [T05]
 kind = "image"
 file = "trading/trading-plan-{lang}.png"
-width = 1888
-height = 860
+width = 2268
+height = 400
 priority = "P0"
 simulated = true
 
@@ -165,40 +165,40 @@ simulated = true
 [M01]
 kind = "image"
 file = "manager/manager-dashboard-{lang}.png"
-width = 1360
-height = 860
+width = 1510
+height = 961
 priority = "P1"
 simulated = true
 
 [M02]
 kind = "image"
 file = "manager/manager-funds-{lang}.png"
-width = 1360
-height = 860
+width = 1557
+height = 955
 priority = "P0"
 simulated = false
 
 [M03]
-kind = "video"
-file = "manager/manager-risk-{lang}"
-width = 960
-height = 600
+kind = "image"
+file = "manager/manager-risk-{lang}.gif"
+width = 1786
+height = 897
 priority = "P1"
 simulated = false
 
 [M04]
 kind = "image"
 file = "manager/manager-tasks-{lang}.png"
-width = 1360
-height = 860
+width = 1510
+height = 950
 priority = "P1"
 simulated = false
 
 [M05]
 kind = "image"
 file = "manager/manager-announcements-{lang}.png"
-width = 1360
-height = 860
+width = 1508
+height = 952
 priority = "P1"
 simulated = false
 
@@ -224,22 +224,6 @@ file = "manager/manager-ledger-{lang}.png"
 width = 1360
 height = 860
 priority = "P2"
-simulated = false
-
-[C01]
-kind = "video"
-file = "cli/cli-quickstart"
-width = 1000
-height = 560
-priority = "P0"
-simulated = false
-
-[C02]
-kind = "image"
-file = "cli/cli-quickstart.png"
-width = 1000
-height = 560
-priority = "P0"
 simulated = false
 
 [R01]

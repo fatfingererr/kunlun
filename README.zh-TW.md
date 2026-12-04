@@ -1,4 +1,4 @@
-<!-- translation-of: README.md sha256:04cb2efb6bf9 -->
+<!-- translation-of: README.md sha256:75f5a2c01f02 -->
 [English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文**
 
 <a name="top"></a>
@@ -27,7 +27,9 @@
 [![Downloads](https://img.shields.io/github/downloads/fatfingererr/kunlun/total?label=downloads)](https://github.com/fatfingererr/kunlun/releases)
 [![Stars](https://img.shields.io/github/stars/fatfingererr/kunlun?style=social)](https://github.com/fatfingererr/kunlun)
 
-<a href="#-重點功能">重點功能</a>&nbsp;&bull;&nbsp;<a href="#-快速開始">快速開始</a>&nbsp;&bull;&nbsp;<a href="#-下載">下載</a>&nbsp;&bull;&nbsp;<a href="#-架構">架構</a>&nbsp;&bull;&nbsp;<a href="#-文件">文件</a>&nbsp;&bull;&nbsp;<a href="#-貢獻與安全">貢獻</a>
+<a href="#-重點功能">重點功能</a>&nbsp;&bull;&nbsp;<a href="#-實際操作">實際操作</a>&nbsp;&bull;&nbsp;<a href="#-快速開始">快速開始</a>&nbsp;&bull;&nbsp;<a href="#-下載">下載</a>&nbsp;&bull;&nbsp;<a href="#-架構">架構</a>&nbsp;&bull;&nbsp;<a href="#-文件">文件</a>&nbsp;&bull;&nbsp;<a href="#-貢獻與安全">貢獻</a>
+
+<img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-overview-dark-en.png" alt="昆侖交易終端：委託表單、含成交與價格線的 5 分鐘 K 線，以及委託清單" width="860">
 
 </div>
 
@@ -43,6 +45,33 @@
 - **走勢圖上看自己的成交：** 交易 App 中有 5 分鐘 K 線、昨收、成交量分布、成交箭頭與委託價格線。
 - **基金管理：** 經理人 App 中有基金、經理人、帳戶、銀行、調撥、帳本、含目標與期限的任務、每日損益儀表板與系統公告。
 - **幾分鐘內離線執行：** `configs/dev/` 中的範本設定讀取錄製的 K 線，所有儲存都使用 SQLite；不需要網路，也不需要資料商。
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-overview-en.png" alt="交易終端" width="260"></a><br><b>交易終端</b><br>委託表單、5 分鐘 K 線、委託</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-order-entry-en.png" alt="下單" width="260"></a><br><b>下單</b><br>從 K 線取價，按 L 買進</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#chart"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-chart-fills-en.png" alt="含成交的 K 線" width="260"></a><br><b>含成交的 K 線</b><br>成交箭頭、成交量分布、價格線</td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#positions"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-positions-en.png" alt="部位與損益" width="260"></a><br><b>部位與損益</b><br>FIFO 批次、回撤、恢復因子</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#plan"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-plan-en.png" alt="計畫與風控額度" width="260"></a><br><b>計畫與風控額度</b><br>目標與當日額度</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/zh-tw/gallery/#manager"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/manager-overview-en.png" alt="昆侖經理人" width="260"></a><br><b>昆侖經理人</b><br>基金、銀行、風控、任務、每日損益</td>
+  </tr>
+</table>
+
+<p align="right"><a href="#top">回到頂端</a></p>
+
+## 🎬 實際操作
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-order-entry-en.gif" alt="從 K 線取價、用鍵盤下單並查看委託清單（模擬成交）" width="860">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/manager/manager-risk-en.gif" alt="在昆侖經理人中設定帳戶的當日交易額度與庫存水位" width="860">
+</p>
+
+<sub>截圖與錄影中的委託、成交、部位、基金與帳戶都是模擬的。</sub>更多截圖請見[圖庫](https://fatfingererr.github.io/kunlun/zh-tw/gallery/)。
 
 <p align="right"><a href="#top">回到頂端</a></p>
 

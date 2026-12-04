@@ -5,7 +5,7 @@ description = "The desktop App for running a community: funds, managers, account
 
 Kunlun Manager (`kunlun-manager-app`) is the desktop App of the people who run a community of funds. It is built with Tauri and React, runs on Windows (macOS and Linux desktops are experimental) and reaches kunlun-system through the gateway. A manager sees the funds assigned to that manager only.
 
-{{ figure(id="M02", alt="The Funds page of Kunlun Manager with two fictional funds, their bank balances and accounts", caption="The Funds page, with fictional funds.") }}
+{{ figure(id="M02", alt="The Funds page of Kunlun Manager with a test fund, its manager, its number of accounts and the next account number", caption="The Funds page.") }}
 
 ## What you can do
 

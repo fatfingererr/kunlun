@@ -1,6 +1,7 @@
 {#- video(id, alt, caption): a recording from the media catalog, as a <video> with WebM and MP4 sources and a poster
     image; static/js/media.js plays it silently in a loop unless the visitor prefers reduced motion, in which case
-    the poster and the controls stay. A missing recording shows a placeholder (with the poster when that exists). -#}
+    the poster and the controls stay. A missing recording shows a placeholder when it is needed for the first full
+    release of the site (priority P0) and nothing otherwise. -#}
 {%- set catalog = load_data(path="media-catalog.toml", format="toml") -%}
 {%- set manifest = load_data(path="data/media-manifest.json", required=false) -%}
 {%- set item = catalog[id] -%}
@@ -40,7 +41,7 @@
   <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ caption }}{{ note }}</figcaption>
   {%- endif %}
 </figure>
-{%- else %}
+{%- elif not item or item.priority == "P0" %}
 <figure class="media-missing" data-media="{{ id }}">
   {%- set w = 16 %}{% set h = 9 %}
   {%- if item %}{% set w = item.width | default(value=16) %}{% set h = item.height | default(value=9) %}{% endif %}

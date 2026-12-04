@@ -7,7 +7,7 @@
     <section lang="{{ config.extra.html_lang[code] }}">
       <h1>{{ trans(key="not_found_title", lang=code) }}</h1>
       <p>{{ trans(key="not_found_text", lang=code) }}</p>
-      <p><a class="button" href="{{ get_url(path=config.extra.lang_prefix[code], trailing_slash=true) }}">{{ trans(key="back_home", lang=code) }}</a></p>
+      <p><a class="button" href="{{ get_url(path=config.extra.lang_prefix[code], trailing_slash=true) }}{% if code == "en" %}?lang=en{% endif %}">{{ trans(key="back_home", lang=code) }}</a></p>
     </section>
     {%- endfor %}
   </main>

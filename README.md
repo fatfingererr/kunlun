@@ -19,14 +19,16 @@
 [![License: MIT](https://img.shields.io/github/license/fatfingererr/kunlun)](LICENSE)
 [![Rust 1.94+](https://img.shields.io/badge/rust-1.94%2B-orange?logo=rust)](Cargo.toml)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](#-downloads)
-[![Docs: EN | 简体 | 繁體](https://img.shields.io/badge/docs-EN%20%7C%20%E7%AE%80%E4%BD%93%20%7C%20%E7%B9%81%E9%AB%94-informational)](https://fatfingererr.github.io/kunlun/)
+[![Docs: EN | 简体 | 繁體](https://img.shields.io/badge/docs-EN%20%7C%20%E7%AE%80%E4%BD%93%20%7C%20%E7%B9%81%E9%AB%94-informational)](https://fatfingererr.github.io/kunlun/?lang=en)
 
-[![Documentation site](https://img.shields.io/badge/docs-website-0b7285?logo=readthedocs&logoColor=white)](https://fatfingererr.github.io/kunlun/)
+[![Documentation site](https://img.shields.io/badge/docs-website-0b7285?logo=readthedocs&logoColor=white)](https://fatfingererr.github.io/kunlun/?lang=en)
 [![Getting started](https://img.shields.io/badge/guide-getting%20started-0b7285)](https://fatfingererr.github.io/kunlun/getting-started/)
 [![Downloads](https://img.shields.io/github/downloads/fatfingererr/kunlun/total?label=downloads)](https://github.com/fatfingererr/kunlun/releases)
 [![Stars](https://img.shields.io/github/stars/fatfingererr/kunlun?style=social)](https://github.com/fatfingererr/kunlun)
 
-<a href="#-highlights">Highlights</a>&nbsp;&bull;&nbsp;<a href="#-quick-start">Quick start</a>&nbsp;&bull;&nbsp;<a href="#-downloads">Downloads</a>&nbsp;&bull;&nbsp;<a href="#-architecture">Architecture</a>&nbsp;&bull;&nbsp;<a href="#-documentation">Documentation</a>&nbsp;&bull;&nbsp;<a href="#-contributing-and-security">Contributing</a>
+<a href="#-highlights">Highlights</a>&nbsp;&bull;&nbsp;<a href="#-see-it-in-action">See it in action</a>&nbsp;&bull;&nbsp;<a href="#-quick-start">Quick start</a>&nbsp;&bull;&nbsp;<a href="#-downloads">Downloads</a>&nbsp;&bull;&nbsp;<a href="#-architecture">Architecture</a>&nbsp;&bull;&nbsp;<a href="#-documentation">Documentation</a>&nbsp;&bull;&nbsp;<a href="#-contributing-and-security">Contributing</a>
+
+<img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-overview-dark-en.png" alt="Kunlun Trading Terminal: order form, 5-minute chart with fills and price lines, and the order list" width="860">
 
 </div>
 
@@ -46,6 +48,33 @@
 - **Charts with your fills:** 5-minute candles, previous close, volume profile, fill arrows and order price lines in the trading App.
 - **Fund management:** funds, managers, accounts, banks, transfers, ledger, tasks with goals and deadlines, a daily P&L dashboard and announcements, in the Manager App.
 - **Runs offline in minutes:** the template configuration in `configs/dev/` reads recorded bars and keeps every store in SQLite; no network, no data vendor.
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-overview-en.png" alt="Trading Terminal" width="260"></a><br><b>Trading Terminal</b><br>Order form, 5-minute chart, orders</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#trading-terminal"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-order-entry-en.png" alt="Order entry" width="260"></a><br><b>Order entry</b><br>A price from the chart, L to buy</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#chart"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-chart-fills-en.png" alt="Chart with your fills" width="260"></a><br><b>Chart with your fills</b><br>Fill arrows, volume profile, price lines</td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#positions"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-positions-en.png" alt="Positions and P&amp;L" width="260"></a><br><b>Positions and P&amp;L</b><br>FIFO lots, drawdown, recovery factor</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#plan"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/trading-plan-en.png" alt="Plan and risk limits" width="260"></a><br><b>Plan and risk limits</b><br>Targets and the day's limits</td>
+    <td align="center" width="33%"><a href="https://fatfingererr.github.io/kunlun/gallery/#manager"><img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/thumbs/manager-overview-en.png" alt="Kunlun Manager" width="260"></a><br><b>Kunlun Manager</b><br>Funds, banks, risk control, tasks, daily P&amp;L</td>
+  </tr>
+</table>
+
+<p align="right"><a href="#top">Back to top</a></p>
+
+## 🎬 See it in action
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/trading/trading-order-entry-en.gif" alt="Taking a price from the chart, sending orders with the keyboard and watching the order list (simulated trading)" width="860">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/manager/manager-risk-en.gif" alt="Setting an account's daily trading limit and inventory levels in Kunlun Manager" width="860">
+</p>
+
+<sub>All orders, fills, positions, funds and accounts in the screenshots and recordings are simulated.</sub> More of them are in the [gallery](https://fatfingererr.github.io/kunlun/gallery/).
 
 <p align="right"><a href="#top">Back to top</a></p>
 
@@ -279,7 +308,7 @@ docker-compose.dev.yml  three-machine simulation
 
 ## 📚 Documentation
 
-The documentation site, [fatfingererr.github.io/kunlun](https://fatfingererr.github.io/kunlun/), is available in English, 简体中文 and 繁體中文.
+The documentation site, [fatfingererr.github.io/kunlun](https://fatfingererr.github.io/kunlun/?lang=en), is available in English, 简体中文 and 繁體中文.
 English is the original of every document.
 
 | Start here | Site | Repository |

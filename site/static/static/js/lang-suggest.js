@@ -1,7 +1,7 @@
 /* Language suggestion. The English pages carry two hidden banners, one per Chinese language, written in that
    language. When the first language of the browser is Chinese and the visitor has not chosen a language, the
-   matching banner is shown; closing it or choosing a language is remembered in localStorage (no cookie).
-   Nothing is ever redirected. */
+   matching banner is shown; closing it or choosing a language is remembered in localStorage (no cookie), which
+   default-lang.js reads on the English home page. This script redirects nothing. */
 (function () {
   var KEY = 'kunlun-lang';
   var switchLinks = document.querySelectorAll('.lang-switch a[data-lang-code]');

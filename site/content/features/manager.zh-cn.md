@@ -4,12 +4,12 @@ description = "运营社群的桌面 App：基金、经理人、账户、银行�
 
 [extra]
 translation_of = "site/content/features/manager.md"
-source_sha = "35914800b10e"
+source_sha = "0393357141e8"
 +++
 
 昆仑经理人（`kunlun-manager-app`）是运营基金社群的人使用的桌面 App。它使用 Tauri 与 React 构建，可在 Windows 上运行（macOS 与 Linux 桌面为实验性支持），并通过网关连接 kunlun-system。经理人只能看到分配给自己的基金。
 
-{{ figure(id="M02", alt="昆仑经理人的基金页：两只虚构基金、它们的银行余额与账户", caption="基金页，使用虚构的基金。") }}
+{{ figure(id="M02", alt="昆仑经理人的基金页：一只测试基金、它的经理人、账户数与下一个账号", caption="基金页。") }}
 
 ## 你可以做什么
 

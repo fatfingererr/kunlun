@@ -4,7 +4,7 @@
     is not written yet still builds. -#}
 <header class="site-header">
   <div class="bar">
-    <a class="brand" href="{{ get_url(path=prefix, trailing_slash=true) }}">
+    <a class="brand" href="{{ get_url(path=prefix, trailing_slash=true) }}{% if lang == "en" %}?lang=en{% endif %}">
       <img src="{{ base | safe }}/assets/brand/logo-mark.svg" width="32" height="32" alt="">
       <span>{{ config.title }}</span>
     </a>

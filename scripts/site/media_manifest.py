@@ -15,7 +15,8 @@ The script also compares the manifest with the media catalog (`site/media-catalo
 pages use:
 
   - an asset ID used in a page (or template) that the catalog does not know is an error;
-  - an asset a page uses whose files are missing is reported as a warning (the page shows a placeholder);
+  - an asset a page uses whose files are missing is reported as a warning (the page shows a placeholder for a P0
+    asset and leaves any other one out);
   - with --strict-media every P0 asset of the catalog must be complete (an image: its file; a picture or diagram:
     the light and the dark file; a video: the .webm, the .mp4 and the -poster.png; English variants), otherwise the
     script fails.
@@ -217,7 +218,8 @@ def main(argv=None):
             print(f"error: asset {asset_id} is used in {where} but not in {catalog_path.name}")
             errors += 1
         elif not present(catalog[asset_id], files):
-            print(f"warning: asset {asset_id} is used and its files are missing ({expected_files(catalog[asset_id])[0]}): the page shows a placeholder")
+            shown = "the page shows a placeholder" if catalog[asset_id].get("priority") == "P0" else "the page leaves it out"
+            print(f"warning: asset {asset_id} is used and its files are missing ({expected_files(catalog[asset_id])[0]}): {shown}")
     complete = [i for i, item in catalog.items() if all(f in files for f in expected_files(item))]
     print(f"catalog: {len(complete)} of {len(catalog)} assets complete, {len(used)} used by pages")
     if args.strict_media:

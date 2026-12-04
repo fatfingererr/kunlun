@@ -55,6 +55,9 @@
 <link rel="icon" type="image/svg+xml" href="{{ base | safe }}/assets/brand/favicon.svg">
 <link rel="icon" type="image/x-icon" sizes="any" href="{{ base | safe }}/assets/brand/favicon.ico">
 <link rel="apple-touch-icon" href="{{ base | safe }}/assets/brand/apple-touch-icon.png">
+{%- if lang == "en" and is_home %}
+<script src="{{ base | safe }}/static/js/default-lang.js" data-zh-cn="{{ get_url(path="zh-cn/", trailing_slash=true) }}" data-zh-tw="{{ get_url(path="zh-tw/", trailing_slash=true) }}"></script>
+{%- endif %}
 <link rel="stylesheet" href="{{ base | safe }}/static/css/site.css">
 <script src="{{ base | safe }}/static/js/theme-toggle.js"></script>
 {%- block head %}{% endblock %}
