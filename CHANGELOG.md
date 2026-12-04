@@ -9,6 +9,9 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ### Added
 
+- Traditional Chinese (繁體中文) versions of the README, the disclaimer and the getting-started guide
+  (`README.zh-TW.md`, `DISCLAIMER.zh-TW.md`, `docs/getting-started.zh-TW.md`); the glossary has a Traditional Chinese
+  column, and the server packages carry `DISCLAIMER.zh-TW.md`. English stays the only original.
 - Translation checks: `scripts/ci/check_translations.py` knows the `.zh-TW.md` suffix, requires a language bar that
   lists every existing version of a document, and checks the wording of Traditional Chinese texts (Simplified-only
   characters and the name 崑崙 are errors, Simplified-only words are warnings); `scripts/ci/check_links.py` resolves the

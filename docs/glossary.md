@@ -5,39 +5,45 @@ Terms are grouped by topic. See [protocols/](protocols/) for protocol details an
 ## Chinese Terms
 
 The Simplified Chinese texts of both Apps, the client SDK, and the `*.zh-CN.md` documents use mainland
-terminology and the product words below. The tests of the trading App (`src/i18n.rs`), the client SDK
-(`sdk/client/rust/src/i18n.rs`), and the manager App (`src/i18n/translate.test.ts`) refuse one shared list of words
-in the Chinese texts: 设定, 汇出, 档案, 连线, 载入, 备援, 讯息, 栏位, 回传, 点选 (Taiwanese usage; the texts say 设置, 导出,
-文件, 连接, 加载, 备用, 消息, 列, 返回, 点击), 部位 (a position is 持仓), and 钱包 and 分行 (a bank is 银行, a fund 基金).
+terminology and the product words of the 简体中文 column below. The tests of the trading App (`src/i18n.rs`), the
+client SDK (`sdk/client/rust/src/i18n.rs`), and the manager App (`src/i18n/translate.test.ts`) refuse one shared
+list of words in the Simplified Chinese texts: 设定, 汇出, 档案, 连线, 载入, 备援, 讯息, 栏位, 回传, 点选 (the
+Traditional-script words; the texts say 设置, 导出, 文件, 连接, 加载, 备用, 消息, 列, 返回, 点击), 部位 (a position is
+持仓), and 钱包 and 分行 (a bank is 银行, a fund 基金). These avoided words apply to the 简体中文 column only: the
+Traditional Chinese documents (`*.zh-TW.md`) use the 繁體中文 column, where 設定, 匯出, 檔案, 連線, 載入, 備援, 訊息,
+欄位, 回傳 and 部位 are the right words, and never the Simplified wording or the name 崑崙. The App interfaces have no
+Traditional Chinese texts; the 繁體中文 column serves the documents and the documentation site.
 
-| English | 简体中文 | Notes |
-|---|---|---|
-| Kunlun | 昆仑 | The project; `kunlun` in names and identifiers |
-| Kunlun Trading Terminal | 昆仑交易终端 | The trading App, `kunlun-trading-app` |
-| Kunlun Manager | 昆仑经理人 | The manager App, `kunlun-manager-app` |
-| Community | 社群 | |
-| Fund | 基金 | |
-| Fund manager, manager | 经理人（基金经理人） | |
-| Admin | 管理员 | |
-| Account, trading account | 账户（交易账户） | |
-| Fund bank, bank | 银行（基金银行） | |
-| Fund / defund | 入金 / 出金 | Between the outside and a fund's bank |
-| Allocation / recall | 划拨 / 回收 | Between a fund's bank and an account; both are transfers (转账) |
-| Ledger | 账本 | |
-| Order | 委托 | |
-| Position | 持仓 | The position service kunlun-position is 仓位服务 |
-| Report (execution report) | 回报 | |
-| Instrument | 商品 | A column showing a code with its name reads `名称 (代码)` |
-| Instrument master | 商品档 | |
-| Risk control | 风控 | |
-| Task | 任务 | |
-| Plan | 计划 | |
-| Target | 目标 | |
-| Notification | 通知 | |
-| System announcement | 系统公告 | |
-| Profit and loss | 盈亏、损益 | 盈亏 for totals (今日盈亏, 至今盈亏, 区间盈亏), 损益 for the parts that add up to them (已实现损益, 基准损益, 交易损益, 银行转移损益) |
-| Remote MySQL primary | 远端 MySQL 主库 | The MySQL server that holds `kunlun_system` when kunlun-data's system store has `backend = "mysql"`; while it is unreachable a local SQLite buffer takes the writes |
-| NAS | — | Only in names: the remote MySQL primary is called NAS in the key `[system_store] nas_write_timeout_ms`, the `durable` value `"nas"` of K28, the field `nas` of kunlun-data's `/ready`, and identifiers such as `Durability::Nas`. Documents and the Apps say remote MySQL primary |
+| English | 简体中文 | 繁體中文 | Notes |
+|---|---|---|---|
+| Kunlun | 昆仑 | 昆侖 | The project; `kunlun` in names and identifiers; the Traditional text writes 昆侖（Kunlun） at its first mention |
+| Kunlun Trading Terminal | 昆仑交易终端 | 昆侖交易終端 | The trading App, `kunlun-trading-app` |
+| Kunlun Manager | 昆仑经理人 | 昆侖經理人 | The manager App, `kunlun-manager-app` |
+| Bank of Kunlun | 昆仑银行 | 昆侖銀行（Bank of Kunlun） | An organization of a similar name that the project is not affiliated with ([DISCLAIMER.md](../DISCLAIMER.md)) |
+| Community | 社群 | 社群 | |
+| Fund | 基金 | 基金 | |
+| Fund manager, manager | 经理人（基金经理人） | 經理人（基金經理人） | |
+| Admin | 管理员 | 管理員 | |
+| Account, trading account | 账户（交易账户） | 帳戶（交易帳戶） | |
+| Fund bank, bank | 银行（基金银行） | 銀行（基金銀行） | |
+| Fund / defund | 入金 / 出金 | 入金 / 出金 | Between the outside and a fund's bank |
+| Allocation / recall | 划拨 / 回收 | 調撥 / 回收 | Between a fund's bank and an account; both are transfers (转账, 轉帳) |
+| Ledger | 账本 | 帳本 | |
+| Order | 委托 | 委託 | |
+| Position | 持仓 | 部位 | The position service kunlun-position is 仓位服务 (部位服務) |
+| Report (execution report) | 回报 | 回報 | |
+| Instrument | 商品 | 商品 | A column showing a code with its name reads `名称 (代码)` |
+| Instrument master | 商品档 | 商品檔 | |
+| Risk control | 风控 | 風控 | The Traditional text writes 風險控管（風控） at its first mention |
+| Task | 任务 | 任務 | |
+| Plan | 计划 | 計畫 | |
+| Target | 目标 | 目標 | |
+| Notification | 通知 | 通知 | |
+| System announcement | 系统公告 | 系統公告 | |
+| Profit and loss | 盈亏、损益 | 損益 | 盈亏 for totals (今日盈亏, 至今盈亏, 区间盈亏), 损益 for the parts that add up to them (已实现损益, 基准损益, 交易损益, 银行转移损益); the Traditional text says 損益 for both |
+| Off-hours queue | 中台收单 | 非交易時段收單（佇列） | |
+| Remote MySQL primary | 远端 MySQL 主库 | 遠端 MySQL 主庫 | The MySQL server that holds `kunlun_system` when kunlun-data's system store has `backend = "mysql"`; while it is unreachable a local SQLite buffer takes the writes |
+| NAS | — | — | Only in names: the remote MySQL primary is called NAS in the key `[system_store] nas_write_timeout_ms`, the `durable` value `"nas"` of K28, the field `nas` of kunlun-data's `/ready`, and identifiers such as `Durability::Nas`. Documents and the Apps say remote MySQL primary |
 
 - **今日 and 当日.** The trading App says 今日 for the current trading day (今日盈亏, 今日未实现, 今日已实现); the
   manager App says 当日 (当日盈亏, 当日已实现), and its tests refuse 今日 in its texts.
@@ -45,7 +51,68 @@ in the Chinese texts: 设定, 汇出, 档案, 连线, 载入, 备援, 讯息, �
   App's **Funds** page is 基金.
 - **Services.** The Apps name services by role, not by their binaries: 行情服务 (kunlun-quote), 分发服务
   (kunlun-dispatch), 账户服务 (kunlun-account), 订单服务 (kunlun-order), 仓位服务 (kunlun-position), 系统服务
-  (kunlun-system), 数据服务 (kunlun-data).
+  (kunlun-system), 数据服务 (kunlun-data). In Traditional Chinese: 行情服務, 分發服務, 帳戶服務, 訂單服務, 部位服務,
+  系統服務, 資料服務.
+- **Interface labels in Traditional text.** A Traditional Chinese document that quotes a label of an App writes the
+  label as the App shows it, in backticks, with the English label for the reader: the positions tab is
+  `持仓` (`Positions`), the orders tab `委托` (`Orders`).
+
+### General technical words
+
+The words below differ between the two Chinese scripts' usual wording; the Traditional documents use the right-hand
+column. The wording check of `scripts/ci/check_translations.py` reports the left-hand words in a `*.zh-TW.md` file.
+
+| English | 简体中文 | 繁體中文 |
+|---|---|---|
+| default | 默认 | 預設 |
+| configuration, settings | 配置、设置 | 設定（設定檔、設定項目） |
+| server | 服务器 | 伺服器 |
+| database | 数据库 | 資料庫 |
+| gateway | 网关 | 閘道 |
+| network | 网络 | 網路 |
+| connection | 连接 | 連線 |
+| port | 端口 | 連接埠 |
+| address | 地址 | 位址 |
+| certificate | 证书 | 憑證 |
+| signature | 签名 | 簽章 |
+| cryptographic key | 密钥 | 金鑰 |
+| hash | 哈希 | 雜湊 |
+| checksum | 校验和 | 檢查碼 |
+| release (GitHub) | 发布 | 發佈 |
+| install | 安装 | 安裝 |
+| file | 文件 | 檔案 |
+| document, documentation | 文档 | 文件 |
+| repository | 仓库 | 儲存庫 |
+| log | 日志 | 日誌 |
+| user | 用户 | 使用者 |
+| software | 软件 | 軟體 |
+| window | 窗口 | 視窗 |
+| log in | 登录 | 登入 |
+| interface | 界面、接口 | 介面 |
+| support | 支持 | 支援 |
+| program | 程序 | 程式 |
+| source code | 代码 | 程式碼 |
+| template | 模板 | 範本 |
+| component | 组件 | 元件 |
+| function, variable | 函数、变量 | 函式、變數 |
+| memory, cache | 内存、缓存 | 記憶體、快取 |
+| queue | 队列 | 佇列 |
+| protocol | 协议 | 協定 |
+| column | 列 | 欄位 |
+| message, information | 消息、信息 | 訊息、資訊 |
+| return, response | 返回 | 回傳 |
+| backup (adjective) | 备用 | 備援 |
+| load | 加载 | 載入 |
+| export, import | 导出、导入 | 匯出、匯入 |
+| click | 点击 | 按一下 |
+| animation, screenshot | 动画、截图 | 動畫、截圖 |
+| real-time, sample, demo | 实时、示例、演示 | 即時、範例、示範 |
+| data source | 数据来源 | 資料來源 |
+| license | 许可证 | 授權條款 |
+| 5-minute bar | 5 分钟 K 线 | 5 分鐘 K 線 |
+
+Pull Request, issue and commit stay in English in Traditional text. In Chinese, 文件 means a file in Simplified text and
+a document in Traditional text, so a translation never carries the word over unchanged.
 
 ## Accounts and Clients
 

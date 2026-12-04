@@ -1,5 +1,5 @@
-<!-- translation-of: DISCLAIMER.md sha256:9891448ab90f -->
-[English](DISCLAIMER.md) | **简体中文**
+<!-- translation-of: DISCLAIMER.md sha256:fc75dd1a14a1 -->
+[English](DISCLAIMER.md) | **简体中文** | [繁體中文](DISCLAIMER.zh-TW.md)
 
 # 免责声明
 
@@ -21,4 +21,4 @@
 
 ## 译文
 
-简体中文译文仅为方便阅读而提供。译文与英文原文不一致时，以英文原文为准。
+简体中文与繁体中文译文仅为方便阅读而提供。译文与英文原文不一致时，以英文原文为准。

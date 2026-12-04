@@ -1,4 +1,4 @@
-**English** | [简体中文](getting-started.zh-CN.md)
+**English** | [简体中文](getting-started.zh-CN.md) | [繁體中文](getting-started.zh-TW.md)
 
 # Getting started
 
