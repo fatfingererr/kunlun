@@ -19,7 +19,7 @@
 //! a downloaded version is staged in `.update/` with its `state.json`, and installing it replaces
 //! the package's files ([`update::apply`]), keeping the replaced ones in
 //! `.update/backup-<version>/`. The settings written back are `KUNLUN_GUI_LANG`, when a language is
-//! picked in the settings menu ([`config::LangStore`]), and the keys an installed update adds to
+//! picked in the settings menu ([`config::EnvStore`]), and the keys an installed update adds to
 //! `.env` ([`update::envmerge::merge`]); no other setting is persisted. The columns each account
 //! hides in the tabs are kept apart from the settings, in `cache/columns.json` next to the
 //! executable ([`model::column_store`]), read at each login. Release builds on Windows

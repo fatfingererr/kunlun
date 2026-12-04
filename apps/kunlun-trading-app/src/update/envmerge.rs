@@ -348,19 +348,30 @@ fn write_tmp(tmp: &Path, contents: &str, like: Option<&std::fs::Metadata>) -> st
     file.sync_all()
 }
 
-/// Sets `key` to `value` in the `.env` file at `path` ([`set_key`]) and writes it back
-/// ([`write_env`]). Returns whether the file changed: a file that already gives `key` this value on
-/// its last assignment is left alone.
-pub fn set_key_in_file(path: &Path, key: &str, value: &str) -> Result<bool, WriteError> {
+/// `contents` with each `(key, value)` of `pairs` set in turn ([`set_key`]).
+pub fn set_keys(contents: &str, pairs: &[(&str, &str)]) -> String {
+    pairs
+        .iter()
+        .fold(contents.to_string(), |text, (key, value)| set_key(&text, key, value))
+}
+
+/// Sets every `(key, value)` of `pairs` in the `.env` file at `path` ([`set_keys`]) and writes it
+/// back once ([`write_env`]), so the file never holds some of the new values without the others.
+/// Returns whether the file changed: a file that already gives every key its value on its last
+/// assignment is left alone. Nothing is written when one of the keys would not read back as its
+/// value.
+pub fn set_keys_in_file(path: &Path, pairs: &[(&str, &str)]) -> Result<bool, WriteError> {
     let old = std::fs::read_to_string(path).map_err(WriteError::Io)?;
-    let new = set_key(&old, key, value);
+    let new = set_keys(&old, pairs);
     if new == old {
         return Ok(false);
     }
-    if value_of(&new, key).as_deref() != Some(value) {
-        return Err(WriteError::Invalid(format!(
-            "{key} would not read back as the value set"
-        )));
+    for (key, value) in pairs {
+        if value_of(&new, key).as_deref() != Some(*value) {
+            return Err(WriteError::Invalid(format!(
+                "{key} would not read back as the value set"
+            )));
+        }
     }
     write_env(path, &new)?;
     Ok(true)
@@ -748,14 +759,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".env");
         std::fs::write(&path, "# mine\r\nKUNLUN_GUI_LANG=en\r\nKUNLUN_TLS_CA=ca.pem\r\n").unwrap();
-        assert!(set_key_in_file(&path, KEY, "zh-CN").unwrap());
+        assert!(set_keys_in_file(&path, &[(KEY, "zh-CN")]).unwrap());
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "# mine\r\nKUNLUN_GUI_LANG=zh-CN\r\nKUNLUN_TLS_CA=ca.pem\r\n"
         );
         assert!(!tmp_path(&path).exists(), "the temporary file is renamed away");
         assert!(
-            !set_key_in_file(&path, KEY, "zh-CN").unwrap(),
+            !set_keys_in_file(&path, &[(KEY, "zh-CN")]).unwrap(),
             "the same value leaves the file alone"
         );
         assert_eq!(tmp_path(&path), dir.path().join(".env.update-tmp"));
@@ -772,7 +783,7 @@ mod tests {
         // A file that does not parse is not edited.
         std::fs::write(&path, "KUNLUN_GUI_LANG=en\nbroken line\n").unwrap();
         assert!(matches!(
-            set_key_in_file(&path, KEY, "zh-CN"),
+            set_keys_in_file(&path, &[(KEY, "zh-CN")]),
             Err(WriteError::Invalid(_))
         ));
         assert_eq!(
@@ -791,7 +802,10 @@ mod tests {
         // A missing directory fails without leaving anything behind.
         let nowhere = dir.path().join("missing").join(".env");
         assert!(matches!(write_env(&nowhere, "A=1\n"), Err(WriteError::Io(_))));
-        assert!(matches!(set_key_in_file(&nowhere, KEY, "en"), Err(WriteError::Io(_))));
+        assert!(matches!(
+            set_keys_in_file(&nowhere, &[(KEY, "en")]),
+            Err(WriteError::Io(_))
+        ));
     }
 
     #[cfg(unix)]
@@ -802,11 +816,14 @@ mod tests {
         let path = dir.path().join(".env");
         std::fs::write(&path, "KUNLUN_PASSWORD=\"secret\"\n").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-        assert!(set_key_in_file(&path, KEY, "en").unwrap());
+        assert!(set_keys_in_file(&path, &[(KEY, "en")]).unwrap());
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         let link = dir.path().join("link.env");
         std::os::unix::fs::symlink(&path, &link).unwrap();
-        assert!(matches!(set_key_in_file(&link, KEY, "zh-CN"), Err(WriteError::Link)));
+        assert!(matches!(
+            set_keys_in_file(&link, &[(KEY, "zh-CN")]),
+            Err(WriteError::Link)
+        ));
     }
 
     // ------------------------------------------------------------------ merging after an update
@@ -1088,5 +1105,33 @@ mod tests {
         assert_eq!(key_span("KEY=1"), Some((0, 3)));
         assert_eq!(key_span("# KEY=1"), None);
         assert_eq!(marker(TO, DATE), MARK);
+    }
+    #[test]
+    fn several_keys_are_set_in_one_write_and_read_back_verbatim() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".env");
+        std::fs::write(&path, "# mine\nKUNLUN_ACCOUNT=\nKUNLUN_GUI_LANG=zh-CN\n").unwrap();
+        // A password with every character that needs quoting reads back as it was typed.
+        let password = r#"p w#1 "q" \ $HOME 'x'"#;
+        let pairs = [("KUNLUN_ACCOUNT", "A0010000001"), ("KUNLUN_PASSWORD", password)];
+        assert!(set_keys_in_file(&path, &pairs).unwrap());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.starts_with("# mine\nKUNLUN_ACCOUNT=A0010000001\nKUNLUN_GUI_LANG=zh-CN\n"),
+            "{text}"
+        );
+        assert_eq!(value_of(&text, "KUNLUN_ACCOUNT").as_deref(), Some("A0010000001"));
+        assert_eq!(value_of(&text, "KUNLUN_PASSWORD").as_deref(), Some(password));
+        assert!(
+            !set_keys_in_file(&path, &pairs).unwrap(),
+            "the same values change nothing"
+        );
+
+        // Clearing a key keeps its line with an empty value.
+        assert!(set_keys_in_file(&path, &[("KUNLUN_PASSWORD", "")]).unwrap());
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(value_of(&text, "KUNLUN_PASSWORD").as_deref(), Some(""));
+        assert_eq!(value_of(&text, "KUNLUN_ACCOUNT").as_deref(), Some("A0010000001"));
+        assert_eq!(set_keys("A=1\n", &[("B", "2"), ("A", "3")]), "A=3\nB=2\n");
     }
 }

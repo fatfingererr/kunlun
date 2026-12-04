@@ -63,7 +63,7 @@
 //! A value that is not valid is noted as a warning and the default is used.
 //!
 //! The App writes one key back: a language picked in the settings menu is saved as
-//! `KUNLUN_GUI_LANG` ([`LangStore`]). It changes only that line of the `.env` next to the
+//! `KUNLUN_GUI_LANG` ([`EnvStore`]). It changes only that line of the `.env` next to the
 //! executable; when no `.env` was loaded at all, it creates one there holding only that key. A
 //! `.env` named by `--env-file` or `$KUNLUN_ENV_FILE`, or found in the working directory, is never
 //! written: the language then changes at run time only. Everything else is read only; the chart's
@@ -94,7 +94,7 @@ use crate::model::timefmt::{is_known_zone, DEFAULT_TZ};
 use crate::model::volume_profile::{VpParams, PIVOT_BARS, PROFILE_ROWS, VA_PERCENT, WIDTH_PERCENT};
 use crate::model::volume_tone::ToneParams;
 use crate::update::apply::{ARG_APPLY, ARG_FROM, ARG_RECOVER, ARG_TARGET, ARG_TO, ARG_UPDATED_FROM, ARG_UPDATE_FAILED};
-use crate::update::envmerge::{set_key, set_key_in_file, write_env};
+use crate::update::envmerge::{set_keys, set_keys_in_file, write_env};
 
 /// Gateway address when none is configured.
 pub const DEFAULT_GATEWAY_ADDR: &str = "127.0.0.1:8888";
@@ -394,23 +394,23 @@ pub fn exe_dir() -> Option<PathBuf> {
         .and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
-/// Where a language picked in the settings menu is saved.
+/// Where the keys the App writes back are saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LangStore {
-    /// `KUNLUN_GUI_LANG` is changed in this `.env`, the one next to the executable
+pub enum EnvStore {
+    /// The keys are changed in this `.env`, the one next to the executable
     EnvFile(PathBuf),
-    /// No `.env` was loaded at start: one holding only `KUNLUN_GUI_LANG` is created at this path,
-    /// next to the executable, and is the [`LangStore::EnvFile`] from then on
+    /// No `.env` was loaded at start: one holding only the saved keys is created at this path,
+    /// next to the executable, and is the [`EnvStore::EnvFile`] from then on
     Create(PathBuf),
-    /// Not saved; the language changes at run time only, for this reason (English, for the log)
+    /// Not saved; the values hold at run time only, for this reason (English, for the log)
     RuntimeOnly(&'static str),
 }
 
-/// What saving the language did.
+/// What saving keys did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LangSave {
-    /// The file gives `KUNLUN_GUI_LANG` the language: `how` is `changed`, `unchanged` (it already
-    /// did) or `created`
+pub enum EnvSave {
+    /// The file gives the keys their values: `how` is `changed`, `unchanged` (it already did) or
+    /// `created`
     Saved { path: PathBuf, how: &'static str },
     /// Not saved, for this reason
     Skipped(&'static str),
@@ -418,58 +418,58 @@ pub enum LangSave {
     Failed { path: PathBuf, error: String },
 }
 
-/// Where the language is saved, from the `.env` lookup at start: `choice` and whether it was
-/// `loaded`; `exists` tells whether something is at a path. Only the `.env` next to the executable
-/// is ever written, and a new one is created there only when no `.env` was named and none was
-/// found (none next to the executable, nothing at the working directory's `.env`).
-pub fn lang_store(
-    choice: &EnvChoice,
-    loaded: bool,
-    exe_dir: Option<&Path>,
-    exists: impl Fn(&Path) -> bool,
-) -> LangStore {
+/// Where keys are saved, from the `.env` lookup at start: `choice` and whether it was `loaded`;
+/// `exists` tells whether something is at a path. Only the `.env` next to the executable is ever
+/// written, and a new one is created there only when no `.env` was named and none was found (none
+/// next to the executable, nothing at the working directory's `.env`).
+pub fn env_store(choice: &EnvChoice, loaded: bool, exe_dir: Option<&Path>, exists: impl Fn(&Path) -> bool) -> EnvStore {
     match choice.origin {
-        EnvOrigin::Argument => LangStore::RuntimeOnly("the .env is named by --env-file"),
-        EnvOrigin::EnvVar => LangStore::RuntimeOnly("the .env is named by KUNLUN_ENV_FILE"),
-        EnvOrigin::ExeDir if loaded => LangStore::EnvFile(choice.path.clone()),
-        EnvOrigin::ExeDir => LangStore::RuntimeOnly("the .env next to the executable was not loaded"),
+        EnvOrigin::Argument => EnvStore::RuntimeOnly("the .env is named by --env-file"),
+        EnvOrigin::EnvVar => EnvStore::RuntimeOnly("the .env is named by KUNLUN_ENV_FILE"),
+        EnvOrigin::ExeDir if loaded => EnvStore::EnvFile(choice.path.clone()),
+        EnvOrigin::ExeDir => EnvStore::RuntimeOnly("the .env next to the executable was not loaded"),
         EnvOrigin::WorkingDir if loaded => {
-            LangStore::RuntimeOnly("the .env is in the working directory, not next to the executable")
+            EnvStore::RuntimeOnly("the .env is in the working directory, not next to the executable")
         }
         EnvOrigin::WorkingDir if exists(&choice.path) => {
-            LangStore::RuntimeOnly("the .env in the working directory was not loaded")
+            EnvStore::RuntimeOnly("the .env in the working directory was not loaded")
         }
         EnvOrigin::WorkingDir => match exe_dir {
-            Some(dir) => LangStore::Create(dir.join(".env")),
-            None => LangStore::RuntimeOnly("the directory of the executable is unknown"),
+            Some(dir) => EnvStore::Create(dir.join(".env")),
+            None => EnvStore::RuntimeOnly("the directory of the executable is unknown"),
         },
     }
 }
 
-impl LangStore {
-    /// Saves `lang` as `KUNLUN_GUI_LANG`. A `.env` created here becomes the file later picks
-    /// change; one that appeared at that path since the start is changed like the one loaded.
-    pub fn save(&mut self, lang: Lang) -> LangSave {
-        let value = lang.tag();
+impl EnvStore {
+    /// Saves `lang` as `KUNLUN_GUI_LANG` ([`EnvStore::save_keys`]).
+    pub fn save(&mut self, lang: Lang) -> EnvSave {
+        self.save_keys(&[(LANG_KEY, lang.tag())])
+    }
+
+    /// Sets every `(key, value)` of `pairs` in one write. A `.env` created here becomes the file
+    /// later saves change; one that appeared at that path since the start is changed like the one
+    /// loaded.
+    pub fn save_keys(&mut self, pairs: &[(&str, &str)]) -> EnvSave {
         let (path, result) = match self {
-            LangStore::RuntimeOnly(reason) => {
-                return LangSave::Skipped(reason);
+            EnvStore::RuntimeOnly(reason) => {
+                return EnvSave::Skipped(reason);
             }
-            LangStore::EnvFile(path) => (path.clone(), set_key_in_file(path, LANG_KEY, value).map(changed_or_not)),
-            LangStore::Create(path) if path.exists() => {
-                (path.clone(), set_key_in_file(path, LANG_KEY, value).map(changed_or_not))
+            EnvStore::EnvFile(path) => (path.clone(), set_keys_in_file(path, pairs).map(changed_or_not)),
+            EnvStore::Create(path) if path.exists() => {
+                (path.clone(), set_keys_in_file(path, pairs).map(changed_or_not))
             }
-            LangStore::Create(path) => (
+            EnvStore::Create(path) => (
                 path.clone(),
-                write_env(path, &set_key(CREATED_ENV_HEADER, LANG_KEY, value)).map(|()| "created"),
+                write_env(path, &set_keys(CREATED_ENV_HEADER, pairs)).map(|()| "created"),
             ),
         };
         match result {
             Ok(how) => {
-                *self = LangStore::EnvFile(path.clone());
-                LangSave::Saved { path, how }
+                *self = EnvStore::EnvFile(path.clone());
+                EnvSave::Saved { path, how }
             }
-            Err(e) => LangSave::Failed {
+            Err(e) => EnvSave::Failed {
                 path,
                 error: e.to_string(),
             },
@@ -479,9 +479,9 @@ impl LangStore {
     /// `key=value` fields for the startup log.
     pub fn log_fields(&self) -> String {
         match self {
-            LangStore::EnvFile(path) => format!("target=env_file path=\"{}\"", path.display()),
-            LangStore::Create(path) => format!("target=create path=\"{}\"", path.display()),
-            LangStore::RuntimeOnly(reason) => format!("target=none reason=\"{reason}\""),
+            EnvStore::EnvFile(path) => format!("target=env_file path=\"{}\"", path.display()),
+            EnvStore::Create(path) => format!("target=create path=\"{}\"", path.display()),
+            EnvStore::RuntimeOnly(reason) => format!("target=none reason=\"{reason}\""),
         }
     }
 }
@@ -1119,7 +1119,7 @@ pub struct AppConfig {
     /// Whether a newer version is looked for once at start (`KUNLUN_GUI_UPDATE_CHECK`)
     pub update_check: bool,
     /// Where a language picked in the settings menu is saved
-    pub lang_store: LangStore,
+    pub env_store: EnvStore,
     /// Startup notes for the log (English)
     pub notes: Vec<(LogLevel, String)>,
 }
@@ -1301,7 +1301,7 @@ impl AppConfig {
             tone_enabled,
             tone: ToneParams { ma_len, heavy, light },
             update_check,
-            lang_store: LangStore::RuntimeOnly("the settings were not read through the .env lookup"),
+            env_store: EnvStore::RuntimeOnly("the settings were not read through the .env lookup"),
             notes,
         }
     }
@@ -1309,7 +1309,7 @@ impl AppConfig {
     /// Loads `.env` from `choice`, resolves the connection settings from `connection_file`
     /// (`--connection-file`) or the folder of the executable `exe_dir`, and builds the settings;
     /// `exe_dir` is also where a `.env` is created to save the language when none was loaded
-    /// ([`lang_store`]).
+    /// ([`env_store`]).
     ///
     /// Must run before any other thread exists: it sets `KUNLUN_ENV_FILE` in the process
     /// environment so that common's loader reads the chosen file, and remembers what the variable
@@ -1334,10 +1334,10 @@ impl AppConfig {
                 loaded.is_some()
             ),
         ));
-        cfg.lang_store = lang_store(choice, loaded.is_some(), exe_dir, Path::exists);
+        cfg.env_store = env_store(choice, loaded.is_some(), exe_dir, Path::exists);
         notes.push((
             LogLevel::Info,
-            format!("config: language.store {}", cfg.lang_store.log_fields()),
+            format!("config: env.store {}", cfg.env_store.log_fields()),
         ));
         let c = &cfg.connection;
         notes.push((LogLevel::Info, format!("config: connection {}", c.log_fields())));
@@ -1499,16 +1499,10 @@ mod tests {
         let no = |_: &Path| false;
         // Loaded from next to the executable: that file is changed.
         let c = choice(EnvOrigin::ExeDir, exe.join(".env"));
-        assert_eq!(
-            lang_store(&c, true, Some(exe), yes),
-            LangStore::EnvFile(exe.join(".env"))
-        );
+        assert_eq!(env_store(&c, true, Some(exe), yes), EnvStore::EnvFile(exe.join(".env")));
         // No .env named and none found: one is created next to the executable.
         let c = choice(EnvOrigin::WorkingDir, cwd.join(".env"));
-        assert_eq!(
-            lang_store(&c, false, Some(exe), no),
-            LangStore::Create(exe.join(".env"))
-        );
+        assert_eq!(env_store(&c, false, Some(exe), no), EnvStore::Create(exe.join(".env")));
         // Everything else changes the language at run time only.
         let runtime_only = [
             (choice(EnvOrigin::Argument, cwd.join("x.env")), true, true),
@@ -1523,18 +1517,18 @@ mod tests {
             (choice(EnvOrigin::WorkingDir, cwd.join(".env")), false, true),
         ];
         for (c, loaded, exists) in runtime_only {
-            let store = lang_store(&c, loaded, Some(exe), |_: &Path| exists);
+            let store = env_store(&c, loaded, Some(exe), |_: &Path| exists);
             assert!(
-                matches!(store, LangStore::RuntimeOnly(_)),
+                matches!(store, EnvStore::RuntimeOnly(_)),
                 "{c:?} loaded={loaded} exists={exists}: {store:?}"
             );
         }
         let c = choice(EnvOrigin::WorkingDir, cwd.join(".env"));
-        assert!(matches!(lang_store(&c, false, None, no), LangStore::RuntimeOnly(_)));
+        assert!(matches!(env_store(&c, false, None, no), EnvStore::RuntimeOnly(_)));
         // Settings built without the lookup never write.
         assert!(matches!(
-            AppConfig::from_lookup(|_| None, ConnectionConfig::defaults_in(cwd)).lang_store,
-            LangStore::RuntimeOnly(_)
+            AppConfig::from_lookup(|_| None, ConnectionConfig::defaults_in(cwd)).env_store,
+            EnvStore::RuntimeOnly(_)
         ));
     }
 
@@ -1548,12 +1542,12 @@ mod tests {
             path: dir.path().join("work").join(".env"),
             origin: EnvOrigin::WorkingDir,
         };
-        let mut store = lang_store(&c, false, Some(dir.path()), Path::exists);
-        assert_eq!(store, LangStore::Create(env.clone()));
+        let mut store = env_store(&c, false, Some(dir.path()), Path::exists);
+        assert_eq!(store, EnvStore::Create(env.clone()));
 
         assert_eq!(
             store.save(Lang::ZhCn),
-            LangSave::Saved {
+            EnvSave::Saved {
                 path: env.clone(),
                 how: "created"
             }
@@ -1567,7 +1561,7 @@ mod tests {
         );
         assert_eq!(
             store,
-            LangStore::EnvFile(env.clone()),
+            EnvStore::EnvFile(env.clone()),
             "the created file is the one changed from then on"
         );
 
@@ -1575,7 +1569,7 @@ mod tests {
         std::fs::write(&env, format!("{created}# mine\r\n")).unwrap();
         assert_eq!(
             store.save(Lang::En),
-            LangSave::Saved {
+            EnvSave::Saved {
                 path: env.clone(),
                 how: "changed"
             }
@@ -1586,7 +1580,7 @@ mod tests {
         );
         assert_eq!(
             store.save(Lang::En),
-            LangSave::Saved {
+            EnvSave::Saved {
                 path: env.clone(),
                 how: "unchanged"
             }
@@ -1606,11 +1600,11 @@ mod tests {
         // A file that appeared since the start is changed, not replaced.
         let other = tempfile::tempdir().unwrap();
         let late = other.path().join(".env");
-        let mut store = LangStore::Create(late.clone());
+        let mut store = EnvStore::Create(late.clone());
         std::fs::write(&late, "KUNLUN_GUI_TZ=UTC\n").unwrap();
         assert_eq!(
             store.save(Lang::ZhCn),
-            LangSave::Saved {
+            EnvSave::Saved {
                 path: late.clone(),
                 how: "changed"
             }
@@ -1621,15 +1615,15 @@ mod tests {
         );
 
         // Run time only writes nothing; a failed write keeps the store and leaves no file.
-        let mut store = LangStore::RuntimeOnly("the .env is named by --env-file");
+        let mut store = EnvStore::RuntimeOnly("the .env is named by --env-file");
         assert_eq!(
             store.save(Lang::ZhCn),
-            LangSave::Skipped("the .env is named by --env-file")
+            EnvSave::Skipped("the .env is named by --env-file")
         );
         let nowhere = dir.path().join("missing").join(".env");
-        let mut store = LangStore::Create(nowhere.clone());
-        assert!(matches!(store.save(Lang::ZhCn), LangSave::Failed { .. }));
-        assert_eq!(store, LangStore::Create(nowhere.clone()));
+        let mut store = EnvStore::Create(nowhere.clone());
+        assert!(matches!(store.save(Lang::ZhCn), EnvSave::Failed { .. }));
+        assert_eq!(store, EnvStore::Create(nowhere.clone()));
         assert!(!nowhere.exists());
     }
 

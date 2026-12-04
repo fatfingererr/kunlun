@@ -237,7 +237,7 @@ use kunlun_client::{
 use crate::bridge::{
     repaint_waker, LoginRequest, PendingBars, PendingFills, PendingInstruments, PendingLogin, Session,
 };
-use crate::config::{ports_text, AppConfig, LangSave};
+use crate::config::{ports_text, AppConfig, EnvSave};
 use crate::i18n::{texts, Texts};
 use crate::logging::SharedLog;
 use crate::model::amend::{amend_terms, AmendStage, AmendStep, ClientAmend};
@@ -3146,23 +3146,23 @@ impl TradingApp {
     }
 
     /// Switches the interface language and saves it as `KUNLUN_GUI_LANG` for the next start where
-    /// the settings allow ([`crate::config::LangStore`]). A language that cannot be saved still
+    /// the settings allow ([`crate::config::EnvStore`]). A language that cannot be saved still
     /// switches; the log says why it was not saved.
     pub(crate) fn set_lang(&mut self, lang: Lang) {
         if self.lang == lang {
             return;
         }
         self.lang = lang;
-        match self.cfg.lang_store.save(lang) {
-            LangSave::Saved { path, how } => tracing::info!(
+        match self.cfg.env_store.save(lang) {
+            EnvSave::Saved { path, how } => tracing::info!(
                 "gui.app: language {} saved=\"{}\" file={how}",
                 lang.tag(),
                 path.display()
             ),
-            LangSave::Skipped(reason) => {
+            EnvSave::Skipped(reason) => {
                 tracing::info!("gui.app: language {} saved=false reason=\"{reason}\"", lang.tag())
             }
-            LangSave::Failed { path, error } => tracing::warn!(
+            EnvSave::Failed { path, error } => tracing::warn!(
                 "gui.app: language {} saved=false path=\"{}\" err=\"{error}\"",
                 lang.tag(),
                 path.display()
