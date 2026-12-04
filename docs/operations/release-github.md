@@ -114,7 +114,7 @@ update directories must therefore work for everyone who connects to you; the con
 6. **Servers.** When the version changes the servers, deploy them first
    ([release-trading-app.md §2.6](release-trading-app.md#26-deployment-order)): the features a new App uses must be live
    before the App is published.
-7. **Sign.** On the release machine, at the tag:
+7. **Sign.** On the release machine:
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z             # downloads, verifies, signs; nothing is uploaded
@@ -126,12 +126,25 @@ update directories must therefore work for everyone who connects to you; the con
    `kunlun-secret sign-file` (the key's password is asked once), and verifies the signature against
    `apps/kunlun-trading-app/update-keys/update.pub`. Users can then check it with the standard tool:
    `minisign -Vm SHA256SUMS -p update.pub`.
+
+   The script checks everything it can before it downloads or signs anything (`gh` signed in, the draft, the key file,
+   `kunlun-secret`), and a rerun resumes: it fetches `SHA256SUMS` first, keeps every local file whose SHA-256 matches
+   and downloads only the others, skips an attestation already recorded in `<OutDir>\attested.txt`, does not sign (and
+   does not ask for the password) when `SHA256SUMS.minisig` already verifies, and does not upload a signature the draft
+   already holds. `-Fresh` ignores all of that.
 8. **Update channel (optional).** Add `-UpdateLayout` to build the update directories `dist\updates\windows\X.Y.Z` and
-   `dist\updates\macos\X.Y.Z` from the release's executables (no compiling; it needs a clean checkout at the tag and the
-   release CA), then sign, verify and upload them as usual:
+   `dist\updates\macos\X.Y.Z` from the release's executables (no compiling; it needs the tag in this checkout, Git Bash,
+   the release connection file and the release CA), then sign, verify and upload them as usual. The directories are
+   built by the scripts of a temporary worktree at the tag, which the script removes afterwards, so uncommitted work in
+   your checkout does not block a release. A platform whose directory already holds `update-manifest.json` is skipped
+   (delete the directory to build it again), and a signed directory is never touched. `-LayoutOnly` builds only these
+   directories from the files already in `<OutDir>`, without any call to GitHub, so it also works for a release that
+   is already published; it needs `SHA256SUMS` and the two trading-App archives, recorded in `attested.txt` by an earlier
+   run:
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z -UpdateLayout
+   .\scripts\dev\release-sign.ps1 -Version X.Y.Z -LayoutOnly              # update directories only, no GitHub
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Build -Step sign,verify
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target local     # a local cluster first
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target prod

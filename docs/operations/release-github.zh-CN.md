@@ -1,4 +1,4 @@
-<!-- translation-of: docs/operations/release-github.md sha256:b2908cbd0e6f -->
+<!-- translation-of: docs/operations/release-github.md sha256:4cb3d022cd98 -->
 [English](release-github.md) | **简体中文**
 
 # 在 GitHub 发布（各平台安装包）
@@ -67,7 +67,7 @@
 4. **打标签。** `git commit -m "release: vX.Y.Z"`、`git tag -a vX.Y.Z -m "vX.Y.Z"`、`git push origin master vX.Y.Z`。标签、工作区版本与 changelog 段落不一致时，workflow 会立即失败。已推送的标签不会移动。
 5. **草稿。** 标签触发的运行会建立草稿 release `vX.Y.Z`，带全部文件、`SHA256SUMS`、来源证明，以及来自 `.github/release-template.md` 的 release 说明。在 Releases 页面检查（此时公众还看不到）。
 6. **服务器。** 版本改动了服务器时，先部署服务器（[release-trading-app.md §2.6](release-trading-app.zh-CN.md#26-部署顺序)）：新版 App 用到的功能必须在发布 App 之前已上线。
-7. **签名。** 在发版机上，位于该标签：
+7. **签名。** 在发版机上：
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z             # 下载、验证、签名；不上传任何东西
@@ -75,10 +75,13 @@
    ```
 
    脚本会拒绝不是草稿的 release，检查下载的文件恰好是所列的文件，对每个文件运行 `gh attestation verify`，核对 `SHA256SUMS` 的每一行，用 `kunlun-secret sign-file` 签署（密钥密码只问一次），并用 `apps/kunlun-trading-app/update-keys/update.pub` 验证签名。用户之后可以用标准工具检查：`minisign -Vm SHA256SUMS -p update.pub`。
-8. **更新渠道（可选）。** 加上 `-UpdateLayout`，用 release 里的可执行文件生成更新目录 `dist\updates\windows\X.Y.Z` 与 `dist\updates\macos\X.Y.Z`（不编译；需要位于标签的干净检出与发版 CA），然后照常签名、验证、上架：
+
+   脚本在下载或签名之前先检查所有能检查的条件（`gh` 已登录、草稿、密钥文件、`kunlun-secret`），重跑时会接续上次的进度：先取 `SHA256SUMS`，本地文件的 SHA-256 一致就保留，只下载其余的；已记录在 `<OutDir>\attested.txt` 的来源证明不再验证；`SHA256SUMS.minisig` 已通过验证时不再签名（也不再询问密码）；草稿里已有同样的签名时不再上传。`-Fresh` 会忽略以上全部。
+8. **更新渠道（可选）。** 加上 `-UpdateLayout`，用 release 里的可执行文件生成更新目录 `dist\updates\windows\X.Y.Z` 与 `dist\updates\macos\X.Y.Z`（不编译；需要本检出里有该标签、Git Bash、发版连接文件与发版 CA），然后照常签名、验证、上架。更新目录由该标签处的临时 worktree 里的脚本生成，脚本事后会删除它，所以检出里尚未提交的改动不会阻碍发版。目录里已有 `update-manifest.json` 的平台会跳过（要重建就删除该目录），已签名的目录从不改动。`-LayoutOnly` 只用 `<OutDir>` 里已有的文件生成这些目录，完全不调用 GitHub，因此已发布的 release 也能用；它需要 `SHA256SUMS` 与两个交易 App 压缩包，且这两个压缩包要已由之前的运行记录在 `attested.txt` 中：
 
    ```powershell
    .\scripts\dev\release-sign.ps1 -Version X.Y.Z -UpdateLayout
+   .\scripts\dev\release-sign.ps1 -Version X.Y.Z -LayoutOnly              # 只生成更新目录，不碰 GitHub
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Build -Step sign,verify
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target local     # 先上本地集群
    .\scripts\dev\publish-update.ps1 -Version X.Y.Z -Upload -Target prod
