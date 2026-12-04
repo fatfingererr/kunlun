@@ -12,7 +12,7 @@
         scripts\utils\  operator helpers (tail-color.sh for colored log viewing)
         licenses\THIRD_PARTY_LICENSES.html  license texts of the Rust crates the binaries are built from
         .env.example  template of the per-host .env (host addresses and client secrets)
-        README.md, LICENSE, NOTICE, DISCLAIMER.md, DISCLAIMER.zh-CN.md
+        README.md, LICENSE, NOTICE, DISCLAIMER.md, DISCLAIMER.zh-CN.md, DISCLAIMER.zh-TW.md
       dist\kunlun-<version>-<target>.zip for Windows targets or .tar.gz for other targets (requires tar.exe)
 
     <version> comes from [workspace.package] in the root Cargo.toml; <target> is the rustc target triple.
@@ -189,7 +189,7 @@ Copy-Item -LiteralPath (Join-Path $RepoRoot 'deploy') -Destination (Join-Path $p
 $pkgScripts = Join-Path $pkgDir 'scripts'
 New-Item -ItemType Directory -Force -Path $pkgScripts | Out-Null
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'scripts\utils') -Destination (Join-Path $pkgScripts 'utils') -Recurse
-foreach ($name in @('README.md', 'LICENSE', 'NOTICE', 'DISCLAIMER.md', 'DISCLAIMER.zh-CN.md', '.env.example')) {
+foreach ($name in @('README.md', 'LICENSE', 'NOTICE', 'DISCLAIMER.md', 'DISCLAIMER.zh-CN.md', 'DISCLAIMER.zh-TW.md', '.env.example')) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $name) -Destination $pkgDir
 }
 
