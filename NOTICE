@@ -38,7 +38,8 @@ The manager App's packages carry both MIT notices in licenses/.
 The icons of both Apps are original artwork of this project and are licensed under the MIT License: the manager
 App's apps/kunlun-manager-app/app-icon.svg with the icons derived from it
 (apps/kunlun-manager-app/public/images/favicon.svg and apps/kunlun-manager-app/src-tauri/icons/), and the trading
-App's apps/kunlun-trading-app/assets/icon.png, which apps/kunlun-trading-app/assets/make_icon.py draws. The project
+App's apps/kunlun-trading-app/assets/icon.png and icon.ico, which apps/kunlun-trading-app/assets/make_icon.py
+draws. The project
 logo on the README and on the documentation site is the manager App's icon.
 
 

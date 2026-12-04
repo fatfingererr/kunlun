@@ -141,6 +141,9 @@ blake3 = "1"
 # keys and signing in kunlun-secret
 minisign-verify = "0.3"
 minisign = "0.10"
+# Icon and version information of the Windows executables (build scripts of kunlun-trading-app
+# and kunlun-cli, common/build_windows_resource.rs)
+winresource = "0.1"
 
 # HTTP admin interface
 hyper = { version = "0.14", features = ["server", "http1", "runtime"] }

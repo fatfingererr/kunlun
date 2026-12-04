@@ -31,6 +31,10 @@ clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[build-dependencies]
+# Icon and version information of the Windows executable (common/build_windows_resource.rs)
+winresource = { workspace = true }
+
 [dev-dependencies]
 kunlun-common = { workspace = true, features = ["http", "concurrency", "logging-init", "fix-protocol"] }
 kunlun-dispatch = { path = "../../services/dispatch" }

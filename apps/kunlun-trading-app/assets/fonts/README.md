@@ -92,7 +92,9 @@ not need Python.
 3. `OFL.txt` holds a short header naming both subsets, followed by the noto-cjk `LICENSE`
    and the Noto Sans Mono `OFL.txt` verbatim (line endings normalised to LF).
 
-## Window icon
+## Window and executable icons
 
-`../icon.png` (128x128 RGBA) is original artwork drawn by `../make_icon.py` with the
-Python standard library only: `python -I make_icon.py icon.png`.
+`../icon.png` (128x128 RGBA, the window icon) and `../icon.ico` (16 to 256 pixels, the icon of the
+Windows executables `kunlun-trading-app.exe` and `kunlun-cli.exe`, embedded by their `build.rs`) are
+original artwork drawn by `../make_icon.py` with the Python standard library only:
+`python -I make_icon.py icon.png icon.ico`.

@@ -11,6 +11,10 @@
 //! (backup), in that order, of those that exist. Without them the list is empty and the crate still
 //! builds; a file that is not a minisign Ed25519 public key stops the build.
 //!
+//! For a Windows target it embeds `assets/icon.ico` as the executable's icon, with the version
+//! information Explorer shows (`common/build_windows_resource.rs`); the window icon is embedded
+//! separately by `main.rs` from `assets/icon.png`.
+//!
 //! The script runs again when HEAD, the branch it points to, the packed refs or the index change,
 //! when anything under `src/` or `update-keys/` changes, and when `KUNLUN_APP_COMMIT` changes. In
 //! between, the commit and its `-dirty` mark stay as they were, so a change only in another crate of
@@ -18,6 +22,8 @@
 
 #[path = "../../common/build_boot.rs"]
 mod build_boot;
+#[path = "../../common/build_windows_resource.rs"]
+mod build_windows_resource;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -58,6 +64,13 @@ fn main() {
     println!("cargo:rustc-env=KUNLUN_APP_TARGET={target}");
 
     write_update_keys(&crate_dir);
+    build_windows_resource::embed(
+        &crate_dir.join("assets").join("icon.ico"),
+        &build_windows_resource::VersionText {
+            product_name: "Kunlun Trading Terminal",
+            file_description: "Kunlun Trading Terminal",
+        },
+    );
 }
 
 /// Standard output of `git -C <dir> <args>`; `None` when git is missing or fails.

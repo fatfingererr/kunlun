@@ -44,6 +44,10 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[build-dependencies]
+# Icon and version information of the Windows executable (common/build_windows_resource.rs)
+winresource = { workspace = true }
+
 [dev-dependencies]
 kunlun-common = { workspace = true, features = ["logging-init", "timezone", "fix-protocol", "tls-cert"] }
 tokio = { workspace = true }

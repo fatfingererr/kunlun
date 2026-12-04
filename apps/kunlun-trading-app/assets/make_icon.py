@@ -1,9 +1,13 @@
-"""Draws the kunlun-trading-app window icon (icon.png, 128x128 RGBA).
+"""Draws the kunlun-trading-app icon: icon.png (128x128 RGBA, the window icon) and, when a second
+path is given, icon.ico (the Windows executable icon, embedded by build.rs) with every size Windows
+picks from: 16, 24, 32, 48, 64, 128 and 256 pixels.
 
-Two mountain peaks on a rounded dark-blue square, anti-aliased by 4x4 supersampling.
-Uses only the Python standard library; the build never runs this script.
+Two mountain peaks on a rounded dark-blue square, anti-aliased by 4x4 supersampling. The shapes are
+defined on a 128-unit square and drawn again at each size, so small sizes stay sharp instead of being
+scaled down. The ICO holds each size as a PNG image. Uses only the Python standard library; the build
+never runs this script.
 
-Usage: python -I make_icon.py <output.png>
+Usage: python -I make_icon.py <output.png> [<output.ico>]
 """
 import struct
 import sys
@@ -12,6 +16,7 @@ import zlib
 SIZE = 128
 SS = 4
 RADIUS = 26.0
+ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 BACKGROUND = (31, 58, 95)
 FAR_PEAK = (110, 168, 214)
@@ -60,16 +65,18 @@ def sample(x, y):
     return BACKGROUND
 
 
-def render():
+def render(size):
+    """RGBA rows of the icon at `size` pixels, each row led by PNG filter byte 0."""
     rows = []
     n = SS * SS
-    for py in range(SIZE):
+    scale = SIZE / size
+    for py in range(size):
         row = bytearray([0])
-        for px in range(SIZE):
+        for px in range(size):
             r = g = b = a = 0
             for sy in range(SS):
                 for sx in range(SS):
-                    c = sample(px + (sx + 0.5) / SS, py + (sy + 0.5) / SS)
+                    c = sample((px + (sx + 0.5) / SS) * scale, (py + (sy + 0.5) / SS) * scale)
                     if c is not None:
                         r += c[0]
                         g += c[1]
@@ -88,14 +95,35 @@ def chunk(tag, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
+def png(size):
+    """The icon at `size` pixels as a PNG file."""
+    out = b"\x89PNG\r\n\x1a\n"
+    out += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+    out += chunk(b"IDAT", zlib.compress(render(size), 9))
+    out += chunk(b"IEND", b"")
+    return out
+
+
+def ico(sizes):
+    """An ICO file holding the icon at each of `sizes` as a PNG image. The directory gives 0 for a
+    width or height of 256, as the format requires."""
+    images = [png(s) for s in sizes]
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset = len(header) + 16 * len(images)
+    entries = b""
+    for s, data in zip(sizes, images):
+        side = 0 if s >= 256 else s
+        entries += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    return header + entries + b"".join(images)
+
+
 def main():
-    raw = render()
-    png = b"\x89PNG\r\n\x1a\n"
-    png += chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(raw, 9))
-    png += chunk(b"IEND", b"")
     with open(sys.argv[1], "wb") as out:
-        out.write(png)
+        out.write(png(SIZE))
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "wb") as out:
+            out.write(ico(ICO_SIZES))
 
 
 if __name__ == "__main__":
