@@ -1,11 +1,12 @@
 //! The About window, opened from the settings menu in the status bar or from the link under the
 //! login card: the App's name, its logo, its version (`版本：v0.0.2`) with, in smaller grey text
 //! below, the commit, build date and target it was built from, the author, the copyright notice and
-//! the licenses; below a separator, the disclaimer; below another, the connection settings; below
-//! a third, the update. Apart from the disclaimer's points, every line is centred in the window,
-//! which is [`ABOUT_WIDTH`] wide. The author lines and the copyright notice are the same in both
-//! languages and are not in the text tables. Every line of the identity, of the disclaimer and of
-//! the connection settings is plain text that can be selected and copied; none is a link.
+//! the licenses; below a separator, the disclaimer; below another, the connection settings, as a
+//! table; below a third, the update. Apart from the disclaimer's points and the connection table,
+//! every line is centred in the window, which is [`ABOUT_WIDTH`] wide. The author lines and the
+//! copyright notice are the same in both languages and are not in the text tables. Every line of the
+//! identity and of the disclaimer, and every value of the connection table, is plain text that can be
+//! selected and copied; none is a link.
 //!
 //! The disclaimer ([`disclaimer`]) has a heading and five numbered points in small type, left
 //! aligned: simulation only, not investment advice, provided as is under the MIT License, not for
@@ -16,10 +17,13 @@
 //! [`window`] draws the window's sections from top to bottom, each by a function of this module;
 //! a section after [`identity`] starts below a separator.
 //!
-//! The connection section ([`connection`]) shows, read only, the server address
-//! (`服务器：100.64.0.7:8888`), the CA certificate the last check found (`CA：<path>（<date> 到期）`)
-//! and its name, or what the login card says about it, connection settings that cannot be used,
-//! and the connection file they come from.
+//! The connection section ([`connection`]) shows, read only, a striped table of two columns
+//! ([`connection_table`]), a label and its value: the server address (`服务器` `100.64.0.7:8888`),
+//! the CA certificate file the last check found usable, its name and when it ends (`CA 证书`
+//! `<path>`, `CA 名称` `CN=…`, `CA 到期` `2027/06/30 23:59`), and the connection file the settings
+//! come from (`连接设置` `<path>`). Long values wrap at the window's edge. Below the table, centred,
+//! is what the login card says about connection settings that cannot be used or about the CA
+//! certificate.
 //!
 //! The update section ([`update`]) has the "Check for updates" button, which counts down instead
 //! while logins and checks pause after a certificate failure, and one line per status:
@@ -29,7 +33,7 @@
 //! verifying, ready to install ([`ready`]: "Restart and install", which opens the dialog of
 //! [`super::install`], and "Install at next start"), or why the last check or download failed.
 
-use egui::{Align, Button, Label, Layout, ProgressBar, RichText, ScrollArea, Ui, WidgetText};
+use egui::{Align, Button, Grid, Label, Layout, ProgressBar, RichText, ScrollArea, Ui, WidgetText};
 use kunlun_common::wire::update::ReleaseSummary;
 
 use super::login::{ca_notice, cert_time, problem_notice};
@@ -171,50 +175,69 @@ fn selectable(ui: &mut Ui, text: impl Into<WidgetText>) {
     ui.add(Label::new(text).selectable(true));
 }
 
-/// The lines of the connection section, read only: the server, the CA certificate (or what is
-/// wrong with it), connection settings that cannot be used, and the connection file. Each line is
-/// `(text, problem)`, a problem drawn in the warning colour.
-pub(crate) fn connection_lines(t: &Texts, app: &TradingApp) -> Vec<(String, bool)> {
+/// The connection section, read only: the rows of its table and the notices below it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ConnectionTable {
+    /// `(label, value)`, top to bottom: the server; the CA certificate's file, name and end when the
+    /// check found it usable; the connection file
+    pub rows: Vec<(&'static str, String)>,
+    /// `(text, problem)`: what is wrong with the connection settings, else what the login card says
+    /// about the CA certificate; a problem is drawn in the warning colour
+    pub notices: Vec<(String, bool)>,
+}
+
+/// The connection section's table and notices ([`ConnectionTable`]).
+pub(crate) fn connection_table(t: &Texts, app: &TradingApp) -> ConnectionTable {
     let c = &app.cfg.connection;
-    let mut lines = vec![(t.status_server.replace("{addr}", &c.addr), false)];
+    let mut rows = vec![(t.about_server, c.addr.clone())];
+    let mut notices = Vec::new();
     if let Some(p) = &c.problem {
-        lines.push((problem_notice(t, p).text, true));
-    } else if let CaCheck::Usable {
-        path,
-        subject,
-        not_after,
-        ..
-    } = &c.ca
-    {
-        lines.push((
-            t.about_ca
-                .replace("{path}", &path.display().to_string())
-                .replace("{date}", &cert_time(*not_after, &app.cfg.tz)),
-            false,
-        ));
-        lines.push((t.about_ca_name.replace("{subject}", subject), false));
-    }
-    if c.problem.is_none() {
+        notices.push((problem_notice(t, p).text, true));
+    } else {
+        if let CaCheck::Usable {
+            path,
+            subject,
+            not_after,
+            ..
+        } = &c.ca
+        {
+            rows.push((t.about_ca, path.display().to_string()));
+            rows.push((t.about_ca_name, subject.clone()));
+            rows.push((t.about_ca_expiry, cert_time(*not_after, &app.cfg.tz)));
+        }
         if let Some(n) = ca_notice(t, &c.ca, &app.cfg.tz) {
-            lines.push((n.text, n.stops));
+            notices.push((n.text, n.stops));
         }
     }
     let file = c
         .file
         .as_deref()
         .map_or_else(|| t.none.to_string(), |p| p.display().to_string());
-    let template = if c.origin == FileOrigin::Defaults {
-        t.about_connection_defaults
+    let file = if c.origin == FileOrigin::Defaults {
+        t.about_connection_defaults.replace("{file}", &file)
     } else {
-        t.about_connection_file
+        file
     };
-    lines.push((template.replace("{file}", &file), false));
-    lines
+    rows.push((t.about_connection, file));
+    ConnectionTable { rows, notices }
 }
 
-/// The connection section ([`connection_lines`]).
+/// The connection section ([`connection_table`]): a striped table, the labels in grey on the left,
+/// the values beside them, selectable and wrapped at the window's edge; the notices centred below.
 fn connection(ui: &mut Ui, t: &Texts, app: &TradingApp) {
-    for (text, problem) in connection_lines(t, app) {
+    let table = connection_table(t, app);
+    Grid::new("about_connection")
+        .num_columns(2)
+        .striped(true)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            for (label, value) in &table.rows {
+                ui.label(RichText::new(*label).small().color(theme::HINT));
+                ui.add(Label::new(RichText::new(value).small()).selectable(true).wrap());
+                ui.end_row();
+            }
+        });
+    for (text, problem) in table.notices {
         let color = if problem { theme::WARN } else { theme::HINT };
         selectable(ui, RichText::new(text).small().color(color));
     }
@@ -524,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn the_connection_section_shows_the_server_the_ca_and_the_file() {
+    fn the_connection_table_shows_the_server_the_ca_and_the_file() {
         use crate::config::{AppConfig, ConnProblem, ConnectionConfig};
 
         let dir = tempfile::tempdir().unwrap();
@@ -543,61 +566,62 @@ mod tests {
             None,
         );
         app.lang = kunlun_client::Lang::ZhCn;
-        let lines: Vec<String> = connection_lines(&ZH_CN, &app)
-            .into_iter()
-            .map(|(text, problem)| {
-                assert!(!problem, "{text}");
-                text
-            })
-            .collect();
-        assert_eq!(lines.len(), 4, "{lines:?}");
-        assert_eq!(lines[0], "服务器：100.64.0.7:8888");
+        let table = connection_table(&ZH_CN, &app);
+        assert!(table.notices.is_empty(), "{table:?}");
+        let labels: Vec<&str> = table.rows.iter().map(|(label, _)| *label).collect();
+        assert_eq!(labels, ["服务器", "CA 证书", "CA 名称", "CA 到期", "连接设置"]);
+        let values: Vec<&str> = table.rows.iter().map(|(_, value)| value.as_str()).collect();
+        assert_eq!(values[0], "100.64.0.7:8888");
+        assert_eq!(values[1], ca_file.display().to_string());
+        assert_eq!(values[2], "CN=kunlun gateway CA test");
+        // `YYYY/MM/DD HH:MM`, in the App's time zone.
         assert!(
-            lines[1].starts_with(&format!("CA：{}（", ca_file.display())) && lines[1].ends_with(" 到期）"),
+            values[3].len() == 16 && values[3].as_bytes()[4] == b'/' && values[3].as_bytes()[13] == b':',
             "{}",
-            lines[1]
+            values[3]
         );
-        assert_eq!(lines[2], "CA 名称：CN=kunlun gateway CA test");
-        assert_eq!(
-            lines[3],
-            format!("连接设置：{}", dir.path().join("connection.env").display())
-        );
+        assert_eq!(values[4], dir.path().join("connection.env").display().to_string());
 
-        // Without a CA certificate: what the login card says; without a connection file: the defaults.
+        // Without a CA certificate: no CA rows, what the login card says below the table; without a
+        // connection file: the defaults.
         let missing = ConnectionConfig::for_test("100.64.0.7:8888", &dir.path().join("none.pem"), &[]);
         app.cfg.connection = ConnectionConfig {
             file: Some(dir.path().join("connection.env")),
             ..missing
         };
-        let lines = connection_lines(&ZH_CN, &app);
-        assert_eq!(lines.len(), 3, "{lines:?}");
+        let table = connection_table(&ZH_CN, &app);
         assert_eq!(
-            lines[1],
-            (
-                "无法登录：目录下找不到连接服务器所需的证书文件 (ca.pem)".to_string(),
-                true
-            )
+            table.rows,
+            [
+                ("服务器", "100.64.0.7:8888".to_string()),
+                (
+                    "连接设置",
+                    format!("内置默认值（未找到 {}）", dir.path().join("connection.env").display())
+                ),
+            ]
         );
         assert_eq!(
-            lines[2],
-            (
-                format!(
-                    "连接设置：内置默认值（未找到 {}）",
-                    dir.path().join("connection.env").display()
-                ),
-                false
-            )
+            table.notices,
+            [(
+                "无法登录：目录下找不到连接服务器所需的证书文件 (ca.pem)".to_string(),
+                true
+            )]
         );
         // Settings that cannot be used are named instead of the CA certificate.
         app.cfg.connection.problem = Some(ConnProblem {
             file: Some(dir.path().join("connection.env")),
             what: "KUNLUN_GATEWAY_ADDR".into(),
         });
-        let lines = connection_lines(&EN, &app);
-        assert_eq!(lines.len(), 3, "{lines:?}");
+        let table = connection_table(&EN, &app);
+        let labels: Vec<&str> = table.rows.iter().map(|(label, _)| *label).collect();
+        assert_eq!(labels, ["Server", "Connection settings"]);
+        assert_eq!(table.notices.len(), 1, "{table:?}");
         assert!(
-            lines[1].1 && lines[1].0.starts_with("The connection settings are not valid ("),
-            "{lines:?}"
+            table.notices[0].1
+                && table.notices[0]
+                    .0
+                    .starts_with("The connection settings are not valid ("),
+            "{table:?}"
         );
     }
 }

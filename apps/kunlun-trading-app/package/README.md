@@ -1131,10 +1131,19 @@ PDF         保存
   and simulation, is not investment advice, is provided as is under the MIT License, must not be used
   for other people's money or a regulated business, and is not affiliated with any exchange, data
   provider or financial institution, including Bank of Kunlun.
-  After the disclaimer, read only, the connection settings in use: the server address
-  (`服务器：100.64.0.7:8888`), the CA certificate file with its end date and its name
-  (`CA：…\certs\ca.pem（2027/01/31 23:59 到期）`, `CA 名称：CN=…`), and the `connection.env` they come
-  from. **Check for updates** in the same window installs newer versions (see [Updates](#updates)).
+  After the disclaimer, read only, a table of the connection settings in use:
+
+  | Row (`中文`)                        | Value                                                     |
+  | ----------------------------------- | --------------------------------------------------------- |
+  | Server (`服务器`)                   | the server address, e.g. `100.64.0.7:8888`                |
+  | CA certificate (`CA 证书`)          | the CA certificate file, e.g. `…\certs\ca.pem`            |
+  | CA name (`CA 名称`)                 | its name, e.g. `CN=kunlun gateway CA 2027-06-30`          |
+  | CA expires (`CA 到期`)              | when it ends, e.g. `2027/06/30 23:59`                     |
+  | Connection settings (`连接设置`)    | the `connection.env` they come from                       |
+
+  The three CA rows are there while the certificate can be used; a missing or unusable certificate,
+  or settings that cannot be used, are explained below the table instead. **Check for updates** in
+  the same window installs newer versions (see [Updates](#updates)).
 
 ## Updates
 
