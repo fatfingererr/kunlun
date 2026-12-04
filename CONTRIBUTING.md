@@ -215,4 +215,6 @@ passwords, password hashes, keys and addresses you do not want to publish before
 
 The `docs` branch holds the generated documentation site and the media that the READMEs and the site show, under
 `assets/`. The branch is never deleted or renamed. Only `assets/` is edited by hand; everything else on the branch is
-written from `site/` by the site workflow.
+written from `site/` by the site workflow. The READMEs show new media at once; the site places them when it is built,
+so after adding media run the site workflow on master (Actions, Site, Run workflow). No other branch may be named
+`docs/...`: Git cannot hold a branch `docs` and a branch `docs/<name>` at the same time.

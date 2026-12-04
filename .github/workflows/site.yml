@@ -2,7 +2,8 @@ name: Site
 
 # The documentation site: built from site/ and the repository documents with Zola, checked on every pull request,
 # and deployed on master by mirroring the output into the docs branch (GitHub Pages: "Deploy from a branch", docs,
-# root). The media of the site live in assets/ of the docs branch; deployments never touch that folder.
+# root). The media of the site live in assets/ of the docs branch; deployments never touch that folder. Pages pick
+# up media at build time, so a manual run on master (Run workflow) redeploys the site after media were added.
 
 on:
   pull_request:
@@ -123,7 +124,7 @@ jobs:
   deploy:
     name: deploy to the docs branch
     needs: build
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
