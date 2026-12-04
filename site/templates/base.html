@@ -22,7 +22,8 @@
 {%- if cur -%}
   {%- if cur.title -%}{%- set page_title = cur.title -%}{%- endif -%}
   {%- if cur.description -%}{%- set page_desc = cur.description -%}{%- endif -%}
-  {%- if cur.path == "/" or cur.path == "/" ~ prefix -%}{%- set is_home = true -%}{%- endif -%}
+  {#- The home page of every language is the root section, whose file is _index.md or _index.<lang>.md. -#}
+  {%- if rel is starting_with("_index") -%}{%- set is_home = true -%}{%- endif -%}
 {%- endif -%}
 <!doctype html>
 <html lang="{{ html_lang }}">
