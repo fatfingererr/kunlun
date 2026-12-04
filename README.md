@@ -1,51 +1,156 @@
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# Kunlun
+<a name="top"></a>
 
-Kunlun is a simulated trading platform for FX and China A-shares (SSE, SZSE): a TLS client gateway, sessions,
-accounting with risk control, simulated matching with FIX 4.4 execution reports, positions and P&L, 5-minute market
-data, fund management, and desktop trading and manager Apps, built for learning, research and simulation.
+<div align="center">
 
+<h1>
+  <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/brand/logo-mark.svg" alt="" width="120"><br>
+  Kunlun
+</h1>
+
+<h3>Simulated trading for FX and China A-shares: Rust services, a FIX 4.4 matching simulator and desktop trading and manager Apps.</h3>
+
+[![CI](https://github.com/fatfingererr/kunlun/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/fatfingererr/kunlun/actions/workflows/ci.yml)
+[![Audit](https://github.com/fatfingererr/kunlun/actions/workflows/audit.yml/badge.svg?branch=master)](https://github.com/fatfingererr/kunlun/actions/workflows/audit.yml)
+[![Release](https://img.shields.io/github/v/release/fatfingererr/kunlun?display_name=tag&sort=semver)](https://github.com/fatfingererr/kunlun/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/fatfingererr/kunlun)](https://github.com/fatfingererr/kunlun/commits/master)
+
+[![License: MIT](https://img.shields.io/github/license/fatfingererr/kunlun)](LICENSE)
+[![Rust 1.94+](https://img.shields.io/badge/rust-1.94%2B-orange?logo=rust)](Cargo.toml)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-blue)](#-downloads)
+[![Docs: EN | 简体 | 繁體](https://img.shields.io/badge/docs-EN%20%7C%20%E7%AE%80%E4%BD%93%20%7C%20%E7%B9%81%E9%AB%94-informational)](https://fatfingererr.github.io/kunlun/)
+
+[![Documentation site](https://img.shields.io/badge/docs-website-0b7285?logo=readthedocs&logoColor=white)](https://fatfingererr.github.io/kunlun/)
+[![Getting started](https://img.shields.io/badge/guide-getting%20started-0b7285)](https://fatfingererr.github.io/kunlun/getting-started/)
+[![Downloads](https://img.shields.io/github/downloads/fatfingererr/kunlun/total?label=downloads)](https://github.com/fatfingererr/kunlun/releases)
+[![Stars](https://img.shields.io/github/stars/fatfingererr/kunlun?style=social)](https://github.com/fatfingererr/kunlun)
+
+<a href="#-highlights">Highlights</a>&nbsp;&bull;&nbsp;<a href="#-quick-start">Quick start</a>&nbsp;&bull;&nbsp;<a href="#-downloads">Downloads</a>&nbsp;&bull;&nbsp;<a href="#-architecture">Architecture</a>&nbsp;&bull;&nbsp;<a href="#-documentation">Documentation</a>&nbsp;&bull;&nbsp;<a href="#-contributing-and-security">Contributing</a>
+
+</div>
+
+> [!IMPORTANT]
 > **Disclaimer.** Kunlun is for learning, research and simulation only. Its matching engines are simulators: it
 > connects to no broker or exchange and executes no real trade. Nothing it shows is investment advice, and prices,
 > bars and P&L may be delayed, wrong or incomplete. It is provided "as is" under the MIT License, must not be used to
 > manage other people's money or run a regulated business, and is not affiliated with any exchange, data provider or
 > financial institution (including Bank of Kunlun). Read [DISCLAIMER.md](DISCLAIMER.md).
 
-## Project status
+## ✨ Highlights
 
-Kunlun is at version 0.x and has a single maintainer, who maintains it on a best-effort basis: there is no commitment
-to response times for issues, pull requests or questions. Until 1.0, protocols, configuration keys, storage formats
-and APIs may change in incompatible ways between minor versions; [CHANGELOG.md](CHANGELOG.md) lists the changes.
+- **Two markets, one platform:** FX and China A-shares (SSE, SZSE) behind one TLS gateway; an order travels client → dispatch → account → order, and its FIX 4.4 execution reports travel back.
+- **Simulated matching, nothing real:** FX and A-share engines; A-share orders fill at once or on 5-minute bars (touch rule, quantity capped by the bar's volume). No broker, no exchange.
+- **Risk control and an off-hours queue:** daily limits and inventory levels per account, off, shadow or enforce per market; A-share day orders sent after hours wait and leave at 09:29 of the next trading day.
+- **Positions and P&L at five levels:** FIFO lots with fees and tax; total, fund, account, symbol and order P&L, max drawdown and recovery factor.
+- **Charts with your fills:** 5-minute candles, previous close, volume profile, fill arrows and order price lines in the trading App.
+- **Fund management:** funds, managers, accounts, banks, transfers, ledger, tasks with goals and deadlines, a daily P&L dashboard and announcements, in the Manager App.
+- **Runs offline in minutes:** the template configuration in `configs/dev/` reads recorded bars and keeps every store in SQLite; no network, no data vendor.
 
-## Features and architecture
+<p align="right"><a href="#top">Back to top</a></p>
 
-| Service | Machine | Responsibility |
-|---|---|---|
-| `kunlun-gateway` | A | Internet client entry point: TLS termination, connection defense, forwarding client connections to dispatch; serves market data itself: per-connection subscriptions to 5-minute bars (from kunlun-quote), bar pages and pages of the daily instrument master (from kunlun-data), and the notice of each new instrument master version |
-| `kunlun-dispatch` | B | Session management: login of Internet clients (via gateway), order uplink, report and status fan-out |
-| `kunlun-account` | B | Accounting: order intake gate, order ID assignment, sharded risk control (per account a daily trading limit per currency and inventory levels per symbol, set by managers; per market off, shadow, or enforce), order and report cache (WAL), the account's tasks from the daily directory (query and change notification); off-hours order queue: A-share day limit orders sent outside trading hours wait in account and leave in arrival order at 09:29 of the next trading day |
-| `kunlun-reply` | B | Report intake: validates FIX reports, assigns reply_seq, forwards to dispatch |
-| `kunlun-system` | B | Coordination: order ID and reply_seq number ranges, per-market trading halt, order heartbeat, subprocess launch (restarting kunlun-data after a crash); back end of the manager App: users, funds, accounts, fund banks and their ledger, the accounts' risk settings and the daily risk baseline, the funds' tasks (goals per account and symbol by a deadline, judged every day at 08:00), the daily directory publication to dispatch, account and position, fund P&L, the instrument master read from kunlun-data, emergency account suspension, system announcements, and the trading App's signed update releases; its data is stored by kunlun-data |
-| `kunlun-data` | B | Data service, the only one with access to the shared `kunlun` database (MySQL or SQLite): stores business log events, audit records, and positions and P&L, spools while the database is down; answers the gateway's bar pages from kunlun-quote's bars and the instrument master queries from kunlun-quote's instrument tables (read-only) |
-| `kunlun-position` | B | Positions and P&L: books every fill into FIFO lots with their fee and tax, P&L at five levels (total, fund, account, symbol, order) per market and currency, max drawdown and recovery factor, marks from the bars kunlun-quote pushes, export to kunlun-data, client position queries |
-| `kunlun-order` | C | Order shell: dispatches by market to the FX / A-share simulated matching engines, produces FIX 4.4 reports; A-share orders fill at once (`instant`) or on 5-minute bars from kunlun-quote (`quote_bar`: touch rule, at the limit or the bar's open when better, quantity capped by the bar's volume) |
-| `kunlun-quote` | C | Market data: reads A-share 5-minute bars from recorded files (the default) or from the HTTP sources you configure, on a schedule for the symbols its subscribers (order, position, gateway) declared, and pushes every new or changed bar to them; keeps the A-share trading calendar; builds the daily A-share instrument master (商品档: names, status, previous close, price limits) on trading days at 08:00 and confirms it at 09:20; own store (MySQL database `kunlun_quote` or SQLite) |
+## ⚡ Quick start
 
-There are also the simulated matching engine libraries (`kunlun-sim-core` with the market rules in `kunlun-sim-fx`
-and `kunlun-sim-cna`, and the bar matching of A-share orders), the database library `kunlun-db` shared by
-kunlun-data and kunlun-quote, the risk engine library `kunlun-risk` (used by kunlun-account, with the `risk-wal` log
-tool), the schema of kunlun-system's database `kunlun-system-schema`, two desktop Apps, two Rust SDKs, and two
-command-line tools:
+On one machine, offline: the template configuration `configs/dev/` reads recorded market data, fills orders in the
+simulated engines and keeps every store in SQLite. Requirements: Rust 1.94 or newer; on Windows the MSVC build tools,
+with cargo run from PowerShell.
 
-- **Kunlun Trading Terminal** (`kunlun-trading-app`, egui): orders, positions with their P&L, the plan with targets
-  and the day's risk limits, the account's tasks, the 5-minute chart of the order's symbol with the account's fills,
-  instrument names from the instrument master, signed online updates.
-- **Kunlun Manager** (`kunlun-manager-app`, Tauri and React): funds, managers, accounts, banks, transfers, ledger,
-  P&L, risk control, tasks, the instrument master, announcements; it reaches kunlun-system through the gateway.
-- **SDKs**: `kunlun-client` (the trading client protocol) and `kunlun-manager-client` (the manager protocol).
-- **Tools**: `kunlun-cli` (Internet client, including `kunlun-cli manager`) and `kunlun-secret` (password hashes,
-  database passwords and the ClOrdID key for `.env`, the gateway's private CA and TLS certificates, update signing).
+```powershell
+# Windows (PowerShell)
+cargo build --workspace --bins
+.\target\debug\kunlun-secret.exe env-example --fill --output .env    # the password you enter is the admin's
+.\scripts\dev\start-all.ps1
+.\target\debug\kunlun-cli.exe manager --direct 127.0.0.1:7778 --user admin account reset-password A0010000002 --new-password 'trader-pass-1'
+.\target\debug\kunlun-cli.exe --account A0010000002 --ca logs\gateway-dev-ca.pem
+```
+
+<details>
+<summary>Linux</summary>
+
+```bash
+# Linux
+cargo build --workspace --bins
+target/debug/kunlun-secret env-example --fill --output .env          # the password you enter is the admin's
+scripts/dev/start-all.sh
+target/debug/kunlun-cli manager --direct 127.0.0.1:7778 --user admin account reset-password A0010000002 --new-password 'trader-pass-1'
+target/debug/kunlun-cli --account A0010000002 --ca logs/gateway-dev-ca.pem
+```
+
+</details>
+
+Log in with `trader-pass-1` and type `buy EURUSD 100000 1.08345`: the simulated FX engine fills it at once, at any
+time. A-share orders (`buy 600519 100 1688.00`) fill between 09:29 and 14:55 Shanghai time on trading days and wait in
+the off-hours queue otherwise. This is the short outline; the [full guide](https://fatfingererr.github.io/kunlun/getting-started/)
+([docs/getting-started.md](docs/getting-started.md)) walks through every step, the trading App, the manager App,
+charts, tests and the three-host simulation.
+
+<details>
+<summary>Market data sources</summary>
+
+Kunlun ships no data-source address; its defaults read recorded files. It is not affiliated with any website, vendor
+or exchange. Third-party endpoints are not public APIs and may change or refuse access at any time; you must obtain
+the rights to the data and follow each site's terms. Data comes without any warranty of accuracy, timeliness or
+completeness. [configs/examples/quote-cn-vendors.toml](configs/examples/quote-cn-vendors.toml) shows the configuration
+of HTTP sources with placeholders; the vendor adapters are compiled only with the cargo feature
+`kunlun-quote/cn-vendor-sources`.
+
+</details>
+
+<p align="right"><a href="#top">Back to top</a></p>
+
+## 📥 Downloads
+
+Every release on [GitHub Releases](https://github.com/fatfingererr/kunlun/releases/latest) carries portable packages of
+both Apps for Windows (x86_64), macOS (universal, Intel and Apple silicon) and Linux (x86_64). The packages contain no
+connection settings: the operator of the gateway you connect to gives you a connection pack and an account.
+
+| | Windows x64 | macOS (Intel and Apple silicon) | Linux x86_64 |
+|---|---|---|---|
+| Trading Terminal | supported | supported | experimental |
+| Manager | supported (installer included) | experimental | experimental |
+
+The services and the command-line tools (`kunlun-cli`, `kunlun-secret`) run on Linux, deployed with systemd, and on
+Windows for development.
+
+- **Verify before you run:** each release has a signed `SHA256SUMS` and build provenance
+  ([how to verify](docs/getting-started.md#using-the-release-packages)).
+- **Not code-signed:** Windows SmartScreen and macOS Gatekeeper may warn on first start; the checks above are the way to
+  know that a file is the one the release published.
+
+## 🧭 Architecture
+
+```mermaid
+flowchart LR
+  CL(["Clients<br/>Apps · kunlun-cli · SDK"]) -- "TLS :8888" --> GW
+  subgraph A["Machine A"]
+    GW["kunlun-gateway"]
+  end
+  subgraph B["Machine B"]
+    DP["kunlun-dispatch"] --> AC["kunlun-account<br/>risk control · off-hours queue"]
+    AC --> SY["kunlun-system<br/>manager back end"]
+    RP["kunlun-reply"] --> DP
+    PO["kunlun-position<br/>positions and P&L"]
+    DA[("kunlun-data<br/>MySQL or SQLite")]
+  end
+  subgraph C["Machine C"]
+    OR["kunlun-order<br/>FX and A-share engines"]
+    QU["kunlun-quote<br/>5-minute bars"]
+  end
+  GW --> DP
+  AC -- orders --> OR
+  OR -- "FIX 4.4 reports" --> RP
+  RP -. copy .-> PO
+  QU -. bars .-> OR
+  QU -. bars .-> PO
+  QU -. bars .-> GW
+  SY -.-> DA
+  PO -.-> DA
+```
+
+*Fig. 1: Services and their main links (simplified; data and quote links are dotted). The full connection matrix K1–K31 and the lifecycles are in [docs/architecture.md](docs/architecture.md).*
+
+<details>
+<summary>Full topology (ASCII) and notes</summary>
 
 ```text
         Internet clients (TLS)
@@ -91,62 +196,53 @@ command-line tools:
   the daily instrument master's pages come from kunlun-data (K23, machine A → B `:9110`), which reads kunlun-quote's
   tables read-only.
 
-The full connection matrix K1–K31 and the lifecycles are in [docs/architecture.md](docs/architecture.md).
+</details>
 
-## Quick start
+## 🧩 Components
 
-On one machine, offline: the template configuration `configs/dev/` reads recorded market data, fills orders in the
-simulated engines and keeps every store in SQLite. Requirements: Rust 1.94 or newer; on Windows the MSVC build tools,
-with cargo run from PowerShell.
-
-```powershell
-# Windows (PowerShell)
-cargo build --workspace --bins
-.\target\debug\kunlun-secret.exe env-example --fill --output .env    # the password you enter is the admin's
-.\scripts\dev\start-all.ps1
-.\target\debug\kunlun-cli.exe manager --direct 127.0.0.1:7778 --user admin account reset-password A0010000002 --new-password 'trader-pass-1'
-.\target\debug\kunlun-cli.exe --account A0010000002 --ca logs\gateway-dev-ca.pem
-```
-
-```bash
-# Linux
-cargo build --workspace --bins
-target/debug/kunlun-secret env-example --fill --output .env          # the password you enter is the admin's
-scripts/dev/start-all.sh
-target/debug/kunlun-cli manager --direct 127.0.0.1:7778 --user admin account reset-password A0010000002 --new-password 'trader-pass-1'
-target/debug/kunlun-cli --account A0010000002 --ca logs/gateway-dev-ca.pem
-```
-
-Log in with `trader-pass-1` and type `buy EURUSD 100000 1.08345`: the simulated FX engine fills it at once, at any
-time. A-share orders (`buy 600519 100 1688.00`) fill between 09:29 and 14:55 Shanghai time on trading days and wait in
-the off-hours queue otherwise. [docs/getting-started.md](docs/getting-started.md) walks through every step, the
-trading App, the manager App, charts, tests and the three-host simulation.
-
-## Market data sources
-
-Kunlun ships no data-source address; its defaults read recorded files. It is not affiliated with any website, vendor
-or exchange. Third-party endpoints are not public APIs and may change or refuse access at any time; you must obtain
-the rights to the data and follow each site's terms. Data comes without any warranty of accuracy, timeliness or
-completeness. [configs/examples/quote-cn-vendors.toml](configs/examples/quote-cn-vendors.toml) shows the configuration
-of HTTP sources with placeholders; the vendor adapters are compiled only with the cargo feature
-`kunlun-quote/cn-vendor-sources`.
-
-## Supported platforms
-
-| Component | Supported | Experimental |
+| Component | What it is | Guide |
 |---|---|---|
-| Services, `kunlun-cli`, `kunlun-secret` | Linux (deployed with systemd); Windows for development | — |
-| Kunlun Trading Terminal | Windows, macOS | Linux desktops |
-| Kunlun Manager | Windows | macOS, Linux desktops |
+| Kunlun Trading Terminal | Desktop trading App (egui): orders, positions, plan, tasks, 5-minute chart with fills, signed online updates | [package README](apps/kunlun-trading-app/package/README.md) |
+| Kunlun Manager | Desktop manager App (Tauri and React): funds, managers, accounts, banks, risk control, tasks, announcements | [package README](apps/kunlun-manager-app/package/README.md) ([简体中文](apps/kunlun-manager-app/package/README.zh-CN.md)) |
+| `kunlun-cli`, `kunlun-secret` | Command-line client; passwords, certificates and update signing | [docs/development.md](docs/development.md) |
+| SDKs | `kunlun-client` (trading), `kunlun-manager-client` (manager) | [client](sdk/client/rust/README.md), [manager](sdk/manager/rust/README.md) |
 
-**Downloads.** Every release on [GitHub Releases](https://github.com/fatfingererr/kunlun/releases) carries portable
-packages of both Apps for Windows (x86_64), macOS (universal, Intel and Apple silicon) and Linux (x86_64), with a
-signed `SHA256SUMS` and build provenance. The packages contain no connection settings: the operator of the gateway you
-connect to gives you a connection pack and an account. The Linux trading App and the manager App on macOS and Linux
-are experimental. [docs/getting-started.md](docs/getting-started.md#using-the-release-packages) explains how to verify
-and use them.
+Built with Rust 2021 (MSRV 1.94), egui, Tauri 2, React 19 and MySQL 8.4 or SQLite.
 
-## Directory layout
+<details>
+<summary>Services and libraries (nine services)</summary>
+
+| Service | Machine | Responsibility |
+|---|---|---|
+| `kunlun-gateway` | A | Internet client entry point: TLS termination, connection defense, forwarding client connections to dispatch; serves market data itself: per-connection subscriptions to 5-minute bars (from kunlun-quote), bar pages and pages of the daily instrument master (from kunlun-data), and the notice of each new instrument master version |
+| `kunlun-dispatch` | B | Session management: login of Internet clients (via gateway), order uplink, report and status fan-out |
+| `kunlun-account` | B | Accounting: order intake gate, order ID assignment, sharded risk control (per account a daily trading limit per currency and inventory levels per symbol, set by managers; per market off, shadow, or enforce), order and report cache (WAL), the account's tasks from the daily directory (query and change notification); off-hours order queue: A-share day limit orders sent outside trading hours wait in account and leave in arrival order at 09:29 of the next trading day |
+| `kunlun-reply` | B | Report intake: validates FIX reports, assigns reply_seq, forwards to dispatch |
+| `kunlun-system` | B | Coordination: order ID and reply_seq number ranges, per-market trading halt, order heartbeat, subprocess launch (restarting kunlun-data after a crash); back end of the manager App: users, funds, accounts, fund banks and their ledger, the accounts' risk settings and the daily risk baseline, the funds' tasks (goals per account and symbol by a deadline, judged every day at 08:00), the daily directory publication to dispatch, account and position, fund P&L, the instrument master read from kunlun-data, emergency account suspension, system announcements, and the trading App's signed update releases; its data is stored by kunlun-data |
+| `kunlun-data` | B | Data service, the only one with access to the shared `kunlun` database (MySQL or SQLite): stores business log events, audit records, and positions and P&L, spools while the database is down; answers the gateway's bar pages from kunlun-quote's bars and the instrument master queries from kunlun-quote's instrument tables (read-only) |
+| `kunlun-position` | B | Positions and P&L: books every fill into FIFO lots with their fee and tax, P&L at five levels (total, fund, account, symbol, order) per market and currency, max drawdown and recovery factor, marks from the bars kunlun-quote pushes, export to kunlun-data, client position queries |
+| `kunlun-order` | C | Order shell: dispatches by market to the FX / A-share simulated matching engines, produces FIX 4.4 reports; A-share orders fill at once (`instant`) or on 5-minute bars from kunlun-quote (`quote_bar`: touch rule, at the limit or the bar's open when better, quantity capped by the bar's volume) |
+| `kunlun-quote` | C | Market data: reads A-share 5-minute bars from recorded files (the default) or from the HTTP sources you configure, on a schedule for the symbols its subscribers (order, position, gateway) declared, and pushes every new or changed bar to them; keeps the A-share trading calendar; builds the daily A-share instrument master (商品档: names, status, previous close, price limits) on trading days at 08:00 and confirms it at 09:20; own store (MySQL database `kunlun_quote` or SQLite) |
+
+There are also the simulated matching engine libraries (`kunlun-sim-core` with the market rules in `kunlun-sim-fx`
+and `kunlun-sim-cna`, and the bar matching of A-share orders), the database library `kunlun-db` shared by
+kunlun-data and kunlun-quote, the risk engine library `kunlun-risk` (used by kunlun-account, with the `risk-wal` log
+tool), the schema of kunlun-system's database `kunlun-system-schema`, two desktop Apps, two Rust SDKs, and two
+command-line tools:
+
+- **Kunlun Trading Terminal** (`kunlun-trading-app`, egui): orders, positions with their P&L, the plan with targets
+  and the day's risk limits, the account's tasks, the 5-minute chart of the order's symbol with the account's fills,
+  instrument names from the instrument master, signed online updates.
+- **Kunlun Manager** (`kunlun-manager-app`, Tauri and React): funds, managers, accounts, banks, transfers, ledger,
+  P&L, risk control, tasks, the instrument master, announcements; it reaches kunlun-system through the gateway.
+- **SDKs**: `kunlun-client` (the trading client protocol) and `kunlun-manager-client` (the manager protocol).
+- **Tools**: `kunlun-cli` (Internet client, including `kunlun-cli manager`) and `kunlun-secret` (password hashes,
+  database passwords and the ClOrdID key for `.env`, the gateway's private CA and TLS certificates, update signing).
+
+</details>
+
+<details>
+<summary>Directory layout</summary>
 
 ```text
 common/                 kunlun-common: wire protocol, FIX report dialect, market and account models,
@@ -177,14 +273,35 @@ Dockerfile              builder and runtime image used by docker-compose.dev.yml
 docker-compose.dev.yml  three-machine simulation
 ```
 
-## Documentation
+</details>
 
-English is the original of every document. The documents marked 简体中文 also have a Simplified Chinese translation;
+<p align="right"><a href="#top">Back to top</a></p>
+
+## 📚 Documentation
+
+The documentation site, [fatfingererr.github.io/kunlun](https://fatfingererr.github.io/kunlun/), is available in English, 简体中文 and 繁體中文.
+English is the original of every document.
+
+| Start here | Site | Repository |
+|---|---|---|
+| Getting started | [site](https://fatfingererr.github.io/kunlun/getting-started/) | [docs/getting-started.md](docs/getting-started.md) |
+| Using the release packages | [site](https://fatfingererr.github.io/kunlun/downloads/) | [docs/getting-started.md](docs/getting-started.md#using-the-release-packages) |
+| Trading Terminal guide | [site](https://fatfingererr.github.io/kunlun/features/trading-terminal/) | [package README](apps/kunlun-trading-app/package/README.md) |
+| Manager guide | [site](https://fatfingererr.github.io/kunlun/features/manager/) | [package README](apps/kunlun-manager-app/package/README.md) |
+| Architecture | [site](https://fatfingererr.github.io/kunlun/architecture/) | [docs/architecture.md](docs/architecture.md) |
+| Configuration | [site](https://fatfingererr.github.io/kunlun/reference/configuration/) | [docs/configuration.md](docs/configuration.md) |
+| Protocols | [site](https://fatfingererr.github.io/kunlun/reference/) | [docs/protocols/](docs/protocols/client-v1.md) |
+| Glossary | [site](https://fatfingererr.github.io/kunlun/glossary/) | [docs/glossary.md](docs/glossary.md) |
+
+<details>
+<summary>All documents</summary>
+
+English is the original of every document. The documents marked 简体中文 or 繁體中文 also have a Simplified or a Traditional Chinese translation;
 the deep references (configuration, protocols, architecture) are in English.
 
 | Document | Content |
 |---|---|
-| [docs/getting-started.md](docs/getting-started.md) | From a fresh clone to an order in the trading App, offline ([简体中文](docs/getting-started.zh-CN.md)) |
+| [docs/getting-started.md](docs/getting-started.md) | From a fresh clone to an order in the trading App, offline ([简体中文](docs/getting-started.zh-CN.md), [繁體中文](docs/getting-started.zh-TW.md)) |
 | [docs/architecture.md](docs/architecture.md) | Services, topology, connection matrix K1–K31, order and report lifecycle, positions and P&L, market data, manager functions, risk control, tasks, the daily instrument master, reliability |
 | [docs/development.md](docs/development.md) | Building, testing, running everything locally, the CLI tools, the SDK examples |
 | [docs/configuration.md](docs/configuration.md) | Every configuration section and key, `clients.toml`, `instruments.toml`, the Apps' `connection.env` and `.env` |
@@ -207,24 +324,31 @@ the deep references (configuration, protocols, architecture) are in English.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, commit and sign-off rules, translations ([简体中文](CONTRIBUTING.zh-CN.md)) |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Contributor Covenant 2.1 ([简体中文](CODE_OF_CONDUCT.zh-CN.md)) |
 | [SECURITY.md](SECURITY.md) | Reporting vulnerabilities, threat model, update signing keys ([简体中文](SECURITY.zh-CN.md)) |
-| [DISCLAIMER.md](DISCLAIMER.md) | Terms on simulation, investment advice, regulated use and market data ([简体中文](DISCLAIMER.zh-CN.md)) |
+| [DISCLAIMER.md](DISCLAIMER.md) | Terms on simulation, investment advice, regulated use and market data ([简体中文](DISCLAIMER.zh-CN.md), [繁體中文](DISCLAIMER.zh-TW.md)) |
 | [NOTICE](NOTICE) | Third-party assets, recorded test data, names and affiliation |
 | [CHANGELOG.md](CHANGELOG.md) | Changes per version |
 
-## Development with AI assistance
+</details>
 
-Kunlun is developed with the help of AI coding assistants, mainly Claude Code. The maintainer reviews every change
-before it is merged, and commits made with an assistant name it in a `Co-Authored-By` trailer. Contributions written
-with AI tools are welcome under the rules in [CONTRIBUTING.md](CONTRIBUTING.md#ai-assisted-contributions): you are
-responsible for what you submit, for its license and for its tests.
+## 🚧 Project status
 
-## Contributing and security
+Kunlun is at version 0.x and has a single maintainer, who maintains it on a best-effort basis: there is no commitment
+to response times for issues, pull requests or questions. Until 1.0, protocols, configuration keys, storage formats
+and APIs may change in incompatible ways between minor versions; [CHANGELOG.md](CHANGELOG.md) lists the changes.
+
+## 🤝 Contributing and security
 
 Bug reports, questions and pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first, and open an issue
 before a larger change. Every pull request commit carries a DCO `Signed-off-by` line. Report vulnerabilities privately
-through GitHub's private vulnerability reporting, never in a public issue; see [SECURITY.md](SECURITY.md). Everyone
+through GitHub's [private vulnerability reporting](https://github.com/fatfingererr/kunlun/security/advisories/new),
+never in a public issue ([SECURITY.md](SECURITY.md)). Kunlun is developed with the help of AI coding assistants, mainly
+Claude Code; the maintainer reviews every change before it is merged, and commits made with an assistant name it in a
+`Co-Authored-By` trailer ([rules for AI-assisted contributions](CONTRIBUTING.md#ai-assisted-contributions)). Everyone
 taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## License
+## 📃 License
 
-MIT; see [LICENSE](LICENSE). Third-party assets and their licenses are listed in [NOTICE](NOTICE).
+MIT; see [LICENSE](LICENSE). Third-party assets and their licenses are listed in [NOTICE](NOTICE). Kunlun is a
+simulator: read the [Disclaimer](DISCLAIMER.md) before you use it.
+
+<p align="right"><a href="#top">Back to top</a></p>

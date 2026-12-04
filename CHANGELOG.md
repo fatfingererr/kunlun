@@ -16,6 +16,15 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   lists every existing version of a document, and checks the wording of Traditional Chinese texts (Simplified-only
   characters and the name 崑崙 are errors, Simplified-only words are warnings); `scripts/ci/check_links.py` resolves the
   documentation site's `@/` links; unit tests for both are in `scripts/ci/tests/` and run in CI.
+- The icons of both Apps are listed in `NOTICE` as original artwork under the MIT License.
+
+### Changed
+
+- The README is redesigned (in English, Simplified Chinese and Traditional Chinese): logo, badges, navigation bar,
+  highlights, a Mermaid architecture diagram, a shorter quick start and a downloads table; the service table, the full
+  topology, the directory layout and the document list moved into collapsible sections.
+- `CONTRIBUTING.md` describes the Traditional Chinese documents, the language bar and the wording check; the pull
+  request template asks to keep the documentation site and its translations in step with the README.
 
 ## [0.2.1] - 2026-12-04
 
