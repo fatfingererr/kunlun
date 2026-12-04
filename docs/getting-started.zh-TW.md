@@ -5,7 +5,7 @@
 
 本指南帶你從剛複製的儲存庫開始，在一台機器上、無需任何網路連線，一直走到在桌面交易 App 中成交一筆委託：`configs/dev/` 中的範本設定讀取錄製的行情資料，由模擬撮合引擎成交委託，所有儲存都使用本機 SQLite 檔案。每一步都給出 Windows（PowerShell）與 Linux（bash）兩套指令。
 
-昆侖（Kunlun）是供學習、研究與模擬使用的模擬交易系統，請先閱讀 [DISCLAIMER.zh-TW.md](../DISCLAIMER.zh-TW.md)。更深入的參考文件（英文）是 [development.md](development.md)（建置、測試、命令列工具）、[configuration.md](configuration.md)（每個設定鍵）與 [architecture.md](architecture.md)。
+昆侖是供學習、研究與模擬使用的模擬交易系統，請先閱讀 [DISCLAIMER.zh-TW.md](../DISCLAIMER.zh-TW.md)。更深入的參考文件（英文）是 [development.md](development.md)（建置、測試、命令列工具）、[configuration.md](configuration.md)（每個設定鍵）與 [architecture.md](architecture.md)。
 
 如果你只想用現成的交易 App 或經理人 App 連到別人正在執行的閘道，而不想自己建置，請看 [使用發佈套件](#使用發佈套件)。
 

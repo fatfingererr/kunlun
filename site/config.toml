@@ -148,7 +148,7 @@ experimental = "experimental"
 # Simplified Chinese
 # ---------------------------------------------------------------------------------------------------------
 [languages.zh-cn]
-title = "昆仑（Kunlun）"
+title = "昆仑"
 description = "面向外汇与中国 A 股的模拟交易平台：TLS 网关、风控、FIX 4.4 回报撮合模拟、仓位与损益，以及桌面交易 App 与经理人 App。"
 generate_feeds = false
 build_search_index = false
@@ -190,7 +190,7 @@ edit_on_github = "在 GitHub 上编辑本页"
 view_on_github = "在 GitHub 上查看源文件"
 docs_version = "文档对应版本"
 license_mit = "MIT 许可证"
-footer_disclaimer = "昆仑（Kunlun）是用于学习、研究与模拟的模拟器，与任何交易所、数据提供者或金融机构均无关联，包括昆仑银行。"
+footer_disclaimer = "昆仑是用于学习、研究与模拟的模拟器，与任何交易所、数据提供者或金融机构均无关联，包括昆仑银行。"
 footer_disclaimer_link = "免责声明"
 banner_english_only = "仅有英文：此参考文档没有翻译。"
 banner_english_only_link = "参考文档索引"
@@ -234,7 +234,7 @@ experimental = "实验性"
 # Traditional Chinese (wording follows the term table: 昆侖, 部位, 委託, 帳戶, 設定, 伺服器, 閘道, ...)
 # ---------------------------------------------------------------------------------------------------------
 [languages.zh-tw]
-title = "昆侖（Kunlun）"
+title = "昆侖"
 description = "適用於外匯與中國 A 股的模擬交易平台：TLS 閘道、風控、FIX 4.4 回報撮合模擬、部位與損益，以及桌面交易 App 與經理人 App。"
 generate_feeds = false
 build_search_index = false
@@ -276,7 +276,7 @@ edit_on_github = "在 GitHub 上編輯本頁"
 view_on_github = "在 GitHub 上檢視原始檔"
 docs_version = "文件對應版本"
 license_mit = "MIT 授權條款"
-footer_disclaimer = "昆侖（Kunlun）是用於學習、研究與模擬的模擬器，與任何交易所、資料提供者或金融機構均無關聯，包括昆侖銀行（Bank of Kunlun）。"
+footer_disclaimer = "昆侖是用於學習、研究與模擬的模擬器，與任何交易所、資料提供者或金融機構均無關聯，包括昆侖銀行（Bank of Kunlun）。"
 footer_disclaimer_link = "免責聲明"
 banner_english_only = "僅有英文：此參考文件沒有翻譯。"
 banner_english_only_link = "參考文件索引"

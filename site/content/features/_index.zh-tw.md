@@ -1,6 +1,6 @@
 +++
 title = "功能"
-description = "昆侖（Kunlun）包含什麼：交易終端、經理人 App，以及它們背後的服務與工具。"
+description = "昆侖包含什麼：交易終端、經理人 App，以及它們背後的服務與工具。"
 template = "section.html"
 
 [extra]
@@ -8,7 +8,7 @@ translation_of = "site/content/features/_index.md"
 source_sha = "81964e40fa01"
 +++
 
-昆侖（Kunlun）由三個彼此配合的部分組成。每個部分都只做模擬：不連接任何券商或交易所，也不會執行任何真實交易。
+昆侖由三個彼此配合的部分組成。每個部分都只做模擬：不連接任何券商或交易所，也不會執行任何真實交易。
 
 ## 交易終端
 

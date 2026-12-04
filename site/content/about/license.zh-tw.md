@@ -9,7 +9,7 @@ source_sha = "6c58bd32d981"
 
 ## MIT 授權條款
 
-昆侖（Kunlun）依 [MIT 授權條款](https://github.com/fatfingererr/kunlun/blob/master/LICENSE)授權，Copyright (c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors。授權條款授予它所授予的權限，不多於此；{{ link(to="about/disclaimer", text="免責聲明") }}載明關於模擬、投資建議與受監管活動的使用條款。
+昆侖依 [MIT 授權條款](https://github.com/fatfingererr/kunlun/blob/master/LICENSE)授權，Copyright (c) 2026 Ruei-Ci Wang (Ricky Wang) and kunlun contributors。授權條款授予它所授予的權限，不多於此；{{ link(to="about/disclaimer", text="免責聲明") }}載明關於模擬、投資建議與受監管活動的使用條款。
 
 ## 第三方資產
 

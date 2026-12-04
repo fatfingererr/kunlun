@@ -7,7 +7,7 @@ translation_of = "site/content/architecture.md"
 source_sha = "b9615ae600c6"
 +++
 
-昆侖（Kunlun）以九個服務執行在三台主機上。只有閘道主機上的閘道面向網際網路；其餘服務透過私有網路彼此通訊。用戶端（兩個 App 與 `kunlun-cli`）經由 TLS 連線到閘道。
+昆侖以九個服務執行在三台主機上。只有閘道主機上的閘道面向網際網路；其餘服務透過私有網路彼此通訊。用戶端（兩個 App 與 `kunlun-cli`）經由 TLS 連線到閘道。
 
 {{ figure(id="D01", alt="三台主機與其服務的示意圖：閘道主機為閘道，中台主機為 dispatch、account、reply、system、data 與 position，交易主機為 order 與 quote；實線表示委託與回報，虛線表示行情與資料", caption="三台主機上的服務。實線傳送委託與回報，虛線傳送行情與資料。") }}
 

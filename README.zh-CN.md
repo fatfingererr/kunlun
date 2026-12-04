@@ -7,7 +7,7 @@
 
 <h1>
   <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/brand/logo-mark.svg" alt="" width="120"><br>
-  昆仑（Kunlun）
+  昆仑
 </h1>
 
 <h3>面向外汇与中国 A 股的模拟交易平台：Rust 服务、FIX 4.4 撮合模拟器，以及桌面交易端与经理人端 App。</h3>
@@ -32,7 +32,7 @@
 </div>
 
 > [!IMPORTANT]
-> **免责声明。** 昆仑（Kunlun）仅供学习、研究与模拟使用。它的撮合引擎是模拟器：不连接任何券商或交易所，也不执行任何真实交易。它显示的任何内容都不构成投资建议，价格、K 线与盈亏都可能延迟、错误或不完整。本软件依 MIT 许可证按“现状”提供，不得用于管理他人资金或经营受监管业务，与任何交易所、数据提供方或金融机构（包括昆仑银行〔Bank of Kunlun〕）均无关联。请阅读 [DISCLAIMER.zh-CN.md](DISCLAIMER.zh-CN.md)。
+> **免责声明。** 昆仑仅供学习、研究与模拟使用。它的撮合引擎是模拟器：不连接任何券商或交易所，也不执行任何真实交易。它显示的任何内容都不构成投资建议，价格、K 线与盈亏都可能延迟、错误或不完整。本软件依 MIT 许可证按“现状”提供，不得用于管理他人资金或经营受监管业务，与任何交易所、数据提供方或金融机构（包括昆仑银行〔Bank of Kunlun〕）均无关联。请阅读 [DISCLAIMER.zh-CN.md](DISCLAIMER.zh-CN.md)。
 
 ## ✨ 重点功能
 

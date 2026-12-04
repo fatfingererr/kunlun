@@ -16,7 +16,7 @@ Traditional Chinese texts; the 繁體中文 column serves the documents and the 
 
 | English | 简体中文 | 繁體中文 | Notes |
 |---|---|---|---|
-| Kunlun | 昆仑 | 昆侖 | The project; `kunlun` in names and identifiers; the Traditional text writes 昆侖（Kunlun） at its first mention |
+| Kunlun | 昆仑 | 昆侖 | The project; `kunlun` in names and identifiers; the Chinese texts write 昆仑 / 昆侖 without the Latin name |
 | Kunlun Trading Terminal | 昆仑交易终端 | 昆侖交易終端 | The trading App, `kunlun-trading-app` |
 | Kunlun Manager | 昆仑经理人 | 昆侖經理人 | The manager App, `kunlun-manager-app` |
 | Bank of Kunlun | 昆仑银行 | 昆侖銀行（Bank of Kunlun） | An organization of a similar name that the project is not affiliated with ([DISCLAIMER.md](../DISCLAIMER.md)) |

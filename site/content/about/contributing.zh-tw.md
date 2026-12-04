@@ -7,7 +7,7 @@ translation_of = "site/content/about/contributing.md"
 source_sha = "326604d83907"
 +++
 
-歡迎提交錯誤回報、問題、文件修正與程式碼。昆侖（Kunlun）只有一位維護者，以盡力而為的方式投入，不承諾回應時間；清楚、細小且經過測試的貢獻最容易被接受。本頁是摘要；完整的規則在 [`CONTRIBUTING.md`](https://github.com/fatfingererr/kunlun/blob/master/CONTRIBUTING.md)。
+歡迎提交錯誤回報、問題、文件修正與程式碼。昆侖只有一位維護者，以盡力而為的方式投入，不承諾回應時間；清楚、細小且經過測試的貢獻最容易被接受。本頁是摘要；完整的規則在 [`CONTRIBUTING.md`](https://github.com/fatfingererr/kunlun/blob/master/CONTRIBUTING.md)。
 
 ## 開始之前
 

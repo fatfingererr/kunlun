@@ -7,7 +7,7 @@
 
 <h1>
   <img src="https://raw.githubusercontent.com/fatfingererr/kunlun/docs/assets/brand/logo-mark.svg" alt="" width="120"><br>
-  昆侖（Kunlun）
+  昆侖
 </h1>
 
 <h3>面向外匯與中國 A 股的模擬交易平台：Rust 服務、FIX 4.4 撮合模擬器，以及桌面交易端與經理人端 App。</h3>
@@ -32,7 +32,7 @@
 </div>
 
 > [!IMPORTANT]
-> **免責聲明。** 昆侖（Kunlun）僅供學習、研究與模擬使用。它的撮合引擎是模擬器：不連接任何券商或交易所，也不執行任何真實交易。它顯示的任何內容都不構成投資建議，價格、K 線與損益都可能延遲、錯誤或不完整。本軟體依 MIT 授權條款「依現狀」提供，不得用於管理他人資金或經營受監管業務，與任何交易所、資料提供者或金融機構（包括昆侖銀行〔Bank of Kunlun〕）均無關聯。請閱讀 [DISCLAIMER.zh-TW.md](DISCLAIMER.zh-TW.md)。
+> **免責聲明。** 昆侖僅供學習、研究與模擬使用。它的撮合引擎是模擬器：不連接任何券商或交易所，也不執行任何真實交易。它顯示的任何內容都不構成投資建議，價格、K 線與損益都可能延遲、錯誤或不完整。本軟體依 MIT 授權條款「依現狀」提供，不得用於管理他人資金或經營受監管業務，與任何交易所、資料提供者或金融機構（包括昆侖銀行〔Bank of Kunlun〕）均無關聯。請閱讀 [DISCLAIMER.zh-TW.md](DISCLAIMER.zh-TW.md)。
 
 ## ✨ 重點功能
 

@@ -7,7 +7,7 @@ translation_of = "site/content/downloads.md"
 source_sha = "878b6a540407"
 +++
 
-昆侖（Kunlun）的每個版本都發佈在 [GitHub Releases](https://github.com/fatfingererr/kunlun/releases/latest)，附有兩個 App 在 Windows（x86_64）、macOS（通用版，支援 Intel 與 Apple 晶片）與 Linux（x86_64，glibc 2.35 或更新）上的可攜式套件。每個套件都是一個壓縮檔：解壓縮到你可以寫入的資料夾，再從該處啟動程式。本網站不寫明任何版本；下方的連結永遠指向最新的發佈版本。
+昆侖的每個版本都發佈在 [GitHub Releases](https://github.com/fatfingererr/kunlun/releases/latest)，附有兩個 App 在 Windows（x86_64）、macOS（通用版，支援 Intel 與 Apple 晶片）與 Linux（x86_64，glibc 2.35 或更新）上的可攜式套件。每個套件都是一個壓縮檔：解壓縮到你可以寫入的資料夾，再從該處啟動程式。本網站不寫明任何版本；下方的連結永遠指向最新的發佈版本。
 
 <p class="actions"><a class="button primary" href="https://github.com/fatfingererr/kunlun/releases/latest" rel="noopener noreferrer">GitHub 上的最新發佈版本</a></p>
 
