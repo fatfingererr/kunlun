@@ -9,6 +9,9 @@ Every inline link and image `[text](target)` / `![alt](target)` and every refere
     (lower case, punctuation dropped, spaces to hyphens, repeats numbered -1, -2, ...), or an
     explicit `<a id="...">` / `<a name="...">` anchor.
 
+A link whose target starts with `@/` is a documentation-site internal link: it names a file below
+`site/content/`, which must exist; a `#fragment` of such a link is not checked.
+
 Links with a scheme (https:, mailto:, ...) are not fetched; this check never uses the network.
 
 Options:
@@ -36,6 +39,8 @@ HTML_ANCHOR_RE = re.compile(r"<a\s+[^>]*?(?:id|name)\s*=\s*\"([^\"]+)\"", re.IGN
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+SITE_LINK_PREFIX = "@/"
+SITE_CONTENT_DIR = "site/content"
 
 
 def slugify(heading):
@@ -126,6 +131,12 @@ def check(root, verbose):
                     external += 1
                     continue
                 checked += 1
+                if target.startswith(SITE_LINK_PREFIX):
+                    site_path = posixpath.normpath(unquote(target[len(SITE_LINK_PREFIX):].split("#", 1)[0].split("?", 1)[0]))
+                    resolved = posixpath.join(SITE_CONTENT_DIR, site_path)
+                    if site_path.startswith("..") or site_path.startswith("/") or resolved not in file_set:
+                        broken.append((md, number, target, f"no such file in {SITE_CONTENT_DIR}/"))
+                    continue
                 path_part, _, fragment = target.partition("#")
                 path_part = unquote(path_part.split("?", 1)[0])
                 fragment = unquote(fragment)

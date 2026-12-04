@@ -7,6 +7,13 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+### Added
+
+- Translation checks: `scripts/ci/check_translations.py` knows the `.zh-TW.md` suffix, requires a language bar that
+  lists every existing version of a document, and checks the wording of Traditional Chinese texts (Simplified-only
+  characters and the name 崑崙 are errors, Simplified-only words are warnings); `scripts/ci/check_links.py` resolves the
+  documentation site's `@/` links; unit tests for both are in `scripts/ci/tests/` and run in CI.
+
 ## [0.2.1] - 2026-12-04
 
 ### Added
