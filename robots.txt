@@ -1,0 +1,4 @@
+User-agent: *
+Disallow:
+Allow: /
+Sitemap: https://fatfingererr.github.io/kunlun/sitemap.xml
