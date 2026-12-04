@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="system-ui, 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Source Han Sans TC', sans-serif">
+<title>昆侖架構：三台機器</title>
+<desc>用戶端經 TLS 連到機器 A 上的閘道服務。機器 B 執行分發、帳戶、回報、系統、資料與部位服務；機器 C 執行訂單與行情服務。實線是委託與回報，虛線是行情與資料。</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0369a1"/></marker>
+<marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker>
+</defs>
+<rect width="1600" height="900" fill="#f8fafc"/>
+<rect x="40" y="90" width="250" height="170" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="165" y="132" text-anchor="middle" font-size="24" font-weight="700" fill="#0f172a">用戶端</text>
+<text x="165" y="168" text-anchor="middle" font-size="18" fill="#475569">昆侖交易終端</text>
+<text x="165" y="196" text-anchor="middle" font-size="18" fill="#475569">昆侖經理人</text>
+<text x="165" y="224" text-anchor="middle" font-size="18" fill="#475569">kunlun-cli</text>
+<rect x="330" y="60" width="270" height="230" rx="18" fill="#eef2f7" stroke="#cbd5e1" stroke-width="2"/>
+<text x="350" y="94" font-size="20" font-weight="700" fill="#0369a1">機器 A</text>
+<rect x="680" y="60" width="560" height="580" rx="18" fill="#eef2f7" stroke="#cbd5e1" stroke-width="2"/>
+<text x="700" y="94" font-size="20" font-weight="700" fill="#0369a1">機器 B</text>
+<rect x="1290" y="60" width="290" height="570" rx="18" fill="#eef2f7" stroke="#cbd5e1" stroke-width="2"/>
+<text x="1310" y="94" font-size="20" font-weight="700" fill="#0369a1">機器 C</text>
+<rect x="350" y="120" width="230" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="465.0" y="158" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">閘道服務</text>
+<text x="465.0" y="186" text-anchor="middle" font-size="16" fill="#475569">TLS 入口、行情</text>
+<text x="465.0" y="212" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-gateway</text>
+<rect x="700" y="120" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="820.0" y="158" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">分發服務</text>
+<text x="820.0" y="186" text-anchor="middle" font-size="16" fill="#475569">工作階段、委託上行</text>
+<text x="820.0" y="212" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-dispatch</text>
+<rect x="980" y="120" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="1100.0" y="158" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">帳戶服務</text>
+<text x="1100.0" y="186" text-anchor="middle" font-size="16" fill="#475569">風控、委託編號</text>
+<text x="1100.0" y="212" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-account</text>
+<rect x="700" y="300" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="820.0" y="338" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">回報服務</text>
+<text x="820.0" y="366" text-anchor="middle" font-size="16" fill="#475569">接收 FIX 4.4 回報</text>
+<text x="820.0" y="392" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-reply</text>
+<rect x="980" y="300" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="1100.0" y="338" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">系統服務</text>
+<text x="1100.0" y="366" text-anchor="middle" font-size="16" fill="#475569">協調、經理人後端</text>
+<text x="1100.0" y="392" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-system</text>
+<rect x="700" y="480" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="820.0" y="518" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">部位服務</text>
+<text x="820.0" y="546" text-anchor="middle" font-size="16" fill="#475569">部位與損益</text>
+<text x="820.0" y="572" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-position</text>
+<rect x="980" y="480" width="240" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="1100.0" y="518" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">資料服務</text>
+<text x="1100.0" y="546" text-anchor="middle" font-size="16" fill="#475569">資料庫存取</text>
+<text x="1100.0" y="572" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-data</text>
+<rect x="1310" y="120" width="250" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="1435.0" y="158" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">訂單服務</text>
+<text x="1435.0" y="186" text-anchor="middle" font-size="16" fill="#475569">模擬撮合</text>
+<text x="1435.0" y="212" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-order</text>
+<rect x="1310" y="480" width="250" height="110" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+<text x="1435.0" y="518" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">行情服務</text>
+<text x="1435.0" y="546" text-anchor="middle" font-size="16" fill="#475569">5 分鐘 K 線、交易日曆</text>
+<text x="1435.0" y="572" text-anchor="middle" font-size="13" font-family="ui-monospace, Consolas, monospace" fill="#475569">kunlun-quote</text>
+<polyline points="290,175 350,175" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="320" y="160" text-anchor="middle" font-size="15" fill="#0369a1">TLS</text>
+<polyline points="580,175 700,175" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<polyline points="940,175 980,175" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<polyline points="1220,175 1310,175" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="1265" y="160" text-anchor="middle" font-size="15" fill="#0369a1">委託</text>
+<polyline points="1380,230 1380,265 880,265 880,300" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="1160" y="256" text-anchor="middle" font-size="15" fill="#0369a1">回報</text>
+<polyline points="760,300 760,230" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<polyline points="820,410 820,480" fill="none" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="845" y="450" text-anchor="middle" font-size="15" fill="#0369a1">副本</text>
+<polyline points="1500,480 1500,230" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<text x="1527" y="360" text-anchor="middle" font-size="15" fill="#64748b">K 線</text>
+<polyline points="940,535 980,535" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<polyline points="1100,410 1100,480" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<polyline points="1380,590 1380,615 820,615 820,590" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<text x="1100" y="606" text-anchor="middle" font-size="15" fill="#64748b">K 線用於部位估值</text>
+<polyline points="1480,590 1480,740 465,740 465,230" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<text x="1000" y="732" text-anchor="middle" font-size="15" fill="#64748b">供閘道用戶端使用的 K 線</text>
+<line x1="40" y1="830" x2="120" y2="830" stroke="#0369a1" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="136" y="836" font-size="18" fill="#0f172a">委託與回報</text>
+<line x1="400" y1="830" x2="480" y2="830" stroke="#64748b" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrow-dashed)"/>
+<text x="496" y="836" font-size="18" fill="#0f172a">行情與資料</text>
+</svg>
