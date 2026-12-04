@@ -10,7 +10,7 @@
 #     scripts/utils/  operator helpers (tail-color.sh for colored log viewing)
 #     licenses/THIRD_PARTY_LICENSES.html  license texts of the Rust crates the binaries are built from
 #     .env.example  template of the per-host .env (host addresses and client secrets)
-#     README.md, LICENSE, NOTICE, DISCLAIMER.md, DISCLAIMER.zh-CN.md
+#     README.md, LICENSE, NOTICE, DISCLAIMER.md, DISCLAIMER.zh-CN.md, DISCLAIMER.zh-TW.md
 #   dist/kunlun-<version>-<target>.tar.gz (a Windows --target also produces .zip and requires zip)
 #
 # <version> comes from [workspace.package] in the root Cargo.toml; <target> is the rustc target triple.
@@ -138,7 +138,7 @@ cp -R deploy "$PKG_DIR/deploy"
 mkdir -p "$PKG_DIR/scripts"
 cp -R scripts/utils "$PKG_DIR/scripts/utils"
 chmod +x "$PKG_DIR"/scripts/utils/*.sh
-cp README.md LICENSE NOTICE DISCLAIMER.md DISCLAIMER.zh-CN.md .env.example "$PKG_DIR/"
+cp README.md LICENSE NOTICE DISCLAIMER.md DISCLAIMER.zh-CN.md DISCLAIMER.zh-TW.md .env.example "$PKG_DIR/"
 
 # License texts of the crates in the binaries
 mkdir -p "$PKG_DIR/licenses"
