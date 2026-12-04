@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="system-ui, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', sans-serif">
-<title>昆仑架构：三台机器</title>
-<desc>客户端经 TLS 连到机器 A 上的网关服务。机器 B 运行分发、账户、回报、系统、数据与仓位服务；机器 C 运行订单与行情服务。实线是委托与回报，虚线是行情与数据。</desc>
+<title>昆仑架构：三台主机</title>
+<desc>客户端经 TLS 连到网关主机上的网关服务。中台主机运行分发、账户、回报、系统、数据与仓位服务；交易主机运行订单与行情服务。实线是委托与回报，虚线是行情与数据。</desc>
 <defs>
 <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#38bdf8"/></marker>
 <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/></marker>
@@ -12,11 +12,11 @@
 <text x="165" y="196" text-anchor="middle" font-size="18" fill="#94a3b8">昆仑经理人</text>
 <text x="165" y="224" text-anchor="middle" font-size="18" fill="#94a3b8">kunlun-cli</text>
 <rect x="330" y="60" width="270" height="230" rx="18" fill="#111c33" stroke="#334155" stroke-width="2"/>
-<text x="350" y="94" font-size="20" font-weight="700" fill="#38bdf8">机器 A</text>
+<text x="350" y="94" font-size="20" font-weight="700" fill="#38bdf8">网关主机</text>
 <rect x="680" y="60" width="560" height="580" rx="18" fill="#111c33" stroke="#334155" stroke-width="2"/>
-<text x="700" y="94" font-size="20" font-weight="700" fill="#38bdf8">机器 B</text>
+<text x="700" y="94" font-size="20" font-weight="700" fill="#38bdf8">中台主机</text>
 <rect x="1290" y="60" width="290" height="570" rx="18" fill="#111c33" stroke="#334155" stroke-width="2"/>
-<text x="1310" y="94" font-size="20" font-weight="700" fill="#38bdf8">机器 C</text>
+<text x="1310" y="94" font-size="20" font-weight="700" fill="#38bdf8">交易主机</text>
 <rect x="350" y="120" width="230" height="110" rx="12" fill="#1e293b" stroke="#475569" stroke-width="2"/>
 <text x="465.0" y="158" text-anchor="middle" font-size="22" font-weight="700" fill="#e2e8f0">网关服务</text>
 <text x="465.0" y="186" text-anchor="middle" font-size="16" fill="#94a3b8">TLS 入口、行情</text>
