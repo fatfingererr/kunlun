@@ -49,7 +49,10 @@ struct Data {
 }
 
 impl Data {
-    fn start(dir: &Path, addr: &str) -> Self {
+    /// Starts kunlun-data and returns once its admin interface answers `/ready` with 200: its
+    /// database is connected and migrated, so a query that reads it (such as a fund's days) is
+    /// served from the first try.
+    async fn start(dir: &Path, addr: &str) -> Self {
         let mut cfg = kunlun_data::config::DataConfig::default();
         cfg.data.data_dir = dir.join("data");
         cfg.data.metrics_interval_ms = 0;
@@ -59,10 +62,20 @@ impl Data {
         cfg.ingest.allowed_peers = vec!["127.0.0.1".parse().unwrap()];
         cfg.admin.bind = free_addr();
         cfg.shutdown.grace_ms = 2_000;
+        let admin: SocketAddr = cfg.admin.bind.parse().unwrap();
         let (stop, rx) = oneshot::channel::<()>();
         let handle = tokio::spawn(kunlun_data::app::run(cfg, async move {
             let _ = rx.await;
         }));
+        let deadline = tokio::time::Instant::now() + WAIT;
+        while ready_status(admin).await != Some(200) {
+            assert!(!handle.is_finished(), "kunlun-data stopped while starting");
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "kunlun-data was not ready in time"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         Self { stop, handle }
     }
 
@@ -70,6 +83,23 @@ impl Data {
         let _ = self.stop.send(());
         let _ = tokio::time::timeout(WAIT, self.handle).await;
     }
+}
+
+/// The status code of `GET /ready` on kunlun-data's admin interface at `admin`; `None` while it
+/// cannot be reached or does not answer.
+async fn ready_status(admin: SocketAddr) -> Option<u16> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut s = tokio::net::TcpStream::connect(admin).await.ok()?;
+    s.write_all(b"GET /ready HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .await
+        .ok()?;
+    let mut out = Vec::new();
+    tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut out))
+        .await
+        .ok()?
+        .ok()?;
+    String::from_utf8_lossy(&out).split_whitespace().nth(1)?.parse().ok()
 }
 
 /// kunlun-system with its store on `data_addr`, the manager listener on a free port and the
@@ -133,7 +163,7 @@ fn store_mode_is(e: &ManagerEvent, mode: StoreMode) -> bool {
 async fn through_the_gateway_into_kunlun_system_and_kunlun_data() {
     let dir = tempfile::tempdir().unwrap();
     let data_addr = free_addr();
-    let data = Data::start(dir.path(), &data_addr);
+    let data = Data::start(dir.path(), &data_addr).await;
     let sys = start_system(dir.path(), &data_addr).await;
 
     let dev = generate_dev_certificate(&["localhost".into(), "127.0.0.1".into()]).unwrap();
@@ -339,7 +369,7 @@ impl PortForwarder {
 async fn through_a_backup_port_and_resumed_on_the_next_one() {
     let dir = tempfile::tempdir().unwrap();
     let data_addr = free_addr();
-    let data = Data::start(dir.path(), &data_addr);
+    let data = Data::start(dir.path(), &data_addr).await;
     let sys = start_system(dir.path(), &data_addr).await;
 
     let dev = generate_dev_certificate(&["localhost".into(), "127.0.0.1".into()]).unwrap();
@@ -407,7 +437,7 @@ async fn through_a_backup_port_and_resumed_on_the_next_one() {
 async fn a_write_waits_for_kunlun_data_and_completes_when_it_returns() {
     let dir = tempfile::tempdir().unwrap();
     let data_addr = free_addr();
-    let data = Data::start(dir.path(), &data_addr);
+    let data = Data::start(dir.path(), &data_addr).await;
     let sys = start_system(dir.path(), &data_addr).await;
     let endpoint = Endpoint::Direct {
         addr: sys.manager_addr.unwrap().to_string(),
@@ -462,7 +492,7 @@ async fn a_write_waits_for_kunlun_data_and_completes_when_it_returns() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
-    let data = Data::start(dir.path(), &data_addr);
+    let data = Data::start(dir.path(), &data_addr).await;
     let answer = tokio::time::timeout(WAIT, write).await.unwrap().unwrap().unwrap();
     assert_eq!(answer.result["account"]["full_account"], "B0020000001");
     assert!(answer.attempts >= 3, "{}", answer.attempts);
