@@ -43,6 +43,14 @@ added one to `.env` on purpose (see `KUNLUN_PASSWORD` below).
    `.env` has one, are filled in from `.env`. Enter your password if it is empty and click **Log in**.
    The line under the panel says what the App is for; its **Disclaimer** link (`免责声明`) opens the
    About window with the whole disclaimer.
+4. **Remember account and password** (`记住账号与密码`) under the password: ticked, a successful
+   login saves its account and password in `.env` next to the executable (`KUNLUN_ACCOUNT`,
+   `KUNLUN_PASSWORD`; the file is created when there is none), so the next start fills both in.
+   The password is stored in **plain text**: anyone who can read that file can log in, so tick it
+   only on your own computer. Unticked, the next successful login removes the saved password and
+   keeps the account. A failed login saves nothing. The box starts ticked when `.env` holds a
+   password, and is disabled when the App reads its settings from a `.env` it does not write (one
+   named by `--env-file` or `KUNLUN_ENV_FILE`, or one in the working directory).
 
 The server and the CA certificate are not set in the login panel: the App takes them from
 `connection.env` and `certs/ca.pem` (see [Connection settings](#connection-settings-connectionenv)).
@@ -65,10 +73,10 @@ asks you to contact your operator names the log file (`日志：…`) to send al
 | `无法验证服务器证书：CA 证书与服务器不符，或服务器证书已过期。请联系管理员。` | The server's certificate does not match your CA certificate, or has expired. It shows when you click **Log in** (the quiet update check at start does not show it); **Log in** and **Check for updates** then pause for 20 seconds and count down, so that repeated tries do not get your computer blocked by the server |
 | `无法连接服务器 <address>（含备用端口 8889,8890）。…` | Nothing answered at the address or its backup ports. Check the network (for example a VPN or similar network) and try again |
 
-You receive your password from your operator through a separate channel. The App never stores a
-password it was given in the login panel. A password in `.env` is kept there in plain text: anyone who
-can read the folder can log in with it, so add one only on your own computer or for testing, and do
-not pass such a folder on.
+You receive your password from your operator through a separate channel. The App stores a password
+typed in the login panel only when **Remember account and password** is ticked (see [Start](#start)). A
+password in `.env` is kept there in plain text: anyone who can read the folder can log in with it, so
+keep one only on your own computer or for testing, and do not pass such a folder on.
 
 ### Windows SmartScreen
 
@@ -1213,8 +1221,8 @@ Things to know:
 
 | Key | Meaning | Default |
 |---|---|---|
-| `KUNLUN_ACCOUNT` | Account shown in the login panel: 4-character fund code followed by the 7-digit account number | none |
-| `KUNLUN_PASSWORD` | Password filled into the login panel, in plain text; wrap it in double quotes, writing `\"`, `\\` and `\$` for `"`, `\` and `$` | none |
+| `KUNLUN_ACCOUNT` | Account shown in the login panel: 4-character fund code followed by the 7-digit account number; **Remember account and password** saves it here | none |
+| `KUNLUN_PASSWORD` | Password filled into the login panel, in plain text; wrap it in double quotes, writing `\"`, `\\` and `\$` for `"`, `\` and `$`; **Remember account and password** saves it here and clears it again (see [Start](#start)) | none |
 | `KUNLUN_GUI_LANG` | Interface language: `en` or `zh-CN` (Simplified Chinese); **Settings** > **Language** in the top-right corner switches it and saves the choice here | `en` |
 | `KUNLUN_GUI_TZ` | Time zone for displayed times, IANA name such as `Asia/Shanghai` or `UTC` | `Asia/Shanghai` |
 | `KUNLUN_GUI_BAR_CACHE_SYMBOLS` | Symbols whose bars of closed days the chart keeps in memory while logged in, so that switching back to a symbol reads only the days not kept (usually the current day); 0 keeps none; 0 to 1000 | `100` |

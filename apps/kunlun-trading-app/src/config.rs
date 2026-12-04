@@ -40,8 +40,8 @@
 //!
 //! | Key | Meaning | Default |
 //! |---|---|---|
-//! | `KUNLUN_ACCOUNT` | account to prefill | none |
-//! | `KUNLUN_PASSWORD` | password to prefill, taken verbatim (plain text, so meant for a personal or test setup) | none |
+//! | `KUNLUN_ACCOUNT` | account to prefill; "Remember account and password" on the login card saves it here (see below) | none |
+//! | `KUNLUN_PASSWORD` | password to prefill, taken verbatim (plain text, so meant for a personal or test setup); "Remember account and password" saves it here and clears it again (see below) | none |
 //! | `KUNLUN_GUI_LANG` | initial language: `en` or `zh-CN` (Simplified Chinese); the settings menu in the status bar switches it at run time and saves it here (see below) | `en` |
 //! | `KUNLUN_GUI_TZ` | IANA time zone for display | `Asia/Shanghai` |
 //! | `KUNLUN_GUI_BARS_RETRY_S` | longest time in seconds between two tries to load the chart's bars while they cannot be loaded (the tries start 1 s apart, each wait 1.3 times the last), and the least time between two reloads for missing bars, 1 to 3600 | `60` |
@@ -62,12 +62,19 @@
 //!
 //! A value that is not valid is noted as a warning and the default is used.
 //!
-//! The App writes one key back: a language picked in the settings menu is saved as
-//! `KUNLUN_GUI_LANG` ([`EnvStore`]). It changes only that line of the `.env` next to the
-//! executable; when no `.env` was loaded at all, it creates one there holding only that key. A
-//! `.env` named by `--env-file` or `$KUNLUN_ENV_FILE`, or found in the working directory, is never
-//! written: the language then changes at run time only. Everything else is read only; the chart's
-//! header and its volume profile parameters change the view at run time only.
+//! The App writes some keys back ([`EnvStore`]):
+//!
+//! - a language picked in the settings menu is saved as `KUNLUN_GUI_LANG`;
+//! - after a successful login with "Remember account and password" ticked on the login card, the
+//!   account and password of that login are saved as `KUNLUN_ACCOUNT` and `KUNLUN_PASSWORD` (the
+//!   password in plain text); after one with the box unticked, a saved `KUNLUN_PASSWORD` is cleared
+//!   and the account stays. The box starts ticked when the settings gave a password.
+//!
+//! Only those lines of the `.env` next to the executable change; when no `.env` was loaded at all,
+//! the App creates one there holding only the keys it saves. A `.env` named by `--env-file` or
+//! `$KUNLUN_ENV_FILE`, or found in the working directory, is never written: the language then
+//! changes at run time only, and the login card cannot remember a login. Everything else is read
+//! only; the chart's header and its volume profile parameters change the view at run time only.
 //!
 //! Installing an update merges the `.env` next to the executable, when there is one, with the new
 //! version's `.env.example` ([`crate::update::envmerge::merge`]): the keys the new version brings
@@ -169,10 +176,18 @@ pub const USAGE: &str = concat!(
 /// The key a language picked in the settings menu is saved as.
 pub const LANG_KEY: &str = "KUNLUN_GUI_LANG";
 
-/// Comment lines at the top of a `.env` created to save the language.
+/// The key of the account to prefill, which the login card saves when it remembers a login.
+pub const ACCOUNT_KEY: &str = "KUNLUN_ACCOUNT";
+
+/// The key of the password to prefill, which the login card saves when it remembers a login and
+/// clears when it no longer does.
+pub const PASSWORD_KEY: &str = "KUNLUN_PASSWORD";
+
+/// Comment lines at the top of a `.env` the App creates to save a setting.
 const CREATED_ENV_HEADER: &str =
     "# kunlun-trading-app settings; README.md explains every key and .env.example lists them.\n\
-# The language picked in the settings menu is saved here.\n";
+# The App saves here the language picked in the settings menu and, while the login card\n\
+# remembers a login, its account and password (in plain text).\n";
 
 /// Parsed command line.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -394,7 +409,8 @@ pub fn exe_dir() -> Option<PathBuf> {
         .and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
-/// Where the keys the App writes back are saved.
+/// Where the keys the App writes back are saved: the language picked in the settings menu, and the
+/// account and password the login card remembers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvStore {
     /// The keys are changed in this `.env`, the one next to the executable
@@ -445,6 +461,11 @@ impl EnvStore {
     /// Saves `lang` as `KUNLUN_GUI_LANG` ([`EnvStore::save_keys`]).
     pub fn save(&mut self, lang: Lang) -> EnvSave {
         self.save_keys(&[(LANG_KEY, lang.tag())])
+    }
+
+    /// Whether keys can be saved at all: `false` when values hold at run time only.
+    pub fn can_save(&self) -> bool {
+        !matches!(self, EnvStore::RuntimeOnly(_))
     }
 
     /// Sets every `(key, value)` of `pairs` in one write. A `.env` created here becomes the file
@@ -500,6 +521,11 @@ fn changed_or_not(changed: bool) -> &'static str {
 pub struct PresetPassword(String);
 
 impl PresetPassword {
+    /// A password to prefill.
+    pub fn new(password: impl Into<String>) -> Self {
+        Self(password.into())
+    }
+
     /// The password; empty when none is configured.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -1530,6 +1556,34 @@ mod tests {
             AppConfig::from_lookup(|_| None, ConnectionConfig::defaults_in(cwd)).env_store,
             EnvStore::RuntimeOnly(_)
         ));
+    }
+
+    #[test]
+    fn several_keys_are_saved_together_into_a_created_env() {
+        use kunlun_common::config::env::parse_dotenv;
+
+        let dir = tempfile::tempdir().unwrap();
+        let env = dir.path().join(".env");
+        let mut store = EnvStore::Create(env.clone());
+        assert!(store.can_save());
+        assert_eq!(
+            store.save_keys(&[(ACCOUNT_KEY, "A0010000002"), (PASSWORD_KEY, "pw #2")]),
+            EnvSave::Saved {
+                path: env.clone(),
+                how: "created"
+            }
+        );
+        let created = std::fs::read_to_string(&env).unwrap();
+        assert!(created.starts_with("# kunlun-trading-app settings"), "{created}");
+        assert_eq!(
+            parse_dotenv(&created, "t").unwrap(),
+            vec![
+                ("KUNLUN_ACCOUNT".to_string(), "A0010000002".to_string()),
+                ("KUNLUN_PASSWORD".to_string(), "pw #2".to_string())
+            ]
+        );
+        assert_eq!(store, EnvStore::EnvFile(env));
+        assert!(!EnvStore::RuntimeOnly("the .env is named by --env-file").can_save());
     }
 
     #[test]

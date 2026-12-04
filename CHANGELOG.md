@@ -7,6 +7,12 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+### Added
+
+- Trading App: **Remember account and password** (`记住账号与密码`) on the login panel. Ticked, a successful login
+  saves its account and password in the `.env` next to the executable (the password in plain text); unticked, the
+  next successful login removes the saved password. A failed login saves nothing.
+
 ### Fixed
 
 - Trading App: a CA certificate that does not fit the server no longer pauses the login with a countdown as soon as the

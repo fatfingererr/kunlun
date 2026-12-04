@@ -1,6 +1,8 @@
 //! Login screen: while logged out the window shows, below the status bar, one block in its
 //! middle ([`screen`]): the logo and the App's name above a card with the form ([`show`]). The form
-//! has the account, with live validation, and the masked password. The server, its backup ports and
+//! has the account, with live validation, the masked password, and "Remember account and
+//! password", which a successful login applies to the `.env` next to the executable
+//! ([`crate::config::EnvStore`]); the box is disabled, saying why, where that file cannot be written. The server, its backup ports and
 //! the CA certificate come from the connection settings ([`crate::config::ConnectionConfig`]); the
 //! card does not show them (the status bar's light and the About window do, read only).
 //!
@@ -27,7 +29,7 @@
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use egui::{Align, Button, Frame, Grid, Label, Layout, Rect, RichText, ScrollArea, TextEdit, Ui, UiBuilder};
+use egui::{Align, Button, Checkbox, Frame, Grid, Label, Layout, Rect, RichText, ScrollArea, TextEdit, Ui, UiBuilder};
 use kunlun_client::{ClientError, Lang};
 use kunlun_common::tls_inspect::InspectError;
 
@@ -281,6 +283,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
         ui.add_space(8.0);
     }
 
+    let can_remember = app.cfg.env_store.can_save();
     let form = &mut app.login;
     let account = parse_account(&form.account);
     let mut submit = false;
@@ -310,6 +313,15 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             );
             if pw.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 submit = true;
+            }
+            ui.end_row();
+
+            ui.label("");
+            let remember = ui.add_enabled(can_remember, Checkbox::new(&mut form.remember, t.login_remember));
+            if can_remember {
+                remember.on_hover_text(t.login_remember_hint);
+            } else {
+                remember.on_disabled_hover_text(t.login_remember_unavailable);
             }
             ui.end_row();
         });

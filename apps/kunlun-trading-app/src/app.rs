@@ -237,7 +237,7 @@ use kunlun_client::{
 use crate::bridge::{
     repaint_waker, LoginRequest, PendingBars, PendingFills, PendingInstruments, PendingLogin, Session,
 };
-use crate::config::{ports_text, AppConfig, EnvSave};
+use crate::config::{ports_text, AppConfig, EnvSave, PresetPassword, ACCOUNT_KEY, PASSWORD_KEY};
 use crate::i18n::{texts, Texts};
 use crate::logging::SharedLog;
 use crate::model::amend::{amend_terms, AmendStage, AmendStep, ClientAmend};
@@ -300,17 +300,30 @@ pub(crate) enum Conn {
     Active(Session),
 }
 
-/// Login form state: the account and password typed, the outcome of the last login and the pause
-/// after a certificate failure. The password lives here only until it is handed to the login
-/// thread; a password from `.env` is put back after a failed login, a cancelled one, or a logout.
+/// Login form state: the account and password typed, whether a successful login is remembered in
+/// `.env`, the outcome of the last login and the pause after a certificate failure. The password
+/// lives here only until it is handed to the login thread; a password from `.env` is put back after
+/// a failed login, a cancelled one, or a logout.
 #[derive(Default)]
 pub(crate) struct LoginForm {
     pub account: String,
     pub password: String,
+    /// "Remember account and password": a successful login saves its account and password in
+    /// `.env`; unticked, it clears a saved password ([`CredentialsSave`])
+    pub remember: bool,
     pub error: Option<ClientError>,
     /// Until when (unix microseconds) logins and update checks pause after the server certificate
     /// could not be verified; 0 for no pause
     pub cooldown_until_us: u64,
+}
+
+/// What a login that succeeds does with the account and password saved in `.env`, decided when it
+/// starts from [`LoginForm::remember`].
+pub(crate) enum CredentialsSave {
+    /// Save this account and password (`KUNLUN_ACCOUNT`, `KUNLUN_PASSWORD`)
+    Remember { account: String, password: PresetPassword },
+    /// Clear a saved password; the account stays
+    Forget,
 }
 
 /// Result of the last send from a form.
@@ -533,6 +546,8 @@ pub struct TradingApp {
     /// screen's maintenance notice, in memory only
     pub(crate) announcements: Announcements,
     pub(crate) login: LoginForm,
+    /// What the running login does with the saved account and password when it succeeds
+    credentials_save: Option<CredentialsSave>,
     pub(crate) order_form: OrderForm,
     pub(crate) order_feedback: Option<Feedback>,
     pub(crate) replace_form: ReplaceForm,
@@ -675,6 +690,7 @@ impl TradingApp {
         let login = LoginForm {
             account: cfg.account.clone(),
             password: cfg.password.as_str().to_string(),
+            remember: cfg.password.is_set() && cfg.env_store.can_save(),
             ..LoginForm::default()
         };
         let launcher = default_launcher(cfg.env_file_var.clone());
@@ -693,6 +709,7 @@ impl TradingApp {
             notices: Notices::default(),
             announcements: Announcements::default(),
             login,
+            credentials_save: None,
             order_form: OrderForm::default(),
             order_feedback: None,
             replace_form: ReplaceForm::default(),
@@ -986,12 +1003,23 @@ impl TradingApp {
         let Some(ca) = c.ca.usable_path().map(PathBuf::from) else {
             return;
         };
+        let password = std::mem::take(&mut self.login.password);
+        // Decided as the login starts and applied only when it succeeds, so a rejected password
+        // is never saved.
+        let save = if self.login.remember {
+            CredentialsSave::Remember {
+                account: account.to_string(),
+                password: PresetPassword::new(password.clone()),
+            }
+        } else {
+            CredentialsSave::Forget
+        };
         let req = LoginRequest {
             addr: c.addr.clone(),
             backup_ports: c.backup_ports.clone(),
             trust: TrustAnchor::CaPemFile(ca.clone()),
             account,
-            password: std::mem::take(&mut self.login.password),
+            password,
         };
         tracing::info!(
             "gui.app: login.start addr={} backup_ports={} account={account} ca=\"{}\"",
@@ -1002,6 +1030,7 @@ impl TradingApp {
         match PendingLogin::start(req, self.waker.clone()) {
             Ok(p) => {
                 self.conn = Conn::Connecting(p);
+                self.credentials_save = Some(save);
             }
             Err(e) => {
                 tracing::error!("gui.app: login.thread.failed err=\"{e}\"");
@@ -1235,13 +1264,55 @@ impl TradingApp {
                 self.keep_market_data_for(&server);
                 self.load_columns(session.account().map(|a| a.to_string()));
                 self.conn = Conn::Active(session);
+                if let Some(save) = self.credentials_save.take() {
+                    self.save_credentials(save);
+                }
             }
             Some(Err(e)) => {
                 tracing::warn!("gui.app: login.failed err=\"{e}\"");
+                self.credentials_save = None;
                 self.set_login_error(e);
                 self.conn = Conn::Idle;
                 self.refill_password();
             }
+        }
+    }
+
+    /// Applies what a successful login does with the saved account and password: remembers them,
+    /// or clears a saved password. The settings in memory follow what was saved, so the password
+    /// put back after a logout is the one now in `.env`. The password never reaches the log.
+    fn save_credentials(&mut self, save: CredentialsSave) {
+        let (what, pairs) = match &save {
+            CredentialsSave::Remember { account, password } => (
+                "remember",
+                vec![(ACCOUNT_KEY, account.as_str()), (PASSWORD_KEY, password.as_str())],
+            ),
+            // Nothing saved, nothing to clear.
+            CredentialsSave::Forget if !self.cfg.password.is_set() => return,
+            CredentialsSave::Forget => ("forget", vec![(PASSWORD_KEY, "")]),
+        };
+        match self.cfg.env_store.save_keys(&pairs) {
+            EnvSave::Saved { path, how } => {
+                tracing::info!(
+                    "gui.app: credentials.saved what={what} account={} how={how} path=\"{}\"",
+                    self.login.account.trim(),
+                    path.display()
+                );
+                match save {
+                    CredentialsSave::Remember { account, password } => {
+                        self.cfg.account = account;
+                        self.cfg.password = password;
+                    }
+                    CredentialsSave::Forget => self.cfg.password = PresetPassword::default(),
+                }
+            }
+            EnvSave::Skipped(reason) => {
+                tracing::info!("gui.app: credentials.not_saved what={what} reason=\"{reason}\"");
+            }
+            EnvSave::Failed { path, error } => tracing::warn!(
+                "gui.app: credentials.save_failed what={what} path=\"{}\" err=\"{error}\"",
+                path.display()
+            ),
         }
     }
 

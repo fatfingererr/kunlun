@@ -9603,3 +9603,87 @@ fn the_columns_hidden_are_kept_for_each_account_for_its_next_login() {
     app.save_columns();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
 }
+
+#[test]
+fn a_remembered_login_saves_its_account_and_password_and_an_unticked_one_clears_the_password() {
+    use kunlun_client::ConnState;
+
+    use crate::config::EnvStore;
+    use crate::update::envmerge::value_of;
+
+    let gw = start_gateway();
+    let dir = tempfile::tempdir().unwrap();
+    let ca_file = dir.path().join("ca.pem");
+    std::fs::write(&ca_file, &gw.ca_pem).unwrap();
+    let env = dir.path().join(".env");
+    let before = "# mine\nKUNLUN_GUI_LANG=zh-CN\n";
+    std::fs::write(&env, before).unwrap();
+    let ctx = egui::Context::default();
+    let mut app = login_app(&ctx, dir.path(), &gw.addr, &ca_file, &[], None);
+    app.cfg.env_store = EnvStore::EnvFile(env.clone());
+    assert!(!app.login.remember, "unticked while the settings give no password");
+    assert!(frame_texts(&ctx, &mut app).contains(&"记住账号与密码".to_string()));
+
+    // A rejected password is never saved.
+    app.login.remember = true;
+    app.login.password = "wrong".into();
+    app.start_login();
+    wait_until(&mut app, "the rejected login", |a| {
+        matches!(a.conn, Conn::Idle) && a.login.error.is_some()
+    });
+    assert_eq!(std::fs::read_to_string(&env).unwrap(), before);
+
+    // A successful login with the box ticked saves both; other lines stay.
+    app.login.password = PASSWORD.into();
+    app.start_login();
+    wait_until(&mut app, "the login", |a| {
+        a.session().is_some_and(|s| s.state() == ConnState::LoggedIn)
+    });
+    let text = std::fs::read_to_string(&env).unwrap();
+    assert!(text.starts_with(before), "{text}");
+    assert_eq!(
+        (
+            value_of(&text, "KUNLUN_ACCOUNT").as_deref(),
+            value_of(&text, "KUNLUN_PASSWORD").as_deref()
+        ),
+        (Some(ACCOUNT), Some(PASSWORD))
+    );
+    assert_eq!(
+        (app.cfg.account.as_str(), app.cfg.password.as_str()),
+        (ACCOUNT, PASSWORD)
+    );
+    app.logout();
+    assert_eq!(
+        app.login.password, PASSWORD,
+        "the saved password is put back after a logout"
+    );
+
+    // Unticked, the next successful login clears the saved password and keeps the account.
+    app.login.remember = false;
+    app.start_login();
+    wait_until(&mut app, "the second login", |a| {
+        a.session().is_some_and(|s| s.state() == ConnState::LoggedIn)
+    });
+    let text = std::fs::read_to_string(&env).unwrap();
+    assert_eq!(
+        (
+            value_of(&text, "KUNLUN_ACCOUNT").as_deref(),
+            value_of(&text, "KUNLUN_PASSWORD").as_deref()
+        ),
+        (Some(ACCOUNT), Some(""))
+    );
+    assert!(!app.cfg.password.is_set());
+    app.logout();
+    assert!(app.login.password.is_empty(), "no saved password to put back");
+
+    // Where the settings cannot be written, the box starts unticked and nothing is created.
+    let other = tempfile::tempdir().unwrap();
+    let mut app = login_app(&ctx, other.path(), &gw.addr, &ca_file, &[], None);
+    assert!(!app.cfg.env_store.can_save() && !app.login.remember);
+    app.login.remember = true;
+    app.start_login();
+    wait_until(&mut app, "the login without a .env", |a| {
+        a.session().is_some_and(|s| s.state() == ConnState::LoggedIn)
+    });
+    assert!(!other.path().join(".env").exists());
+}
