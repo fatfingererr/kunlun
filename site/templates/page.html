@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="layout">
+  <main id="main" class="content" data-pagefind-body>
+    <article>
+      <h1>{{ page.title }}</h1>
+      {{ page.content | safe }}
+    </article>
+  </main>
+  {%- set show_toc = true %}{% if page.extra.toc is defined and page.extra.toc == false %}{% set show_toc = false %}{% endif %}
+  {%- if page.toc and show_toc %}
+  <aside class="toc" aria-label="{{ trans(key="on_this_page", lang=lang) }}" data-pagefind-ignore>
+    <p class="toc-title">{{ trans(key="on_this_page", lang=lang) }}</p>
+    <ul>
+      {%- for h in page.toc %}
+      <li><a href="#{{ h.id }}">{{ h.title | safe }}</a>
+        {%- if h.children %}
+        <ul>{% for h2 in h.children %}<li><a href="#{{ h2.id }}">{{ h2.title | safe }}</a></li>{% endfor %}</ul>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+  </aside>
+  {%- endif %}
+</div>
+{% endblock %}

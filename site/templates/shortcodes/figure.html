@@ -1,0 +1,47 @@
+{#- figure(id, alt, caption, hero): a screenshot, picture or diagram from the media catalog (media-catalog.toml),
+    shown from the docs branch (assets/) when media-manifest.json lists the file, otherwise as a placeholder.
+    Files of the language variant of the page win over the English ones; the light and dark variants are both
+    written and the style sheet shows the one of the active theme. Figures of charts add the "simulated data" note. -#}
+{%- set catalog = load_data(path="media-catalog.toml", format="toml") -%}
+{%- set manifest = load_data(path="data/media-manifest.json", required=false) -%}
+{%- set item = catalog[id] -%}
+{%- set base = config.base_url -%}
+{%- set langs_try = ["en"] -%}
+{%- if lang == "zh-cn" -%}{%- set langs_try = ["zh-cn", "en"] -%}{%- endif -%}
+{%- set_global found_light = "" -%}
+{%- set_global found_dark = "" -%}
+{%- if item -%}
+  {%- for l in langs_try -%}
+    {%- set cand_light = item.file | replace(from="{theme}", to="light") | replace(from="{lang}", to=l) -%}
+    {%- set cand_dark = item.file | replace(from="{theme}", to="dark") | replace(from="{lang}", to=l) -%}
+    {%- if found_light == "" and manifest and manifest.files[cand_light] -%}{%- set_global found_light = cand_light -%}{%- endif -%}
+    {%- if found_dark == "" and manifest and manifest.files[cand_dark] -%}{%- set_global found_dark = cand_dark -%}{%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- set note = "" -%}
+{%- if item and item.simulated -%}{%- set note = " " ~ trans(key="simulated_data", lang=lang) -%}{%- endif -%}
+{%- if item and (found_light != "" or found_dark != "") %}
+<figure class="media" data-media="{{ id }}">
+  {%- if found_light != "" and found_dark != "" and found_light != found_dark %}
+  <img class="theme-light" src="{{ base | safe }}/assets/{{ found_light }}" alt="{{ alt }}" width="{{ item.width }}" height="{{ item.height }}" loading="{% if hero %}eager{% else %}lazy{% endif %}" decoding="async">
+  <img class="theme-dark" src="{{ base | safe }}/assets/{{ found_dark }}" alt="{{ alt }}" width="{{ item.width }}" height="{{ item.height }}" loading="{% if hero %}eager{% else %}lazy{% endif %}" decoding="async">
+  {%- else %}
+  {%- set only = found_light %}{% if only == "" %}{% set only = found_dark %}{% endif %}
+  <img src="{{ base | safe }}/assets/{{ only }}" alt="{{ alt }}" width="{{ item.width }}" height="{{ item.height }}" loading="{% if hero %}eager{% else %}lazy{% endif %}" decoding="async">
+  {%- endif %}
+  {%- if caption %}
+  <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ caption }}{{ note }}</figcaption>
+  {%- endif %}
+</figure>
+{%- else %}
+<figure class="media-missing" data-media="{{ id }}">
+  {%- if item %}
+  {%- set w = item.width | default(value=16) %}{% set h = item.height | default(value=9) %}
+  {%- if item.kind == "diagram" %}{% set pending = trans(key="media_diagram_pending", lang=lang) %}{% else %}{% set pending = trans(key="media_screenshot_pending", lang=lang) %}{% endif %}
+  <div class="ph" role="img" aria-label="{{ pending }}"><svg viewBox="0 0 {{ w }} {{ h }}" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="{{ w - 2 }}" height="{{ h - 2 }}" class="ph-box"/></svg><span>{{ pending }}</span></div>
+  <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ pending }}{% if caption %} · {{ caption }}{{ note }}{% endif %}</figcaption>
+  {%- else %}
+  <div class="ph" role="img" aria-label="{{ id }}"><svg viewBox="0 0 16 9" preserveAspectRatio="none" aria-hidden="true"><rect x="0.1" y="0.1" width="15.8" height="8.8" class="ph-box"/></svg><span>{{ id }}</span></div>
+  {%- endif %}
+</figure>
+{%- endif %}

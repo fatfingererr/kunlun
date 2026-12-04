@@ -1,0 +1,49 @@
+{#- The home page of each language: hero, download buttons, feature cards and the disclaimer. The words come from the
+    front matter of _index.md (translated per language) and from the UI strings. -#}
+{% extends "base.html" %}
+{% block body %}
+<main id="main" class="home" data-pagefind-body>
+  <section class="hero">
+    <div class="hero-text">
+      <h1>{{ section.extra.hero_title | default(value=config.title) }}</h1>
+      <p class="lead">{{ section.extra.hero_lead | default(value="") }}</p>
+      <p class="actions">
+        <a class="button primary" href="{{ get_url(path=prefix ~ "downloads/", trailing_slash=true) }}">{{ trans(key="home_download", lang=lang) }}</a>
+        <a class="button" href="{{ get_url(path=prefix ~ "getting-started/", trailing_slash=true) }}">{{ trans(key="home_get_started", lang=lang) }}</a>
+        <a class="button ghost" href="{{ get_url(path=prefix ~ "gallery/", trailing_slash=true) }}">{{ trans(key="home_gallery", lang=lang) }}</a>
+      </p>
+      <p class="platforms">
+        <a href="{{ config.extra.releases_latest }}" rel="noopener noreferrer">{{ trans(key="platform_windows", lang=lang) }}</a>
+        <a href="{{ config.extra.releases_latest }}" rel="noopener noreferrer">{{ trans(key="platform_macos", lang=lang) }}</a>
+        <a href="{{ config.extra.releases_latest }}" rel="noopener noreferrer">{{ trans(key="platform_linux", lang=lang) }}</a>
+      </p>
+      <p class="note">{{ trans(key="home_download_note", lang=lang) }}</p>
+    </div>
+    <div class="hero-media">
+      {%- set id = "T01" %}{% set alt = section.extra.hero_alt | default(value="") %}{% set caption = section.extra.hero_caption | default(value="") %}{% set hero = true %}
+      {%- include "shortcodes/figure.html" %}
+    </div>
+  </section>
+
+  {%- if section.extra.disclaimer %}
+  <aside class="banner banner-warning disclaimer-banner" role="note">
+    <p><strong>{{ trans(key="home_disclaimer_title", lang=lang) }}.</strong> {{ section.extra.disclaimer }} <a href="{{ get_url(path=prefix ~ "about/disclaimer/", trailing_slash=true) }}">{{ trans(key="footer_disclaimer_link", lang=lang) }}</a></p>
+  </aside>
+  {%- endif %}
+
+  {%- if section.extra.cards %}
+  <section class="cards-section">
+    <h2>{{ trans(key="home_features_title", lang=lang) }}</h2>
+    <div class="cards">
+      {%- for c in section.extra.cards %}
+      <a class="card" href="{{ get_url(path=prefix ~ c.to ~ "/", trailing_slash=true) }}">
+        <h3>{{ c.title }}</h3>
+        <p>{{ c.text }}</p>
+      </a>
+      {%- endfor %}
+    </div>
+  </section>
+  {%- endif %}
+  <div class="home-body">{{ section.content | safe }}</div>
+</main>
+{% endblock %}

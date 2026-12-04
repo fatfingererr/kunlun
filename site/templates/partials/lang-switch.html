@@ -1,0 +1,14 @@
+{#- The language links stay on the same page: the translation of this page when there is one, otherwise the
+    index page of that language for the kind of page (reference and the changelog, operations) or its home page. -#}
+<ul class="lang-switch" aria-label="{{ trans(key="language_label", lang=lang) }}">
+  {%- for code, name in config.extra.lang_names %}
+    {%- set_global found = "" %}
+    {%- for t in tr %}{% if t.lang == code %}{% set_global found = t.permalink %}{% endif %}{% endfor %}
+    {%- if found == "" %}
+      {%- if rel is starting_with("reference/") or rel == "changelog.md" %}{% set_global found = get_url(path=config.extra.lang_prefix[code] ~ "reference/", trailing_slash=true) %}
+      {%- elif rel is starting_with("operations/") %}{% set_global found = get_url(path=config.extra.lang_prefix[code] ~ "operations/", trailing_slash=true) %}
+      {%- else %}{% set_global found = get_url(path=config.extra.lang_prefix[code], trailing_slash=true) %}{% endif %}
+    {%- endif %}
+  <li><a href="{{ found | safe }}" lang="{{ config.extra.html_lang[code] }}" hreflang="{{ config.extra.html_lang[code] }}" data-lang-code="{{ code }}"{% if code == lang %} aria-current="true"{% endif %}>{{ name }}</a></li>
+  {%- endfor %}
+</ul>

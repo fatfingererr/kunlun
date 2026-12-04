@@ -1,0 +1,31 @@
+{#- An index of documents: the reference index (English-only deep references with a summary in each language) and the
+    operations index (guides with an English and a Simplified Chinese version). The entries are in the front matter
+    of the index page: [[extra.docs]] with name (the page path under the section), title, summary, and for the
+    operations kind has_zh_cn. Links go to the pages of the build; English pages always exist. -#}
+{% extends "base.html" %}
+{% block body %}
+{%- set kind = section.extra.kind | default(value="reference") %}
+<div class="layout">
+  <main id="main" class="content" data-pagefind-body>
+    <article>
+      <h1>{{ section.title }}</h1>
+      {{ section.content | safe }}
+      <ul class="doc-list">
+        {%- for d in section.extra.docs %}
+        <li>
+          <h3>{{ d.title }}</h3>
+          <p>{{ d.summary }}</p>
+          <p class="doc-links">
+            <a href="{{ get_url(path=kind ~ "/" ~ d.name ~ "/", trailing_slash=true) }}" hreflang="en" lang="en">{{ trans(key="doc_english", lang=lang) }}</a>
+            {%- if kind == "operations" and d.has_zh_cn %}
+            <a href="{{ get_url(path="zh-cn/" ~ kind ~ "/" ~ d.name ~ "/", trailing_slash=true) }}" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+            {%- endif %}
+            {%- if kind == "reference" %}<span class="tag">{{ trans(key="doc_only_english", lang=lang) }}</span>{% endif %}
+          </p>
+        </li>
+        {%- endfor %}
+      </ul>
+    </article>
+  </main>
+</div>
+{% endblock %}

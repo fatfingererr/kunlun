@@ -1,0 +1,59 @@
+{#- Header: logo, menu, search, language links, theme button, GitHub link. Menu links are plain paths
+    under the language prefix, so a language whose page is not written yet still builds. -#}
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="{{ get_url(path=prefix, trailing_slash=true) }}">
+      <img src="{{ base | safe }}/assets/brand/logo-mark.svg" width="32" height="32" alt="">
+      <span>{{ config.title }}</span>
+    </a>
+    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="{{ trans(key="menu_label", lang=lang) }}">
+    <label for="nav-toggle" class="nav-burger" aria-hidden="true"><span></span><span></span><span></span></label>
+    <div class="drawer">
+      <nav aria-label="{{ trans(key="main_nav_label", lang=lang) }}">
+        <ul class="menu">
+          <li class="has-sub">
+            <a href="{{ get_url(path=prefix ~ "features/", trailing_slash=true) }}">{{ trans(key="nav_features", lang=lang) }}</a>
+            <ul class="sub">
+              <li><a href="{{ get_url(path=prefix ~ "features/trading-terminal/", trailing_slash=true) }}">{{ trans(key="nav_trading_terminal", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "features/manager/", trailing_slash=true) }}">{{ trans(key="nav_manager", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "features/services/", trailing_slash=true) }}">{{ trans(key="nav_services", lang=lang) }}</a></li>
+            </ul>
+          </li>
+          <li><a href="{{ get_url(path=prefix ~ "gallery/", trailing_slash=true) }}">{{ trans(key="nav_gallery", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "getting-started/", trailing_slash=true) }}">{{ trans(key="nav_getting_started", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "downloads/", trailing_slash=true) }}">{{ trans(key="nav_downloads", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "architecture/", trailing_slash=true) }}">{{ trans(key="nav_architecture", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "reference/", trailing_slash=true) }}">{{ trans(key="nav_reference", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "faq/", trailing_slash=true) }}">{{ trans(key="nav_faq", lang=lang) }}</a></li>
+          <li><a href="{{ get_url(path=prefix ~ "glossary/", trailing_slash=true) }}">{{ trans(key="nav_glossary", lang=lang) }}</a></li>
+          <li class="has-sub">
+            <span class="sub-title" tabindex="0">{{ trans(key="nav_about", lang=lang) }}</span>
+            <ul class="sub">
+              <li><a href="{{ get_url(path=prefix ~ "about/disclaimer/", trailing_slash=true) }}">{{ trans(key="nav_disclaimer", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "about/security/", trailing_slash=true) }}">{{ trans(key="nav_security", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "about/contributing/", trailing_slash=true) }}">{{ trans(key="nav_contributing", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "about/license/", trailing_slash=true) }}">{{ trans(key="nav_license", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path=prefix ~ "operations/", trailing_slash=true) }}">{{ trans(key="nav_operations", lang=lang) }}</a></li>
+              <li><a href="{{ get_url(path="changelog/", trailing_slash=true) }}">{{ trans(key="nav_changelog", lang=lang) }}</a></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+      <div class="tools">
+        {%- if config.extra.search %}
+        <div class="search" data-search hidden>
+          <input type="search" class="search-input" autocomplete="off" spellcheck="false" placeholder="{{ trans(key="search_placeholder", lang=lang) }}" aria-label="{{ trans(key="search_label", lang=lang) }}" data-empty="{{ trans(key="search_no_results", lang=lang) }}">
+          <ul class="search-results" hidden></ul>
+        </div>
+        {%- endif %}
+        {% include "partials/lang-switch.html" %}
+        <button type="button" class="theme-button" id="theme-toggle" hidden aria-label="{{ trans(key="theme_toggle", lang=lang) }}" title="{{ trans(key="theme_toggle", lang=lang) }}">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="icon-theme"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
+        </button>
+        <a class="github-link" href="{{ config.extra.repo }}" rel="noopener noreferrer" aria-label="{{ trans(key="github_label", lang=lang) }}" title="{{ trans(key="github_label", lang=lang) }}">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.35 1.08 2.92.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>

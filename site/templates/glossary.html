@@ -1,0 +1,38 @@
+{#- The glossary page: the intro of glossary.md, then the table of data/glossary.json, which scripts/site/sync_docs.py
+    writes from docs/glossary.md. The 繁體中文 column appears when the source table has it. -#}
+{% extends "base.html" %}
+{% block body %}
+{%- set g = load_data(path="data/glossary.json", required=false) -%}
+<div class="layout wide">
+  <main id="main" class="content" data-pagefind-body>
+    <article>
+      <h1>{{ page.title }}</h1>
+      {{ page.content | safe }}
+      {%- if g %}
+      <div class="table-wrap">
+        <table class="glossary">
+          <thead>
+            <tr>
+              <th>{{ trans(key="glossary_col_en", lang=lang) }}</th>
+              <th lang="zh-CN">{{ trans(key="glossary_col_zh_cn", lang=lang) }}</th>
+              {%- if g.has_zh_tw %}<th lang="zh-TW">{{ trans(key="glossary_col_zh_tw", lang=lang) }}</th>{% endif %}
+              <th>{{ trans(key="glossary_col_notes", lang=lang) }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {%- for r in g.rows %}
+            <tr>
+              <td>{{ r.en | safe }}</td>
+              <td lang="zh-CN">{{ r.zh_cn | safe }}</td>
+              {%- if g.has_zh_tw %}<td lang="zh-TW">{{ r.zh_tw | safe }}</td>{% endif %}
+              <td class="notes" lang="en">{{ r.notes | safe }}</td>
+            </tr>
+            {%- endfor %}
+          </tbody>
+        </table>
+      </div>
+      {%- endif %}
+    </article>
+  </main>
+</div>
+{% endblock %}

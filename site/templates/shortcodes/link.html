@@ -1,0 +1,8 @@
+{#- link(to, text, anchor): a link to another page of the site in the language of the page it is written in.
+    `to` is the page path without the language and without slashes at the ends ("features/manager"; "" is the
+    home page); `en=true` links the English page of that path (pages that exist only in English). The target is
+    a plain path, so the output link check (scripts/site/check_output_links.py) is what finds a missing page. -#}
+{%- set p = config.extra.lang_prefix[lang] -%}
+{%- if en -%}{%- set p = "" -%}{%- endif -%}
+{%- if to == "" -%}{%- set u = get_url(path=p, trailing_slash=true) -%}{%- else -%}{%- set u = get_url(path=p ~ to ~ "/", trailing_slash=true) -%}{%- endif -%}
+<a href="{{ u | safe }}{% if anchor %}#{{ anchor }}{% endif %}">{{ text }}</a>

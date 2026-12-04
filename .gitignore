@@ -93,3 +93,17 @@ __pycache__/
 # App connection profiles carry gateway addresses; only the *.example templates are committed
 *.env
 !*.env.example
+
+# Documentation site (scripts/site): the documents that sync_docs.py copies into the Zola content folders, the
+# generated data files, the media manifest and the build output
+/site/content/getting-started*.md
+/site/content/changelog*.md
+/site/content/about/disclaimer*.md
+/site/content/operations/*
+!/site/content/operations/_index*.md
+/site/content/reference/*
+!/site/content/reference/_index*.md
+/site/data/site.json
+/site/data/glossary.json
+/site/data/media-manifest.json
+/site/public/

@@ -1,0 +1,49 @@
+{#- video(id, alt, caption): a recording from the media catalog, as a <video> with WebM and MP4 sources and a poster
+    image; static/js/media.js plays it silently in a loop unless the visitor prefers reduced motion, in which case
+    the poster and the controls stay. A missing recording shows a placeholder (with the poster when that exists). -#}
+{%- set catalog = load_data(path="media-catalog.toml", format="toml") -%}
+{%- set manifest = load_data(path="data/media-manifest.json", required=false) -%}
+{%- set item = catalog[id] -%}
+{%- set base = config.base_url -%}
+{%- set langs_try = ["en"] -%}
+{%- if lang == "zh-cn" -%}{%- set langs_try = ["zh-cn", "en"] -%}{%- endif -%}
+{%- set_global stem = "" -%}
+{%- if item -%}
+  {%- for l in langs_try -%}
+    {%- set cand = item.file | replace(from="{lang}", to=l) -%}
+    {%- set cand_webm = cand ~ ".webm" -%}
+    {%- set cand_mp4 = cand ~ ".mp4" -%}
+    {%- if stem == "" and manifest -%}
+      {%- if manifest.files[cand_webm] or manifest.files[cand_mp4] -%}{%- set_global stem = cand -%}{%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- set note = "" -%}
+{%- if item and item.simulated -%}{%- set note = " " ~ trans(key="simulated_data", lang=lang) -%}{%- endif -%}
+{%- set stem_poster = stem ~ "-poster.png" -%}
+{%- set stem_webm = stem ~ ".webm" -%}
+{%- set stem_mp4 = stem ~ ".mp4" -%}
+{%- if item and stem != "" %}
+<figure class="media media-video" data-media="{{ id }}">
+  <video muted loop playsinline controls preload="none" data-autoplay width="{{ item.width }}" height="{{ item.height }}" aria-label="{{ alt }}"
+    {%- if manifest.files[stem_poster] %} poster="{{ base | safe }}/assets/{{ stem }}-poster.png"{% endif %}>
+    {%- if manifest.files[stem_webm] %}
+    <source src="{{ base | safe }}/assets/{{ stem }}.webm" type="video/webm">
+    {%- endif %}
+    {%- if manifest.files[stem_mp4] %}
+    <source src="{{ base | safe }}/assets/{{ stem }}.mp4" type="video/mp4">
+    {%- endif %}
+  </video>
+  {%- if caption %}
+  <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ caption }}{{ note }}</figcaption>
+  {%- endif %}
+</figure>
+{%- else %}
+<figure class="media-missing" data-media="{{ id }}">
+  {%- set w = 16 %}{% set h = 9 %}
+  {%- if item %}{% set w = item.width | default(value=16) %}{% set h = item.height | default(value=9) %}{% endif %}
+  {%- set pending = trans(key="media_recording_pending", lang=lang) %}
+  <div class="ph" role="img" aria-label="{{ pending }}"><svg viewBox="0 0 {{ w }} {{ h }}" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="{{ w - 2 }}" height="{{ h - 2 }}" class="ph-box"/></svg><span>{{ pending }}</span></div>
+  <figcaption data-fig="{{ trans(key="figure_label", lang=lang) }}">{{ pending }}{% if caption %} · {{ caption }}{{ note }}{% endif %}</figcaption>
+</figure>
+{%- endif %}

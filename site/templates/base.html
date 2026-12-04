@@ -1,0 +1,74 @@
+{#- The page frame: head, header, banners, footer. Every sentence comes from the UI strings of config.toml. -#}
+{%- set html_lang = config.extra.html_lang[lang] -%}
+{%- set base = config.base_url -%}
+{%- set prefix = config.extra.lang_prefix[lang] -%}
+{%- if page is defined -%}
+  {%- set tr = page.translations -%}
+  {%- set rel = page.relative_path -%}
+  {%- set cur = page -%}
+{%- elif section is defined -%}
+  {%- set tr = section.translations -%}
+  {%- set rel = section.relative_path -%}
+  {%- set cur = section -%}
+{%- else -%}
+  {%- set tr = [] -%}
+  {%- set rel = "" -%}
+  {%- set cur = false -%}
+{%- endif -%}
+{%- set site_meta = load_data(path="data/site.json", required=false) -%}
+{%- set page_title = "" -%}
+{%- set page_desc = config.description -%}
+{%- set is_home = false -%}
+{%- if cur -%}
+  {%- if cur.title -%}{%- set page_title = cur.title -%}{%- endif -%}
+  {%- if cur.description -%}{%- set page_desc = cur.description -%}{%- endif -%}
+  {%- if cur.path == "/" or cur.path == "/" ~ prefix -%}{%- set is_home = true -%}{%- endif -%}
+{%- endif -%}
+<!doctype html>
+<html lang="{{ html_lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'{% if config.extra.search and config.extra.csp_wasm %} 'wasm-unsafe-eval'{% endif %}; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="light dark">
+<title>{% if is_home or not page_title %}{{ config.title }} · {{ trans(key="site_tagline", lang=lang) }}{% else %}{{ page_title }} · {{ config.title }}{% endif %}</title>
+<meta name="description" content="{{ page_desc }}">
+{%- if cur %}
+<link rel="canonical" href="{{ current_url | safe }}">
+{%- for t in tr %}
+<link rel="alternate" hreflang="{{ config.extra.html_lang[t.lang] }}" href="{{ t.permalink | safe }}">
+{%- if t.lang == "en" %}
+<link rel="alternate" hreflang="x-default" href="{{ t.permalink | safe }}">
+{%- endif %}
+{%- endfor %}
+<meta property="og:type" content="{% if is_home %}website{% else %}article{% endif %}">
+<meta property="og:title" content="{% if page_title %}{{ page_title }}{% else %}{{ config.title }}{% endif %}">
+<meta property="og:description" content="{{ page_desc }}">
+<meta property="og:url" content="{{ current_url | safe }}">
+<meta property="og:site_name" content="{{ config.title }}">
+<meta property="og:locale" content="{{ config.extra.og_locale[lang] }}">
+<meta property="og:image" content="{{ base | safe }}/assets/brand/og-default.png">
+<meta name="twitter:card" content="summary_large_image">
+{%- endif %}
+<link rel="icon" type="image/svg+xml" href="{{ base | safe }}/assets/brand/favicon.svg">
+<link rel="icon" type="image/x-icon" sizes="any" href="{{ base | safe }}/assets/brand/favicon.ico">
+<link rel="apple-touch-icon" href="{{ base | safe }}/assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="{{ base | safe }}/static/css/site.css">
+<script src="{{ base | safe }}/static/js/theme-toggle.js"></script>
+{%- block head %}{% endblock %}
+</head>
+<body data-lang="{{ lang }}" data-base="{{ base | safe }}" data-copy="{{ trans(key="copy_code", lang=lang) }}" data-copied="{{ trans(key="copied", lang=lang) }}">
+<a class="skip-link" href="#main">{{ trans(key="skip_to_content", lang=lang) }}</a>
+{% include "partials/header.html" %}
+{% include "partials/banners.html" %}
+{% block body %}{% endblock %}
+{% include "partials/footer.html" %}
+<script src="{{ base | safe }}/static/js/copy-code.js" defer></script>
+<script src="{{ base | safe }}/static/js/media.js" defer></script>
+<script src="{{ base | safe }}/static/js/lang-suggest.js" defer></script>
+{%- if config.extra.search %}
+<script src="{{ base | safe }}/static/js/search.js" defer></script>
+{%- endif %}
+</body>
+</html>
