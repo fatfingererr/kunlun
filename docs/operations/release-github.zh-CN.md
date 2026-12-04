@@ -1,4 +1,4 @@
-<!-- translation-of: docs/operations/release-github.md sha256:4cb3d022cd98 -->
+<!-- translation-of: docs/operations/release-github.md sha256:72f03935db90 -->
 [English](release-github.md) | **简体中文**
 
 # 在 GitHub 发布（各平台安装包）
@@ -96,6 +96,7 @@
 
    启用不可变 release 后，文件之后不能再改。之后才发现的问题，在 release 说明里公告（标为预发布），由下一个版本修正；更新渠道撤回版本的做法见 [release-trading-app.md §4](release-trading-app.zh-CN.md#4-撤回版本)。
 10. **事后。** 从已发布的 release 下载一个文件，把它的哈希与 `SHA256SUMS` 对照；在一台干净的机器上走一遍下载、验证、连接包、登录（§5 与 [getting-started.md](../getting-started.zh-CN.md#使用发布安装包)）。告诉用户是否需要更新、是否需要新的连接包。
+11. **文档网站。** 确认文档网站显示的是最新的 `CHANGELOG.md`。
 
 标签已存在而 CI 运行失败时，什么都不会发布；修正就是下一个版本，所以先演练。
 

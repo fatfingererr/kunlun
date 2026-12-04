@@ -1,0 +1,237 @@
+name: Site
+
+# The documentation site: built from site/ and the repository documents with Zola, checked on every pull request,
+# and deployed on master by mirroring the output into the docs branch (GitHub Pages: "Deploy from a branch", docs,
+# root). The media of the site live in assets/ of the docs branch; deployments never touch that folder.
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "README*.md"
+      - "CHANGELOG.md"
+      - "DISCLAIMER*.md"
+      - "CONTRIBUTING*.md"
+      - "SECURITY*.md"
+      - "NOTICE"
+      - "Cargo.toml"
+      - "scripts/site/**"
+      - "scripts/ci/**"
+      - "services/system/PROTOCOL.md"
+      - "sdk/*/rust/README.md"
+      - "deploy/README.md"
+      - "configs/README.md"
+      - ".github/workflows/site.yml"
+  push:
+    branches: [master]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "README*.md"
+      - "CHANGELOG.md"
+      - "DISCLAIMER*.md"
+      - "CONTRIBUTING*.md"
+      - "SECURITY*.md"
+      - "NOTICE"
+      - "Cargo.toml"
+      - "scripts/site/**"
+      - "scripts/ci/**"
+      - "services/system/PROTOCOL.md"
+      - "sdk/*/rust/README.md"
+      - "deploy/README.md"
+      - "configs/README.md"
+      - ".github/workflows/site.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Tools are downloaded from their official releases and checked against these SHA-256 hashes.
+  ZOLA_VERSION: "0.21.0"
+  ZOLA_SHA256: "5c37a8f706567d6cad3f0dbc0eaebe3b9591cc301bd67089e5ddc0d0401732d6"
+  PAGEFIND_VERSION: "1.6.0"
+  PAGEFIND_SHA256: "20a992fd64af2ee4fbf39b99245a1135303b6813f79af7ac72a5e27247919b07"
+  SITE_URL: "https://fatfingererr.github.io/kunlun"
+
+jobs:
+  build:
+    name: build and check
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the docs branch (media)
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" docs >/dev/null 2>&1; then
+            git clone --depth 1 --branch docs "https://github.com/${GITHUB_REPOSITORY}.git" docs-branch
+          else
+            echo "::notice::the docs branch does not exist yet; every figure is a placeholder"
+          fi
+
+      - name: Install Zola
+        run: |
+          curl -fsSL -o zola.tar.gz "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZOLA_SHA256}  zola.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf zola.tar.gz -C "$RUNNER_TEMP/bin" zola
+          rm zola.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install Pagefind
+        run: |
+          curl -fsSL -o pagefind.tar.gz "https://github.com/Pagefind/pagefind/releases/download/v${PAGEFIND_VERSION}/pagefind_extended-v${PAGEFIND_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${PAGEFIND_SHA256}  pagefind.tar.gz" | sha256sum --check
+          tar -xzf pagefind.tar.gz -C "$RUNNER_TEMP/bin" pagefind_extended
+          rm pagefind.tar.gz
+
+      - name: Sync documents, list media, build, index
+        run: |
+          python3 scripts/site/sync_docs.py
+          if [ -d docs-branch ]; then
+            python3 scripts/site/media_manifest.py docs-branch
+          else
+            python3 scripts/site/media_manifest.py
+          fi
+          zola --root site build --output-dir "$GITHUB_WORKSPACE/site-output" --force
+          pagefind_extended --site site-output
+
+      - name: Check internal links and anchors (Zola)
+        run: zola --root site check --skip-external-links
+
+      - name: Check links, anchors and third-party resources of the output
+        run: python3 scripts/site/check_site_output.py site-output
+
+      - name: Check the output for machine-specific strings
+        run: python3 scripts/ci/check_forbidden.py --root site-output
+
+      - name: Check the translations of the site's pages
+        run: python3 scripts/site/check_site_translations.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-output
+          path: site-output
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: deploy to the docs branch
+    needs: build
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+    concurrency:
+      group: site-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Look for the docs branch
+        id: docs
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" docs >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::the docs branch does not exist; nothing is deployed"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.docs.outputs.found == 'true' }}
+        with:
+          ref: docs
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ steps.docs.outputs.found == 'true' }}
+        with:
+          name: site-output
+          path: ${{ runner.temp }}/site-output
+
+      - name: Mirror the output (assets/ is never touched)
+        if: ${{ steps.docs.outputs.found == 'true' }}
+        run: |
+          out="$RUNNER_TEMP/site-output"
+          for f in index.html zh-cn/index.html zh-tw/index.html; do
+            test -s "$out/$f" || { echo "::error::the output has no $f; refusing to deploy"; exit 1; }
+          done
+          rsync -a --delete --exclude=/assets/ --exclude=/.git/ --exclude=/.nojekyll --exclude=/README.md --exclude=/CNAME "$out/" ./
+          touch .nojekyll
+
+      - name: Commit and push when something changed
+        id: push
+        if: ${{ steps.docs.outputs.found == 'true' }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "nothing changed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -s -m "docs: deploy site from ${GITHUB_SHA::7}"
+          git push origin HEAD:docs
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Request a Pages build
+        if: ${{ steps.push.outputs.pushed == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds"
+
+      - name: Smoke check
+        if: ${{ steps.push.outputs.pushed == 'true' }}
+        run: |
+          for path in "/" "/zh-cn/" "/zh-tw/"; do
+            ok=false
+            for attempt in 1 2 3 4 5; do
+              if curl -fsS "${SITE_URL}${path}" | grep -q 'hreflang'; then ok=true; break; fi
+              echo "attempt ${attempt} for ${path} failed; waiting 30 seconds"
+              sleep 30
+            done
+            [ "$ok" = true ] || { echo "::error::${SITE_URL}${path} did not answer with a page that has hreflang links"; exit 1; }
+            echo "ok ${path}"
+          done
+
+  links:
+    name: weekly link check
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Zola
+        run: |
+          curl -fsSL -o zola.tar.gz "https://github.com/getzola/zola/releases/download/v${ZOLA_VERSION}/zola-v${ZOLA_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZOLA_SHA256}  zola.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf zola.tar.gz -C "$RUNNER_TEMP/bin" zola
+          rm zola.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Full Zola check (external links included)
+        run: |
+          python3 scripts/site/sync_docs.py
+          python3 scripts/site/media_manifest.py
+          zola --root site check
+
+      - name: Check the media addresses of the READMEs and the site
+        run: |
+          urls=$(grep -rhoE 'https://raw\.githubusercontent\.com/fatfingererr/kunlun/docs/assets/[A-Za-z0-9._/-]+' README*.md site/content site/templates 2>/dev/null | sort -u || true)
+          if [ -z "$urls" ]; then echo "no media addresses found"; exit 0; fi
+          failed=0
+          for url in $urls; do
+            code=$(curl -s -o /dev/null -I -L -w '%{http_code}' "$url" || echo 000)
+            if [ "$code" != "200" ]; then echo "::error::${url} answered ${code}"; failed=1; else echo "200 ${url}"; fi
+          done
+          exit $failed
