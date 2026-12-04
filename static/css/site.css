@@ -129,6 +129,10 @@ kbd { padding: 0.05em 0.4em; border: 1px solid var(--border); border-bottom-widt
 .has-sub:hover > .sub, .has-sub:focus-within > .sub { display: block; }
 .sub a { display: block; padding: 0.4rem 0.6rem; border-radius: 6px; }
 .sub a:hover { background: #1e293b; }
+/* A group inside a list: its title link, then its pages indented under a guide line, then a divider. */
+.sub-group { margin-bottom: 0.25rem; padding-bottom: 0.25rem; border-bottom: 1px solid #334155; }
+.sub-group > ul { list-style: none; margin: 0 0 0 0.75rem; padding: 0 0 0 0.35rem; border-left: 1px solid #334155; }
+.sub-group > ul a { font-size: 0.9rem; }
 .tools { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
 .lang-switch { display: flex; gap: 0.15rem; font-size: 0.9rem; }
 .lang-switch a { display: block; padding: 0.25rem 0.5rem; border-radius: 6px; }
@@ -262,6 +266,7 @@ figcaption[data-fig]::before { content: attr(data-fig) " " counter(fig) ". "; }
   .menu { flex-direction: column; }
   .sub { display: block; position: static; min-width: 0; padding: 0 0 0 1rem; border: 0; box-shadow: none; background: transparent; }
   .has-sub > .sub-title::after, .has-sub > a:not(:only-child)::after { display: none; }
+  .sub-group { border-bottom: 0; }
   .tools { flex-wrap: wrap; }
   .search-input { width: 100%; }
   .search { flex: 1 1 100%; }
