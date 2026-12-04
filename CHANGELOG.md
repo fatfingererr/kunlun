@@ -17,6 +17,10 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   characters and the name 崑崙 are errors, Simplified-only words are warnings); `scripts/ci/check_links.py` resolves the
   documentation site's `@/` links; unit tests for both are in `scripts/ci/tests/` and run in CI.
 - The icons of both Apps are listed in `NOTICE` as original artwork under the MIT License.
+- Windows executables carry their icons: `kunlun-trading-app.exe` and `kunlun-cli.exe` the trading App's icon
+  (`apps/kunlun-trading-app/assets/icon.ico`, drawn by `make_icon.py` in every size from 16 to 256 pixels) with their
+  version information (product, description, version, copyright) in Properties > Details, and the manager App's
+  installer and uninstaller the manager App's icon.
 
 ### Changed
 
@@ -25,6 +29,11 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   topology, the directory layout and the document list moved into collapsible sections.
 - `CONTRIBUTING.md` describes the Traditional Chinese documents, the language bar and the wording check; the pull
   request template asks to keep the documentation site and its translations in step with the README.
+- Trading App: the About window shows the connection settings as a table: server, CA certificate, CA name, CA expiry
+  (now a row of its own) and the connection file; a missing or unusable certificate, or invalid settings, are explained
+  below the table.
+- Trading App: the login panel's remember box is labelled `记住账户密码` (was `记住账号与密码`), like the account field
+  `账户`.
 
 ## [0.2.1] - 2026-12-04
 
