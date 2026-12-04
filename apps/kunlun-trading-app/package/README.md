@@ -43,7 +43,7 @@ added one to `.env` on purpose (see `KUNLUN_PASSWORD` below).
    `.env` has one, are filled in from `.env`. Enter your password if it is empty and click **Log in**.
    The line under the panel says what the App is for; its **Disclaimer** link (`免责声明`) opens the
    About window with the whole disclaimer.
-4. **Remember account and password** (`记住账号与密码`) under the password: ticked, a successful
+4. **Remember account and password** (`记住账户密码`) under the password: ticked, a successful
    login saves its account and password in `.env` next to the executable (`KUNLUN_ACCOUNT`,
    `KUNLUN_PASSWORD`; the file is created when there is none), so the next start fills both in.
    The password is stored in **plain text**: anyone who can read that file can log in, so tick it

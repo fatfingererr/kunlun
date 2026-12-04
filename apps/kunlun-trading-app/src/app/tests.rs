@@ -9630,7 +9630,7 @@ fn a_remembered_login_saves_its_account_and_password_and_an_unticked_one_clears_
     let mut app = login_app(&ctx, dir.path(), &gw.addr, &ca_file, &[], None);
     app.cfg.env_store = EnvStore::EnvFile(env.clone());
     assert!(!app.login.remember, "unticked while the settings give no password");
-    assert!(frame_texts(&ctx, &mut app).contains(&"记住账号与密码".to_string()));
+    assert!(frame_texts(&ctx, &mut app).contains(&"记住账户密码".to_string()));
 
     // A rejected password is never saved.
     app.login.remember = true;
