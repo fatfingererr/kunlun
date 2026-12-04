@@ -42,9 +42,10 @@ texts! {
     logout,
     // The connection light before the round trip, and its hover
     link_good, link_slow, link_poor, link_unmeasured, link_rtt, link_legend,
-    // Settings menu and the About window, with its read-only connection settings
+    // Settings menu and the About window, with the labels of its read-only connection table and the
+    // value of its last row when no connection file was found
     settings, language, about, about_title, about_version, about_build, about_license,
-    about_ca, about_ca_name, about_connection_file, about_connection_defaults,
+    about_server, about_ca, about_ca_name, about_ca_expiry, about_connection, about_connection_defaults,
     // The About window's line on the third-party licenses; the disclaimer: its heading and its five
     // points in the About window, and the login screen's line with the link that opens them
     about_third_party, about_disclaimer, disclaimer_simulation, disclaimer_advice, disclaimer_as_is,
@@ -266,10 +267,12 @@ pub const EN: Texts = Texts {
     about_version: "Version: v{version}",
     about_build: "{commit}, {date}, {target}",
     about_license: "MIT License; embedded fonts: SIL Open Font License 1.1",
-    about_ca: "CA: {path} (expires {date})",
-    about_ca_name: "CA name: {subject}",
-    about_connection_file: "Connection settings: {file}",
-    about_connection_defaults: "Connection settings: built-in defaults ({file} not found)",
+    about_server: "Server",
+    about_ca: "CA certificate",
+    about_ca_name: "CA name",
+    about_ca_expiry: "CA expires",
+    about_connection: "Connection settings",
+    about_connection_defaults: "Built-in defaults ({file} not found)",
     about_third_party: "Third-party licenses: licenses/THIRD_PARTY_LICENSES.html",
     about_disclaimer: "Disclaimer",
     disclaimer_simulation: "1. For learning, research and simulation only. The matching engines are simulators: the App connects to no real broker or exchange, and no real trade is made.",
@@ -933,10 +936,12 @@ pub const ZH_CN: Texts = Texts {
     about_version: "版本：v{version}",
     about_build: "{commit}，{date}，{target}",
     about_license: "MIT 许可证；内嵌字体：SIL Open Font License 1.1",
-    about_ca: "CA：{path}（{date} 到期）",
-    about_ca_name: "CA 名称：{subject}",
-    about_connection_file: "连接设置：{file}",
-    about_connection_defaults: "连接设置：内置默认值（未找到 {file}）",
+    about_server: "服务器",
+    about_ca: "CA 证书",
+    about_ca_name: "CA 名称",
+    about_ca_expiry: "CA 到期",
+    about_connection: "连接设置",
+    about_connection_defaults: "内置默认值（未找到 {file}）",
     about_third_party: "第三方许可证：licenses/THIRD_PARTY_LICENSES.html",
     about_disclaimer: "免责声明",
     disclaimer_simulation: "1. 仅供学习、研究与模拟使用。撮合引擎是模拟器：本程序不连接任何真实的券商或交易所，也不进行真实交易。",
@@ -1877,7 +1882,7 @@ mod tests {
     #[test]
     fn the_login_texts_tell_the_user_to_contact_the_operator() {
         for t in [&EN, &ZH_CN] {
-            let with: [(&str, &[&str]); 19] = [
+            let with: [(&str, &[&str]); 23] = [
                 (t.login_cooldown, &["{s}"]),
                 (t.login_conn_invalid, &["{file}", "{key}"]),
                 (t.login_conn_env, &[]),
@@ -1895,21 +1900,19 @@ mod tests {
                 (t.ca_fault_not_certificate, &["{err}"]),
                 (t.ca_fault_not_ca, &["{subject}"]),
                 (t.ca_fault_not_yet_valid, &["{date}"]),
-                (t.about_ca, &["{path}", "{date}"]),
-                (t.about_ca_name, &["{subject}"]),
+                // The About window's connection table: labels, and the value of a missing file.
+                (t.about_server, &[]),
+                (t.about_ca, &[]),
+                (t.about_ca_name, &[]),
+                (t.about_ca_expiry, &[]),
+                (t.about_connection, &[]),
+                (t.about_connection_defaults, &["{file}"]),
             ];
             for (text, fields) in with {
                 assert_eq!(text.matches('{').count(), fields.len(), "{text:?}");
                 for field in fields {
                     assert!(text.contains(field), "{text:?} takes {field}");
                 }
-            }
-            for text in [t.about_connection_file, t.about_connection_defaults] {
-                assert_eq!(
-                    (text.matches('{').count(), text.contains("{file}")),
-                    (1, true),
-                    "{text:?}"
-                );
             }
             // What the user cannot fix ends with whom to ask; a missing ca.pem names the file to put back.
             assert!(t.login_ca_missing.contains("(ca.pem)"), "{:?}", t.login_ca_missing);

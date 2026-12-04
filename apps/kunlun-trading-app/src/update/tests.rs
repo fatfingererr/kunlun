@@ -1133,18 +1133,18 @@ fn the_window_checks_through_the_connection_settings_shows_the_dot_and_downloads
     app.about_open = true;
     let shown = texts(&ctx, &mut app);
     assert!(shown.iter().any(|t| t == "Check for updates"), "{shown:?}");
-    // The About window shows the connection settings read only.
-    assert!(shown.contains(&format!("Server: {}", k29.addr)), "{shown:?}");
-    assert!(
-        shown
-            .iter()
-            .any(|t| t.starts_with(&format!("CA: {} (expires ", ca_file.display()))),
-        "{shown:?}"
-    );
-    assert!(
-        shown.contains(&"CA name: CN=kunlun-trading-app update test CA".to_string()),
-        "{shown:?}"
-    );
+    // The About window shows the connection settings read only, as a table of labels and values.
+    for text in [
+        "Server".to_string(),
+        k29.addr.clone(),
+        "CA certificate".to_string(),
+        ca_file.display().to_string(),
+        "CA name".to_string(),
+        "CN=kunlun-trading-app update test CA".to_string(),
+        "CA expires".to_string(),
+    ] {
+        assert!(shown.contains(&text), "{text:?} in {shown:?}");
+    }
 
     // The check goes to the server of the connection settings, verified with their CA certificate.
     app.check_for_update();
