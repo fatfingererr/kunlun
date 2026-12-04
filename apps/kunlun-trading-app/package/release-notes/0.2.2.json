@@ -1,0 +1,4 @@
+{
+  "en": "On Windows, kunlun-trading-app.exe has the App's icon, and Properties > Details shows its version. The About window is laid out as two aligned tables, one about the App and one with the connection settings: server, cert file, cert name, cert expiry and the connection file. The disclaimer is at the bottom of the window. The remember box on the login panel is labelled 记住账户密码 in Chinese.",
+  "zh-CN": "Windows 下 kunlun-trading-app.exe 带有程序图标，文件属性的“详细信息”显示版本。“关于”窗口改为两个对齐的表格：一个是程序信息，一个是连接设置（服务器、凭证证书、凭证名称、凭证到期、连接设置文件）。免责声明移到窗口底部。登录面板的勾选项改名为“记住账户密码”。"
+}

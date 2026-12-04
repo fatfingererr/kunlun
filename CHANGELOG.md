@@ -7,6 +7,8 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-04
+
 ### Added
 
 - Traditional Chinese (繁體中文) versions of the README, the disclaimer and the getting-started guide
@@ -16,6 +18,10 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   lists every existing version of a document, and checks the wording of Traditional Chinese texts (Simplified-only
   characters and the name 崑崙 are errors, Simplified-only words are warnings); `scripts/ci/check_links.py` resolves the
   documentation site's `@/` links; unit tests for both are in `scripts/ci/tests/` and run in CI.
+- A documentation site in English, Simplified Chinese and Traditional Chinese, built with Zola from `site/` and the
+  repository documents (`scripts/site/build.sh` or `build.ps1`), checked on every pull request and deployed from
+  master to GitHub Pages by the `Site` workflow: a menu of four entries with Advanced and About lists, a language
+  switcher (EN, 简中, 繁中) and the architecture diagram in each language.
 - The icons of both Apps are listed in `NOTICE` as original artwork under the MIT License.
 - Windows executables carry their icons: `kunlun-trading-app.exe` and `kunlun-cli.exe` the trading App's icon
   (`apps/kunlun-trading-app/assets/icon.ico`, drawn by `make_icon.py` in every size from 16 to 256 pixels) with their
@@ -29,6 +35,11 @@ repository: the services, the SDKs, the tools and both desktop Apps.
   topology, the directory layout and the document list moved into collapsible sections.
 - `CONTRIBUTING.md` describes the Traditional Chinese documents, the language bar and the wording check; the pull
   request template asks to keep the documentation site and its translations in step with the README.
+- Documentation: the three hosts are named Gateway host, Middle Office host and Trading Platform host (网关主机,
+  中台主机, 交易主机; 閘道主機, 中台主機, 交易主機) throughout the READMEs and the guides.
+- Documentation: the Chinese texts write the project name as 昆仑 / 昆侖, without the Latin name.
+- Documentation: the READMEs and the documentation site show screenshots and recordings of the Apps; the site opens
+  in Simplified Chinese.
 - Trading App: the About window is laid out as two tables whose columns line up. The first is about the App (version,
   build, author, Twitter, issues, copyright, license, embedded fonts, third-party licenses); the second shows the
   connection settings: server, certificate file, certificate name, its expiry (now a row of its own) and the
