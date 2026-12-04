@@ -315,6 +315,8 @@ pub(crate) struct LoginForm {
     /// Until when (unix microseconds) logins and update checks pause after the server certificate
     /// could not be verified; 0 for no pause
     pub cooldown_until_us: u64,
+    /// Why the log file's folder could not be opened from the card's link, until it opens
+    pub log_open_failed: Option<String>,
 }
 
 /// What a login that succeeds does with the account and password saved in `.env`, decided when it
@@ -1144,6 +1146,27 @@ impl TradingApp {
         }
         if self.updater.take_certificate_failure() {
             self.start_cooldown(now_us(), "update_certificate");
+        }
+    }
+
+    /// Shows the log file in the file manager (the login card's `打开日志目录`), so that it can be
+    /// sent to the operator; a failure is kept for the card until the folder opens.
+    pub(crate) fn open_log_folder(&mut self) {
+        let Some(file) = self.log_file.clone() else {
+            return;
+        };
+        match crate::ui::reveal_file(&file) {
+            Ok(()) => {
+                tracing::info!("gui.app: log.folder.opened file=\"{}\"", file.display());
+                self.login.log_open_failed = None;
+            }
+            Err(e) => {
+                tracing::warn!(
+                    "gui.app: log.folder.open_failed file=\"{}\" err=\"{e}\"",
+                    file.display()
+                );
+                self.login.log_open_failed = Some(e.to_string());
+            }
         }
     }
 

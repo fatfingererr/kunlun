@@ -73,6 +73,7 @@ texts! {
     // Login: what stops it, from the connection settings, the CA certificate or the last try
     login_conn_invalid, login_conn_env, login_ca_missing, login_ca_unusable, login_ca_expired,
     login_ca_expiring, login_tls_failed, login_unreachable, login_unreachable_alone, login_log_path,
+    login_log_open, login_log_open_failed,
     // Why a CA certificate file cannot be used
     ca_fault_unreadable, ca_fault_private_key, ca_fault_not_certificate, ca_fault_not_ca,
     ca_fault_not_yet_valid,
@@ -371,6 +372,8 @@ pub const EN: Texts = Texts {
     login_unreachable: "Cannot connect to the server {addr} (backup ports {ports} included). Check the network (for example a VPN or similar network) and try again; contact your operator if it persists.",
     login_unreachable_alone: "Cannot connect to the server {addr}. Check the network (for example a VPN or similar network) and try again; contact your operator if it persists.",
     login_log_path: "Log: {log}",
+    login_log_open: "Open the log folder",
+    login_log_open_failed: "Could not open the log folder: {reason}",
     ca_fault_unreadable: "the file cannot be read ({err})",
     ca_fault_private_key: "the file holds a private key, not a CA certificate",
     ca_fault_not_certificate: "not a PEM certificate ({err})",
@@ -1036,6 +1039,8 @@ pub const ZH_CN: Texts = Texts {
     login_unreachable: "无法连接服务器 {addr}（含备用端口 {ports}）。请检查网络（例如 VPN 等网络）后再试；持续发生请联系管理员。",
     login_unreachable_alone: "无法连接服务器 {addr}。请检查网络（例如 VPN 等网络）后再试；持续发生请联系管理员。",
     login_log_path: "日志：{log}",
+    login_log_open: "打开日志目录",
+    login_log_open_failed: "无法打开日志目录：{reason}",
     ca_fault_unreadable: "无法读取文件（{err}）",
     ca_fault_private_key: "文件含有私钥，不是 CA 证书",
     ca_fault_not_certificate: "不是 PEM 格式的证书（{err}）",
@@ -1872,7 +1877,7 @@ mod tests {
     #[test]
     fn the_login_texts_tell_the_user_to_contact_the_operator() {
         for t in [&EN, &ZH_CN] {
-            let with: [(&str, &[&str]); 18] = [
+            let with: [(&str, &[&str]); 19] = [
                 (t.login_cooldown, &["{s}"]),
                 (t.login_conn_invalid, &["{file}", "{key}"]),
                 (t.login_conn_env, &[]),
@@ -1884,6 +1889,7 @@ mod tests {
                 (t.login_unreachable, &["{addr}", "{ports}"]),
                 (t.login_unreachable_alone, &["{addr}"]),
                 (t.login_log_path, &["{log}"]),
+                (t.login_log_open_failed, &["{reason}"]),
                 (t.ca_fault_unreadable, &["{err}"]),
                 (t.ca_fault_private_key, &[]),
                 (t.ca_fault_not_certificate, &["{err}"]),

@@ -144,6 +144,28 @@ pub(crate) fn open_folder(dir: &Path) -> std::io::Result<()> {
     std::process::Command::new(program).arg(dir).spawn().map(drop)
 }
 
+/// Shows `file` in the system file manager without waiting for it: Explorer opens its folder with
+/// the file selected, Finder reveals it, and other systems open its folder.
+pub(crate) fn reveal_file(file: &Path) -> std::io::Result<()> {
+    let mut command;
+    #[cfg(windows)]
+    {
+        command = std::process::Command::new("explorer");
+        command.arg("/select,").arg(file);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        command = std::process::Command::new("open");
+        command.arg("-R").arg(file);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        command = std::process::Command::new("xdg-open");
+        command.arg(file.parent().unwrap_or(file));
+    }
+    command.spawn().map(drop)
+}
+
 /// Small red text.
 pub(crate) fn error(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).small().color(theme::WARN));

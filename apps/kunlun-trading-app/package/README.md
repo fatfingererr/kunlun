@@ -61,7 +61,9 @@ executable, so it also works from a shortcut or after the folder was moved.
 
 The App checks the connection settings and the CA certificate when it starts, and the CA certificate
 again each time you click **Log in**. The login panel then says what is wrong, and every message that
-asks you to contact your operator names the log file (`日志：…`) to send along:
+asks you to contact your operator names the log file (`日志：…`) to send along. The link under it,
+**Open the log folder** (`打开日志目录`), opens the log's folder with the file selected (Windows), or
+shows it in Finder (macOS), ready to attach to a message:
 
 | Message (Chinese interface) | What to do |
 |---|---|

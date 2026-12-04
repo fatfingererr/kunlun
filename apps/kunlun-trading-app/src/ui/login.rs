@@ -20,7 +20,8 @@
 //! be verified, or a server that cannot be reached, is explained with whom to contact and the SDK's
 //! text in small type; a rejected login shows the localised reason, the reject code with its slug,
 //! and the server's English text. Each message that asks the user to contact the operator names the
-//! log file.
+//! log file, with a link under it (`打开日志目录`) that shows the file in the file manager, selected
+//! where the system can, so that it can be sent to the operator ([`crate::ui::reveal_file`]).
 //!
 //! Under the card, in small type, a line says what the App is for (learning, research and
 //! simulation; not investment advice), with a link below it that opens the About window, which holds
@@ -185,13 +186,32 @@ pub(crate) fn log_line(t: &Texts, log: Option<&Path>) -> String {
     )
 }
 
-/// Draws `notice`, with the log file line `log` below it when it names the log.
-fn notice(ui: &mut Ui, notice: &Notice, log: &str) {
+/// How the login card names the log file: the line with its path, whether there is a file to show
+/// (the link that opens its folder), and why the last try to open the folder failed.
+struct LogLine<'a> {
+    text: &'a str,
+    file: bool,
+    open_failed: Option<String>,
+}
+
+/// Draws `notice`, with the log file line below it when it names the log and, when there is a log
+/// file, a link under that which shows it in the file manager, so that it can be sent to the
+/// operator. Returns whether the link was clicked.
+fn notice(ui: &mut Ui, t: &Texts, notice: &Notice, log: &LogLine) -> bool {
     let color = if notice.stops { theme::WARN } else { theme::PENDING };
     ui.label(RichText::new(&notice.text).color(color));
-    if notice.with_log {
-        ui.add(Label::new(RichText::new(log).small().color(theme::HINT)).selectable(true));
+    if !notice.with_log {
+        return false;
     }
+    ui.add(Label::new(RichText::new(log.text).small().color(theme::HINT)).selectable(true));
+    if !log.file {
+        return false;
+    }
+    let clicked = ui.link(RichText::new(t.login_log_open).small()).clicked();
+    if let Some(reason) = &log.open_failed {
+        error(ui, t.login_log_open_failed.replace("{reason}", reason));
+    }
+    clicked
 }
 
 /// Draws the login screen in `ui` (the central panel): the logo, the App's name and the card with
@@ -269,7 +289,13 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
         .error
         .as_ref()
         .and_then(|e| failure_notice(t, e, &c.addr, &c.backup_ports));
-    let log = log_line(t, app.log_file.as_deref());
+    let log_text = log_line(t, app.log_file.as_deref());
+    let log = LogLine {
+        text: &log_text,
+        file: app.log_file.is_some(),
+        open_failed: app.login.log_open_failed.clone(),
+    };
+    let mut open_log = false;
     let maintenance = maintenance_notice(t, lang, &app.cfg.tz, &app.announcements, now);
     ui.vertical_centered(|ui| {
         ui.heading(t.login_heading);
@@ -328,7 +354,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
     });
     ui.add_space(10.0);
     for n in problem.iter().chain(ca.iter()) {
-        notice(ui, n, &log);
+        open_log |= notice(ui, t, n, &log);
         ui.add_space(6.0);
     }
 
@@ -365,7 +391,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
         ui.add_space(8.0);
         match &failure {
             Some(n) => {
-                notice(ui, n, &log);
+                open_log |= notice(ui, t, n, &log);
                 hint(ui, e.to_string());
             }
             None => {
@@ -382,6 +408,9 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
                 }
             }
         }
+    }
+    if open_log {
+        app.open_log_folder();
     }
 }
 

@@ -1827,6 +1827,10 @@ fn a_ca_file_that_cannot_be_used_stops_the_login() {
         "{shown:?}"
     );
     assert!(shown.contains(&"日志：未写入".to_string()), "{shown:?}");
+    assert!(
+        !shown.contains(&"打开日志目录".to_string()),
+        "no log file, no link: {shown:?}"
+    );
 }
 
 #[test]
@@ -1895,6 +1899,10 @@ fn a_certificate_failure_pauses_the_login_with_a_countdown() {
         "{shown:?}"
     );
     assert!(shown.contains(&format!("日志：{}", log.display())), "{shown:?}");
+    assert!(
+        shown.contains(&"打开日志目录".to_string()),
+        "the link that shows the log file: {shown:?}"
+    );
     assert!(
         shown
             .iter()
