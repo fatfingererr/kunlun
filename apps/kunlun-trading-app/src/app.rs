@@ -165,9 +165,10 @@
 //! login. Every login first checks the CA certificate candidates again
 //! ([`TradingApp::start_login`]), so a certificate put in place while the App runs is used by the
 //! next login, and one that is missing or not usable stops the login before anything connects. A
-//! login, or an update check or download, whose server certificate cannot be verified pauses logins
-//! and update checks for [`TLS_COOLDOWN_US`], so that repeated tries do not get this computer
-//! blocked by the gateway.
+//! login, or an update check started from the About window or a download, whose server certificate
+//! cannot be verified pauses logins and update checks for [`TLS_COOLDOWN_US`], so that repeated
+//! tries do not get this computer blocked by the gateway. The automatic update check at start does
+//! not: the login card shows nothing about the certificate until a login fails on it.
 //!
 //! Layout: the status bar on top, the banners of the announcements in effect under it while there
 //! are any. Logged out or logging in, the rest of the window shows only the

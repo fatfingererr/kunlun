@@ -62,7 +62,7 @@ asks you to contact your operator names the log file (`日志：…`) to send al
 | `CA 证书文件无法使用（<path>）：<reason>。请联系管理员。` | The file is not a CA certificate (for example a server certificate, or a file with a private key). Ask your operator for the right one |
 | `CA 证书已于 <date> 过期，无法连接服务器。…` | The CA certificate has expired (by this computer's clock). Ask your operator for a new one |
 | `CA 证书将于 <date> 到期，请提前联系管理员。` | A reminder from 14 days before the end; logging in still works |
-| `无法验证服务器证书：CA 证书与服务器不符，或服务器证书已过期。请联系管理员。` | The server's certificate does not match your CA certificate, or has expired. **Log in** and **Check for updates** then pause for 20 seconds and count down, so that repeated tries do not get your computer blocked by the server |
+| `无法验证服务器证书：CA 证书与服务器不符，或服务器证书已过期。请联系管理员。` | The server's certificate does not match your CA certificate, or has expired. It shows when you click **Log in** (the quiet update check at start does not show it); **Log in** and **Check for updates** then pause for 20 seconds and count down, so that repeated tries do not get your computer blocked by the server |
 | `无法连接服务器 <address>（含备用端口 8889,8890）。…` | Nothing answered at the address or its backup ports. Check the network (for example a VPN or similar network) and try again |
 
 You receive your password from your operator through a separate channel. The App never stores a

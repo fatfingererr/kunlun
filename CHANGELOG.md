@@ -7,6 +7,12 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+### Fixed
+
+- Trading App: a CA certificate that does not fit the server no longer pauses the login with a countdown as soon as the
+  App opens. The update check at start stays quiet when it fails on the certificate; the first login shows the error and
+  only then pauses the next tries.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

@@ -18,9 +18,10 @@
 //!   [`UpdateStatus::Available`]; an automatic check that fails goes back to [`UpdateStatus::Idle`]
 //!   without showing an error. A check the window cannot start, because the connection settings
 //!   or the CA certificate cannot be used, fails at once ([`Updater::refuse`]).
-//! - A check or download that fails because the server certificate cannot be verified is noted
-//!   for the window ([`Updater::take_certificate_failure`]), which then pauses its logins and
-//!   checks.
+//! - A check started from the About window, or a download, that fails because the server
+//!   certificate cannot be verified is noted for the window ([`Updater::take_certificate_failure`]),
+//!   which then pauses its logins and checks. The automatic check at start is not: its failure
+//!   stays quiet, and a CA certificate that does not fit the server shows at the first login.
 //! - A download needs a platform with releases, built-in update keys and an installation directory
 //!   whose lock this App holds ([`Install`]); otherwise [`Updater::download_blocker`] says why not
 //!   ([`Blocker`]). Cancelling it goes back to
@@ -609,7 +610,9 @@ impl Updater {
 
     fn on_checked(&mut self, result: Result<HelloResult, UpdateClientError>, automatic: bool) {
         if let Err(e) = &result {
-            self.certificate_failed |= UpdateFailure::of_check(e) == UpdateFailure::Certificate;
+            // The check at start is one quiet try: only a check the user asked for pauses the
+            // logins, so a CA certificate that does not fit the server shows at the first login.
+            self.certificate_failed |= !automatic && UpdateFailure::of_check(e) == UpdateFailure::Certificate;
         }
         match result {
             Ok(answer) => {

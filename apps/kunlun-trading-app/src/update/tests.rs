@@ -1306,6 +1306,63 @@ fn a_certificate_failure_of_a_check_pauses_the_checks_and_the_logins() {
 }
 
 #[test]
+fn a_certificate_failure_of_the_check_at_start_stays_quiet_until_the_first_login() {
+    use kunlun_client::ClientError;
+
+    let key = TestKey::new();
+    let k29 = FakeK29::tls(Release::signed_by(&key));
+    let dir = tempfile::tempdir().unwrap();
+    let ca_file = dir.path().join("ca.pem");
+    // A CA certificate, but not the one of this server.
+    std::fs::write(&ca_file, generate_ca("another CA", 2).unwrap().cert_pem).unwrap();
+    let ctx = egui::Context::default();
+    let cfg = AppConfig::for_test(lookup(vec![("KUNLUN_GUI_UPDATE_CHECK", "1".into())]), dir.path())
+        .with_connection(ConnectionConfig::for_test(&k29.addr, &ca_file, &[]));
+    let updater = Updater::new(
+        Install::Unavailable(Blocker::UnknownDir),
+        Some(key.trusted()),
+        Some(platform()),
+    )
+    .with_timeouts(quick());
+    let mut app = TradingApp::new(&ctx, cfg, Default::default(), None).with_updater(updater);
+    app.lang = Lang::ZhCn;
+    texts(&ctx, &mut app);
+    wait_app(&mut app, "the check at start", |a| {
+        k29.count("connect") == 1 && !matches!(a.updater.status(), UpdateStatus::Checking)
+    });
+
+    // The check failed on the certificate without a word and without pausing anything.
+    assert_eq!(app.updater.status(), &UpdateStatus::Idle);
+    let now = crate::model::timefmt::now_us();
+    assert_eq!(app.cooldown_left_s(now), None, "no pause before a login");
+    let shown = texts(&ctx, &mut app);
+    assert!(
+        !shown.iter().any(|t| t.starts_with("登录（")),
+        "the button does not count down: {shown:?}"
+    );
+    assert!(app.login.error.is_none());
+
+    // The first login fails on the certificate, says so, and only then pauses the next tries.
+    app.login.account = "A0010000001".into();
+    app.login.password = "pw".into();
+    app.start_login();
+    let deadline = Instant::now() + WAIT;
+    while !(matches!(app.conn, crate::app::Conn::Idle) && app.login.error.is_some()) {
+        assert!(Instant::now() < deadline, "timed out waiting for the login");
+        texts(&ctx, &mut app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        matches!(app.login.error, Some(ClientError::Tls(_))),
+        "{:?}",
+        app.login.error
+    );
+    let left = app.cooldown_left_s(crate::model::timefmt::now_us());
+    assert!(left.is_some_and(|s| (19..=20).contains(&s)), "{left:?}");
+    assert_eq!(k29.count("connect"), 2);
+}
+
+#[test]
 fn the_check_at_start_is_skipped_while_the_ca_certificate_cannot_be_used() {
     let key = TestKey::new();
     let k29 = FakeK29::tls(Release::signed_by(&key));
