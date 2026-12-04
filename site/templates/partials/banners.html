@@ -1,0 +1,27 @@
+{#- Banners under the header: the English-only notice of a reference page, the not-translated notice of a page whose
+    translation is not written yet, and the hidden language suggestions that static/js/lang-suggest.js shows. -#}
+{%- if cur and cur.extra and cur.extra.english_only %}
+<aside class="banner banner-info" role="note">
+  <p>{{ trans(key="banner_english_only", lang="en") }} <a href="{{ get_url(path="reference/", trailing_slash=true) }}">{{ trans(key="banner_english_only_link", lang="en") }}</a></p>
+  {%- for code, name in config.extra.lang_names %}{% if code != "en" %}
+  <p lang="{{ config.extra.html_lang[code] }}">{{ trans(key="banner_english_only", lang=code) }} <a href="{{ get_url(path=config.extra.lang_prefix[code] ~ "reference/", trailing_slash=true) }}">{{ trans(key="banner_english_only_link", lang=code) }}</a></p>
+  {%- endif %}{% endfor %}
+</aside>
+{%- endif %}
+{%- if cur and cur.extra and cur.extra.untranslated %}
+<aside class="banner banner-info" role="note">
+  <p>{{ trans(key="banner_not_translated", lang=lang) }}</p>
+</aside>
+{%- endif %}
+{%- if lang == "en" %}
+{%- for code in ["zh-cn", "zh-tw"] %}
+<aside class="banner banner-suggest" role="note" data-suggest="{{ code }}" lang="{{ config.extra.html_lang[code] }}" hidden>
+  <p>{{ trans(key="suggest_text", lang=code) }}</p>
+  <p class="actions">
+    <a class="button" href="{{ get_url(path=config.extra.lang_prefix[code], trailing_slash=true) }}" data-suggest-go>{{ trans(key="suggest_go", lang=code) }}</a>
+    <button type="button" class="button ghost" data-suggest-stay>{{ trans(key="suggest_stay", lang=code) }}</button>
+    <button type="button" class="close" data-suggest-stay aria-label="{{ trans(key="suggest_dismiss", lang=code) }}">&times;</button>
+  </p>
+</aside>
+{%- endfor %}
+{%- endif %}

@@ -1,0 +1,308 @@
+# Zola configuration of the Kunlun documentation site.
+#
+# English is the default language and is served at the root; Simplified Chinese is served under /zh-cn/ and
+# Traditional Chinese under /zh-tw/. Every sentence of the page chrome (navigation, buttons, banners, footer,
+# placeholders) is a UI string of [translations] or [languages.<code>.translations]; the templates hold no prose.
+#
+# Build with scripts/site/build.sh or scripts/site/build.ps1, which first run the content sync
+# (scripts/site/sync_docs.py) and the media manifest (scripts/site/media_manifest.py).
+
+base_url = "https://fatfingererr.github.io/kunlun"
+title = "Kunlun"
+description = "Simulated trading for FX and China A-shares: a TLS gateway, risk control, simulated matching with FIX 4.4 reports, positions and P&L, and desktop trading and manager Apps."
+default_language = "en"
+minify_html = true
+generate_feeds = false
+build_search_index = false
+compile_sass = false
+generate_robots_txt = true
+
+[markdown]
+highlight_code = true
+# Code is written with CSS classes (z-*), coloured by static/static/css/site.css, so that the page needs no inline style.
+highlight_theme = "css"
+smart_punctuation = false
+external_links_target_blank = false
+external_links_no_follow = false
+external_links_no_referrer = true
+bottom_footnotes = true
+
+[extra]
+repo = "https://github.com/fatfingererr/kunlun"
+repo_raw = "https://raw.githubusercontent.com/fatfingererr/kunlun"
+releases_latest = "https://github.com/fatfingererr/kunlun/releases/latest"
+branch = "master"
+# Full-text search (Pagefind, self-hosted). The build script runs `pagefind` over the output when it is
+# installed; the search box hides itself when the index is missing. Set to false to leave search off.
+search = true
+# Pagefind needs WebAssembly, which the content security policy allows only with this keyword.
+csp_wasm = true
+
+[extra.html_lang]
+en = "en"
+zh-cn = "zh-CN"
+zh-tw = "zh-TW"
+
+[extra.og_locale]
+en = "en_US"
+zh-cn = "zh_CN"
+zh-tw = "zh_TW"
+
+[extra.lang_names]
+en = "English"
+zh-cn = "简体中文"
+zh-tw = "繁體中文"
+
+[extra.lang_prefix]
+en = ""
+zh-cn = "zh-cn/"
+zh-tw = "zh-tw/"
+
+# ---------------------------------------------------------------------------------------------------------
+# English UI strings (the default language)
+# ---------------------------------------------------------------------------------------------------------
+[translations]
+site_tagline = "Simulated trading for FX and China A-shares"
+nav_features = "Features"
+nav_trading_terminal = "Trading Terminal"
+nav_manager = "Manager"
+nav_services = "Services and tools"
+nav_gallery = "Gallery"
+nav_getting_started = "Getting started"
+nav_downloads = "Downloads"
+nav_architecture = "Architecture"
+nav_reference = "Reference"
+nav_operations = "Operations"
+nav_faq = "FAQ"
+nav_glossary = "Glossary"
+nav_about = "About"
+nav_disclaimer = "Disclaimer"
+nav_security = "Security"
+nav_contributing = "Contributing"
+nav_license = "License"
+nav_changelog = "Changelog"
+skip_to_content = "Skip to content"
+menu_label = "Menu"
+main_nav_label = "Main"
+language_label = "Language"
+theme_toggle = "Switch between light and dark theme"
+github_label = "Kunlun on GitHub"
+search_label = "Search"
+search_placeholder = "Search the documentation"
+search_no_results = "No results"
+on_this_page = "On this page"
+copy_code = "Copy"
+copied = "Copied"
+edit_on_github = "Edit this page on GitHub"
+view_on_github = "View the source on GitHub"
+docs_version = "Documentation for version"
+license_mit = "MIT License"
+footer_disclaimer = "Kunlun is a simulator for learning, research and simulation. It is not affiliated with any exchange, data provider or financial institution, including Bank of Kunlun."
+footer_disclaimer_link = "Disclaimer"
+banner_english_only = "English only: this reference is not translated."
+banner_english_only_link = "Reference index"
+banner_not_translated = "This page is not translated into your language yet. The English text is shown."
+suggest_text = "This site is also available in English."
+suggest_go = "Switch"
+suggest_stay = "Stay here"
+suggest_dismiss = "Close"
+media_screenshot_pending = "Screenshot in preparation"
+media_recording_pending = "Recording in preparation"
+media_diagram_pending = "Diagram in preparation"
+simulated_data = "Simulated data."
+figure_label = "Fig."
+play_label = "Play"
+home_download = "Download"
+home_get_started = "Get started"
+home_gallery = "See the Gallery"
+home_download_note = "Portable packages of both Apps for Windows, macOS and Linux, with checksums, a signed checksum list and build provenance."
+home_features_title = "What is inside"
+home_disclaimer_title = "Disclaimer"
+not_found_title = "Page not found"
+not_found_text = "The page you asked for does not exist or has moved."
+back_home = "Go to the home page"
+doc_english = "English"
+doc_simplified = "Simplified Chinese"
+doc_only_english = "English only"
+doc_open = "Open"
+index_documents = "Documents"
+read_more = "Read more"
+glossary_col_en = "English"
+glossary_col_zh_cn = "简体中文"
+glossary_col_zh_tw = "繁體中文"
+glossary_col_notes = "Notes"
+glossary_filter = "Filter terms"
+platform_windows = "Windows"
+platform_macos = "macOS"
+platform_linux = "Linux"
+experimental = "experimental"
+
+# ---------------------------------------------------------------------------------------------------------
+# Simplified Chinese
+# ---------------------------------------------------------------------------------------------------------
+[languages.zh-cn]
+title = "昆仑（Kunlun）"
+description = "面向外汇与中国 A 股的模拟交易平台：TLS 网关、风控、FIX 4.4 回报撮合模拟、仓位与损益，以及桌面交易 App 与经理人 App。"
+generate_feeds = false
+build_search_index = false
+
+[languages.zh-cn.translations]
+site_tagline = "面向外汇与中国 A 股的模拟交易平台"
+nav_features = "功能"
+nav_trading_terminal = "交易终端"
+nav_manager = "经理人"
+nav_services = "服务与工具"
+nav_gallery = "图库"
+nav_getting_started = "快速入门"
+nav_downloads = "下载"
+nav_architecture = "架构"
+nav_reference = "参考文档"
+nav_operations = "运维"
+nav_faq = "常见问题"
+nav_glossary = "术语表"
+nav_about = "关于"
+nav_disclaimer = "免责声明"
+nav_security = "安全"
+nav_contributing = "参与贡献"
+nav_license = "许可证"
+nav_changelog = "更新日志"
+skip_to_content = "跳到正文"
+menu_label = "菜单"
+main_nav_label = "主导航"
+language_label = "语言"
+theme_toggle = "切换浅色与深色主题"
+github_label = "GitHub 上的昆仑"
+search_label = "搜索"
+search_placeholder = "搜索文档"
+search_no_results = "没有结果"
+on_this_page = "本页目录"
+copy_code = "复制"
+copied = "已复制"
+edit_on_github = "在 GitHub 上编辑本页"
+view_on_github = "在 GitHub 上查看源文件"
+docs_version = "文档对应版本"
+license_mit = "MIT 许可证"
+footer_disclaimer = "昆仑（Kunlun）是用于学习、研究与模拟的模拟器，与任何交易所、数据提供者或金融机构均无关联，包括昆仑银行。"
+footer_disclaimer_link = "免责声明"
+banner_english_only = "仅有英文：此参考文档没有翻译。"
+banner_english_only_link = "参考文档索引"
+banner_not_translated = "本页尚未翻译成你的语言，目前显示英文原文。"
+suggest_text = "检测到你的浏览器使用简体中文。要阅读简体中文版吗？"
+suggest_go = "切换"
+suggest_stay = "留在此页"
+suggest_dismiss = "关闭"
+media_screenshot_pending = "截图准备中"
+media_recording_pending = "录像准备中"
+media_diagram_pending = "图示准备中"
+simulated_data = "模拟数据。"
+figure_label = "图"
+play_label = "播放"
+home_download = "下载"
+home_get_started = "快速入门"
+home_gallery = "查看图库"
+home_download_note = "两个 App 的便携安装包，支持 Windows、macOS 与 Linux，附校验和、签名的校验和清单与构建来源证明。"
+home_features_title = "包含什么"
+home_disclaimer_title = "免责声明"
+not_found_title = "找不到页面"
+not_found_text = "你要找的页面不存在，或已经移动。"
+back_home = "回到首页"
+doc_english = "English"
+doc_simplified = "简体中文"
+doc_only_english = "仅有英文"
+doc_open = "打开"
+index_documents = "文档"
+read_more = "阅读更多"
+glossary_col_en = "English"
+glossary_col_zh_cn = "简体中文"
+glossary_col_zh_tw = "繁體中文"
+glossary_col_notes = "备注"
+glossary_filter = "筛选术语"
+platform_windows = "Windows"
+platform_macos = "macOS"
+platform_linux = "Linux"
+experimental = "实验性"
+
+# ---------------------------------------------------------------------------------------------------------
+# Traditional Chinese (wording follows the term table: 昆侖, 部位, 委託, 帳戶, 設定, 伺服器, 閘道, ...)
+# ---------------------------------------------------------------------------------------------------------
+[languages.zh-tw]
+title = "昆侖（Kunlun）"
+description = "適用於外匯與中國 A 股的模擬交易平台：TLS 閘道、風控、FIX 4.4 回報撮合模擬、部位與損益，以及桌面交易 App 與經理人 App。"
+generate_feeds = false
+build_search_index = false
+
+[languages.zh-tw.translations]
+site_tagline = "適用於外匯與中國 A 股的模擬交易平台"
+nav_features = "功能"
+nav_trading_terminal = "交易終端"
+nav_manager = "經理人"
+nav_services = "服務與工具"
+nav_gallery = "圖庫"
+nav_getting_started = "快速入門"
+nav_downloads = "下載"
+nav_architecture = "架構"
+nav_reference = "參考文件"
+nav_operations = "維運"
+nav_faq = "常見問題"
+nav_glossary = "詞彙表"
+nav_about = "關於"
+nav_disclaimer = "免責聲明"
+nav_security = "安全"
+nav_contributing = "參與貢獻"
+nav_license = "授權條款"
+nav_changelog = "更新日誌"
+skip_to_content = "跳到正文"
+menu_label = "選單"
+main_nav_label = "主要導覽"
+language_label = "語言"
+theme_toggle = "切換淺色與深色主題"
+github_label = "GitHub 上的昆侖"
+search_label = "搜尋"
+search_placeholder = "搜尋文件"
+search_no_results = "沒有結果"
+on_this_page = "本頁目錄"
+copy_code = "複製"
+copied = "已複製"
+edit_on_github = "在 GitHub 上編輯本頁"
+view_on_github = "在 GitHub 上檢視原始檔"
+docs_version = "文件對應版本"
+license_mit = "MIT 授權條款"
+footer_disclaimer = "昆侖（Kunlun）是用於學習、研究與模擬的模擬器，與任何交易所、資料提供者或金融機構均無關聯，包括昆侖銀行（Bank of Kunlun）。"
+footer_disclaimer_link = "免責聲明"
+banner_english_only = "僅有英文：此參考文件沒有翻譯。"
+banner_english_only_link = "參考文件索引"
+banner_not_translated = "本頁尚未翻譯成你的語言，目前顯示英文原文。"
+suggest_text = "偵測到你的瀏覽器使用繁體中文。要閱讀繁體中文版嗎？"
+suggest_go = "切換"
+suggest_stay = "留在此頁"
+suggest_dismiss = "關閉"
+media_screenshot_pending = "截圖準備中"
+media_recording_pending = "錄影準備中"
+media_diagram_pending = "圖示準備中"
+simulated_data = "模擬資料。"
+figure_label = "圖"
+play_label = "播放"
+home_download = "下載"
+home_get_started = "快速入門"
+home_gallery = "檢視圖庫"
+home_download_note = "兩個 App 的可攜式安裝包，支援 Windows、macOS 與 Linux，附檢查碼、已簽章的檢查碼清單與建置來源證明。"
+home_features_title = "包含什麼"
+home_disclaimer_title = "免責聲明"
+not_found_title = "找不到頁面"
+not_found_text = "你要找的頁面不存在，或已經移動。"
+back_home = "回到首頁"
+doc_english = "English"
+doc_simplified = "簡體中文"
+doc_only_english = "僅有英文"
+doc_open = "開啟"
+index_documents = "文件"
+read_more = "閱讀更多"
+glossary_col_en = "English"
+glossary_col_zh_cn = "简体中文"
+glossary_col_zh_tw = "繁體中文"
+glossary_col_notes = "備註"
+glossary_filter = "篩選詞彙"
+platform_windows = "Windows"
+platform_macos = "macOS"
+platform_linux = "Linux"
+experimental = "實驗性"

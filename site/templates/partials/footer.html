@@ -1,0 +1,12 @@
+<footer class="site-footer">
+  <div class="inner">
+    <p class="disclaimer">{{ trans(key="footer_disclaimer", lang=lang) }} <a href="{{ get_url(path=prefix ~ "about/disclaimer/", trailing_slash=true) }}">{{ trans(key="footer_disclaimer_link", lang=lang) }}</a></p>
+    <p class="meta">
+      {%- if site_meta and site_meta.version %}<span>{{ trans(key="docs_version", lang=lang) }} {{ site_meta.version }}</span> · {% endif -%}
+      {%- if cur %}
+        {%- if cur.extra and cur.extra.source %}<a href="{{ config.extra.repo }}/edit/{{ config.extra.branch }}/{{ cur.extra.source }}" rel="noopener noreferrer">{{ trans(key="edit_on_github", lang=lang) }}</a> · {% elif rel %}<a href="{{ config.extra.repo }}/edit/{{ config.extra.branch }}/site/content/{{ rel }}" rel="noopener noreferrer">{{ trans(key="edit_on_github", lang=lang) }}</a> · {% endif -%}
+      {%- endif -%}
+      <a href="{{ config.extra.repo }}/blob/{{ config.extra.branch }}/LICENSE" rel="noopener noreferrer">{{ trans(key="license_mit", lang=lang) }}</a>
+    </p>
+  </div>
+</footer>

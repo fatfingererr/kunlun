@@ -1,0 +1,2 @@
+{#- banner(kind, text): a note box inside a page; kind is info, warning or note. -#}
+<aside class="banner banner-{{ kind | default(value="info") }}" role="note"><p>{{ text }}</p></aside>

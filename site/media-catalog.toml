@@ -1,0 +1,259 @@
+# Catalog of the site's media, by asset ID. The files live on the docs branch under assets/ and are never part of
+# this repository; media-manifest.json (scripts/site/media_manifest.py) lists which of them exist, and the figure and
+# video shortcodes show a placeholder for those that do not.
+#
+#   kind       image (one file), picture and diagram (a light and a dark file), video (a base name: .webm, .mp4 and
+#              -poster.png)
+#   file       path under assets/; {theme} is light or dark, {lang} is en or zh-cn (a zh-cn page uses the zh-cn
+#              file when it exists and the English one otherwise; zh-tw pages use the English files)
+#   width, height   pixel size, for the reserved space of the figure
+#   priority   P0 is needed for the first full release of the site (media_manifest.py --strict-media checks P0)
+#   simulated  the picture shows a chart or figures of simulated data: its caption always says so
+
+[B01]
+kind = "image"
+file = "brand/logo-mark.svg"
+width = 1024
+height = 1024
+priority = "P0"
+simulated = false
+
+[B05]
+kind = "image"
+file = "brand/favicon.svg"
+width = 1024
+height = 1024
+priority = "P0"
+simulated = false
+
+[B06]
+kind = "image"
+file = "brand/og-default.png"
+width = 1200
+height = 630
+priority = "P1"
+simulated = false
+
+[D01]
+kind = "diagram"
+file = "diagrams/architecture-{theme}.svg"
+width = 1600
+height = 900
+priority = "P0"
+simulated = false
+
+[D02]
+kind = "diagram"
+file = "diagrams/order-flow-{theme}.svg"
+width = 1600
+height = 700
+priority = "P1"
+simulated = false
+
+[D03]
+kind = "diagram"
+file = "diagrams/topology-{theme}.svg"
+width = 1600
+height = 1000
+priority = "P2"
+simulated = false
+
+[T01]
+kind = "picture"
+file = "trading/trading-overview-{theme}-{lang}.png"
+width = 1888
+height = 860
+priority = "P0"
+simulated = true
+
+[T02]
+kind = "video"
+file = "trading/trading-order-entry-{lang}"
+width = 1280
+height = 720
+priority = "P0"
+simulated = true
+
+[T03]
+kind = "image"
+file = "trading/trading-chart-fills-{lang}.png"
+width = 1888
+height = 860
+priority = "P0"
+simulated = true
+
+[T03g]
+kind = "video"
+file = "trading/trading-chart-fills-{lang}"
+width = 960
+height = 540
+priority = "P1"
+simulated = true
+
+[T04]
+kind = "image"
+file = "trading/trading-positions-{lang}.png"
+width = 1888
+height = 860
+priority = "P0"
+simulated = true
+
+[T05]
+kind = "image"
+file = "trading/trading-plan-{lang}.png"
+width = 1888
+height = 860
+priority = "P0"
+simulated = true
+
+[T06]
+kind = "image"
+file = "trading/trading-tasks-{lang}.png"
+width = 1888
+height = 860
+priority = "P1"
+simulated = true
+
+[T07]
+kind = "image"
+file = "trading/trading-funds-{lang}.png"
+width = 1888
+height = 860
+priority = "P1"
+simulated = true
+
+[T08]
+kind = "video"
+file = "trading/trading-export-{lang}"
+width = 960
+height = 540
+priority = "P1"
+simulated = true
+
+[T09]
+kind = "image"
+file = "trading/trading-login-{lang}.png"
+width = 1888
+height = 860
+priority = "P1"
+simulated = false
+
+[T10]
+kind = "video"
+file = "trading/trading-update-{lang}"
+width = 960
+height = 540
+priority = "P2"
+simulated = false
+
+[T11]
+kind = "image"
+file = "trading/trading-announcement-{lang}.png"
+width = 1888
+height = 860
+priority = "P2"
+simulated = false
+
+[T12]
+kind = "image"
+file = "trading/trading-positions-light-{lang}.png"
+width = 1888
+height = 860
+priority = "P2"
+simulated = true
+
+[M01]
+kind = "image"
+file = "manager/manager-dashboard-{lang}.png"
+width = 1360
+height = 860
+priority = "P1"
+simulated = true
+
+[M02]
+kind = "image"
+file = "manager/manager-funds-{lang}.png"
+width = 1360
+height = 860
+priority = "P0"
+simulated = false
+
+[M03]
+kind = "video"
+file = "manager/manager-risk-{lang}"
+width = 960
+height = 600
+priority = "P1"
+simulated = false
+
+[M04]
+kind = "image"
+file = "manager/manager-tasks-{lang}.png"
+width = 1360
+height = 860
+priority = "P1"
+simulated = false
+
+[M05]
+kind = "image"
+file = "manager/manager-announcements-{lang}.png"
+width = 1360
+height = 860
+priority = "P1"
+simulated = false
+
+[M06]
+kind = "image"
+file = "manager/manager-accounts-{lang}.png"
+width = 1360
+height = 860
+priority = "P2"
+simulated = false
+
+[M07]
+kind = "image"
+file = "manager/manager-instruments-{lang}.png"
+width = 1360
+height = 860
+priority = "P2"
+simulated = false
+
+[M08]
+kind = "image"
+file = "manager/manager-ledger-{lang}.png"
+width = 1360
+height = 860
+priority = "P2"
+simulated = false
+
+[C01]
+kind = "video"
+file = "cli/cli-quickstart"
+width = 1000
+height = 560
+priority = "P0"
+simulated = false
+
+[C02]
+kind = "image"
+file = "cli/cli-quickstart.png"
+width = 1000
+height = 560
+priority = "P0"
+simulated = false
+
+[R01]
+kind = "video"
+file = "release/release-verify"
+width = 960
+height = 540
+priority = "P1"
+simulated = false
+
+[R02]
+kind = "image"
+file = "release/release-assets-{lang}.png"
+width = 1280
+height = 720
+priority = "P2"
+simulated = false

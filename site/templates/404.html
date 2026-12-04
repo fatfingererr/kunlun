@@ -1,0 +1,15 @@
+{#- One 404.html serves every language (GitHub Pages has a single error page): the message is shown in each language. -#}
+{% extends "base.html" %}
+{% block body %}
+<div class="layout">
+  <main id="main" class="content not-found">
+    {%- for code, name in config.extra.lang_names %}
+    <section lang="{{ config.extra.html_lang[code] }}">
+      <h1>{{ trans(key="not_found_title", lang=code) }}</h1>
+      <p>{{ trans(key="not_found_text", lang=code) }}</p>
+      <p><a class="button" href="{{ get_url(path=config.extra.lang_prefix[code], trailing_slash=true) }}">{{ trans(key="back_home", lang=code) }}</a></p>
+    </section>
+    {%- endfor %}
+  </main>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="layout">
+  <main id="main" class="content" data-pagefind-body>
+    <article>
+      <h1>{{ section.title }}</h1>
+      {{ section.content | safe }}
+      {%- if section.extra and section.extra.list_pages %}
+      <ul class="page-list">
+        {%- for p in section.pages | sort(attribute="title") %}
+        <li><a href="{{ p.permalink | safe }}">{{ p.title }}</a>{% if p.description %}<span class="desc"> {{ p.description }}</span>{% endif %}</li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </article>
+  </main>
+</div>
+{% endblock %}
