@@ -432,7 +432,7 @@ The same file is also read by `scripts/lib/devctl.sh` and `scripts/dev/start-all
 | `KUNLUN_QUOTE_DB_SQLITE_PATH` | `./data/quote/quote.sqlite3` | quote `[database] sqlite_path`; data `[bars] sqlite_path` | order host (proxy host only when data reads the file, single-host development) | SQLite store of the `sqlite` backend, relative to the working directory |
 | `KUNLUN_QUOTE_DB_BUFFER_PATH` | `./data/quote/quote-buffer.sqlite3` | quote `[database.buffer] path` | order host | Local buffer of the `mysql` backend while MySQL is unreachable |
 
-Host roles: the gateway host runs gateway (machine A); the proxy host runs system, which launches data, position, account, dispatch and reply (machine B); the order host runs quote and order (machine C, which is the same machine as the gateway host in the two-host development layout of `scripts/dev/start-gateway-host.sh` and `start-proxy-host.sh`). `KUNLUN_GATEWAY_HOST` and `KUNLUN_ORDER_HOST` are the addresses as seen from the host that sets them, so the gateway host and the order host set them as well.
+Host roles: the gateway host runs gateway (the Gateway host); the proxy host runs system, which launches data, position, account, dispatch and reply (the Middle Office host); the order host runs quote and order (the Trading Platform host, which is the same machine as the gateway host in the two-host development layout of `scripts/dev/start-gateway-host.sh` and `start-proxy-host.sh`). `KUNLUN_GATEWAY_HOST` and `KUNLUN_ORDER_HOST` are the addresses as seen from the host that sets them, so the gateway host and the order host set them as well.
 
 The host defaults keep a single-machine setup working without any `.env`: gateway, order, quote, reply and system start (system without a first manager-app admin until `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` is set), while account and dispatch stop at startup until the password hashes are provided, account also until `KUNLUN_CLORDID_KEY` is set, and data until `KUNLUN_DB_PASSWORD` is set. Lists that contain the same entry twice once the defaults apply (for example `["127.0.0.1", "${KUNLUN_GATEWAY_HOST:-127.0.0.1}"]`) are accepted.
 
@@ -1933,7 +1933,7 @@ the template (`configs/dev`), off in the `deploy/compose` template.
 | `platforms` | String array | `["windows", "macos"]` | Platform directories served, each `[a-z0-9-]{1,32}`, no duplicates, at least one |
 | `max_connections` | Integer > 0 | `32` | Open connections at most |
 | `max_downloads` | Integer > 0 | `4` | Files streamed at the same time over all connections; a `file` request beyond it is answered 6001 `downloads_busy` with `retry_after_ms` 5000 |
-| `max_bytes_per_sec` | Integer | `4194304` (4 MiB/s) | Bytes per second one connection streams; `0` is unlimited. Keeps host B's uplink free for trading |
+| `max_bytes_per_sec` | Integer | `4194304` (4 MiB/s) | Bytes per second one connection streams; `0` is unlimited. Keeps the Middle Office host's uplink free for trading |
 | `handshake_timeout_ms` | Integer (milliseconds) > 0 | `10000` | Time for the relay header and the hello (`0x03`); any other first frame is answered with `0x83` status `4004` and the connection closed |
 | `idle_timeout_ms` | Integer (milliseconds) > 0 | `60000` | A connection without a request or heartbeat for this long is closed, unless a file is streaming to it |
 | `rescan_ms` | Integer (milliseconds) | `10000` | A hello rescans the root when the last scan is older than this; `0` rescans on every hello. `POST /admin/client-update/rescan` rescans at once |
@@ -2258,12 +2258,12 @@ the directory is off. Disabled, the endpoints answer 404 (E4004), dispatch's sub
 
 K4, K6b, K7, K10, K11, and K14/K15 listeners bind to loopback by default, so data, position, account, dispatch, reply, and system share one host and system launches the others. The following keys change when gateway, core services, and order run on three hosts; all others retain defaults:
 
-- Host A `192.0.2.10`: gateway
-- Host B `198.51.100.20`: system, launching data, position, account, dispatch, and reply
-- Host C `203.0.113.30`: quote and order
+- The Gateway host `192.0.2.10`: gateway
+- The Middle Office host `198.51.100.20`: system, launching data, position, account, dispatch, and reply
+- The Trading Platform host `203.0.113.30`: quote and order
 
 ```toml
-# Host A: gateway.toml
+# Gateway host: gateway.toml
 [dispatch]
 addr = "198.51.100.20:8080"
 
@@ -2285,25 +2285,25 @@ system_addr = "198.51.100.20:7780"
 [redundant_channel.overrides.gateway_quote]
 slot_count = 2
 
-# Host B: dispatch.toml
+# Middle Office host: dispatch.toml
 [relay]
 allowed_peers = ["192.0.2.10"]
 
-# Host B: account/routes.toml
+# Middle Office host: account/routes.toml
 [[endpoint]]
 name = "order_1"
 kind = "default"
 addr = "203.0.113.30:9999"
 
-# Host B: account/account.toml
+# Middle Office host: account/account.toml
 [calendar]
 quote_addr = "203.0.113.30:9130"
 
-# Host B: reply.toml
+# Middle Office host: reply.toml
 [intake]
 allowed_peers = ["203.0.113.30"]
 
-# Host B: system.toml
+# Middle Office host: system.toml
 [order_heartbeat]
 addr = "203.0.113.30:9999"
 
@@ -2316,20 +2316,20 @@ allowed_peers = ["127.0.0.1", "192.0.2.10"]
 [client_update]
 allowed_peers = ["127.0.0.1", "192.0.2.10"]
 
-# Host B: position.toml
+# Middle Office host: position.toml
 [quote]
 addr = "203.0.113.30:9130"
 
-# Host B: data.toml
+# Middle Office host: data.toml
 [ingest]
 bind = "0.0.0.0:9110"
 allowed_peers = ["127.0.0.1", "192.0.2.10"]
 
-# Host C: order.toml
+# Trading Platform host: order.toml
 [report]
 reply_addr = "198.51.100.20:4880"
 
-# Host C: quote.toml
+# Trading Platform host: quote.toml
 [listener]
 bind = "0.0.0.0:9130"
 allowed_peers = ["127.0.0.1", "198.51.100.20", "192.0.2.10"]
@@ -2338,13 +2338,13 @@ allowed_peers = ["127.0.0.1", "198.51.100.20", "192.0.2.10"]
 With the `configs/dev` templates none of these files needs editing: the keys above reference the host variables of §1.8.4, so each machine sets them in its `.env`:
 
 ```bash
-# machine A (gateway)
+# Gateway host (gateway)
 KUNLUN_GATEWAY_HOST=192.0.2.10
 KUNLUN_PROXY_HOST=198.51.100.20
 KUNLUN_ORDER_HOST=203.0.113.30
 KUNLUN_TLS_CERT=/opt/kunlun/configs/tls/server.pem
 KUNLUN_TLS_KEY=/opt/kunlun/configs/tls/server.key
-# machine B (system, data, position, account, dispatch, reply)
+# Middle Office host (system, data, position, account, dispatch, reply)
 KUNLUN_GATEWAY_HOST=192.0.2.10
 KUNLUN_ORDER_HOST=203.0.113.30
 KUNLUN_DB_HOST=198.51.100.40
@@ -2355,7 +2355,7 @@ KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH='<output of kunlun-secret hash-password>'
 KUNLUN_SYSTEM_DB_BACKEND=mysql
 KUNLUN_SYSTEM_DB_HOST=198.51.100.40
 KUNLUN_SYSTEM_DB_PASSWORD='<output of kunlun-secret db-password>'
-# machine C (quote, order)
+# Trading Platform host (quote, order)
 KUNLUN_PROXY_HOST=198.51.100.20
 KUNLUN_GATEWAY_HOST=192.0.2.10
 KUNLUN_QUOTE_DB_BACKEND=mysql
@@ -2363,21 +2363,21 @@ KUNLUN_QUOTE_DB_HOST=198.51.100.40
 KUNLUN_QUOTE_DB_PASSWORD='<output of kunlun-secret db-password>'
 ```
 
-The gateway's `[redundant_channel.overrides.gateway_quote] slot_count` is not a variable: set it to `2` in host A's
-`gateway.toml` (the template's `1` assumes quote on the same host). Host B accepts the gateway's manager-app relay on
-7778 (K24) and its update relay on 7780 (K29); K25–K28 stay on host B's loopback.
+The gateway's `[redundant_channel.overrides.gateway_quote] slot_count` is not a variable: set it to `2` in the Gateway host's
+`gateway.toml` (the template's `1` assumes quote on the same host). The Middle Office host accepts the gateway's manager-app relay on
+7778 (K24) and its update relay on 7780 (K29); K25–K28 stay on the Middle Office host's loopback.
 
 For cross-host K5 and K6a, retain two connection slots. K5 uses `slots_per_shard` from `routes.toml`; K6a uses order's `[redundant_channel.overrides.reply_intake] slot_count`. K18 (`position_quote`), K30 (`account_quote`), K31 (`quote_admin`), and K23 (`gateway_data`) use two slots in the templates; K22 (`gateway_quote`) needs the change above.
 
-K11 from another host is optional and needs three changes: data listens on every interface and lists the senders (the template already listens on every interface, for K23), each sender points `[data_log] addr` at host B, and the sender uses two connection slots. gateway and order do not run a reporter, so this only prepares the listener:
+K11 from another host is optional and needs three changes: data listens on every interface and lists the senders (the template already listens on every interface, for K23), each sender points `[data_log] addr` at the Middle Office host, and the sender uses two connection slots. gateway and order do not run a reporter, so this only prepares the listener:
 
 ```toml
-# Host B: data.toml
+# Middle Office host: data.toml
 [ingest]
 bind = "0.0.0.0:9110"
 allowed_peers = ["127.0.0.1", "192.0.2.10", "203.0.113.30"]   # keep loopback for account, dispatch, and position
 
-# Sender on host A or C: [data_log] and its channel
+# Sender on the Gateway host or the Trading Platform host: [data_log] and its channel
 [data_log]
 enabled = true
 addr = "198.51.100.20:9110"
@@ -3894,7 +3894,7 @@ provisional_new_year = true
 
 The calendar's requests use their own HTTP client: the configured `User-Agent`, gzip, no cookies, and neither the
 breaker nor the pacing of the K-line sources (§14.9–§14.11); bodies over 4 MiB count as failed. Each request writes a
-`quote_calendar_fetch` row and counts in `calendar_fetch_total{kind,outcome}`. Crawling, host C needs access to the
+`quote_calendar_fetch` row and counts in `calendar_fetch_total{kind,outcome}`. Crawling, the Trading Platform host needs access to the
 configured sites ([deployment §2.5](deployment.md#25-market-data-kunlun-quote)). The placeholders above stand for
 URLs you obtain yourself ([deployment, Data sources](deployment.md#data-sources)).
 

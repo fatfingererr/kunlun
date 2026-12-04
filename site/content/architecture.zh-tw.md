@@ -1,25 +1,25 @@
 +++
 title = "架構"
-description = "三台機器、從用戶端到撮合引擎再回來的委託路徑、FIX 4.4 回報，以及服務之間的可靠通道。"
+description = "三台主機、從用戶端到撮合引擎再回來的委託路徑、FIX 4.4 回報，以及服務之間的可靠通道。"
 
 [extra]
 translation_of = "site/content/architecture.md"
-source_sha = "844b1cc6ddbd"
+source_sha = "b9615ae600c6"
 +++
 
-昆侖（Kunlun）以九個服務執行在三台機器上。只有 A 機上的閘道面向網際網路；其餘服務透過私有網路彼此通訊。用戶端（兩個 App 與 `kunlun-cli`）經由 TLS 連線到閘道。
+昆侖（Kunlun）以九個服務執行在三台主機上。只有閘道主機上的閘道面向網際網路；其餘服務透過私有網路彼此通訊。用戶端（兩個 App 與 `kunlun-cli`）經由 TLS 連線到閘道。
 
-{{ figure(id="D01", alt="三台機器與其服務的示意圖：A 機為閘道，B 機為 dispatch、account、reply、system、data 與 position，C 機為 order 與 quote；實線表示委託與回報，虛線表示行情與資料", caption="三台機器上的服務。實線傳送委託與回報，虛線傳送行情與資料。") }}
+{{ figure(id="D01", alt="三台主機與其服務的示意圖：閘道主機為閘道，中台主機為 dispatch、account、reply、system、data 與 position，交易主機為 order 與 quote；實線表示委託與回報，虛線表示行情與資料", caption="三台主機上的服務。實線傳送委託與回報，虛線傳送行情與資料。") }}
 
-## 三台機器
+## 三台主機
 
-| 機器 | 服務 | 角色 |
+| 主機 | 服務 | 角色 |
 |---|---|---|
-| A | `kunlun-gateway` | 網際網路入口：TLS 終結、連線防禦、每條連線的行情訂閱、K 線分頁與商品檔分頁 |
-| B | `kunlun-dispatch`、`kunlun-account`、`kunlun-reply`、`kunlun-system`、`kunlun-data`、`kunlun-position` | 工作階段、含風控的帳務、回報收單、協調與經理人後端、資料庫、部位與損益 |
-| C | `kunlun-order`、`kunlun-quote` | 模擬撮合與行情 |
+| 閘道主機 | `kunlun-gateway` | 網際網路入口：TLS 終結、連線防禦、每條連線的行情訂閱、K 線分頁與商品檔分頁 |
+| 中台主機 | `kunlun-dispatch`、`kunlun-account`、`kunlun-reply`、`kunlun-system`、`kunlun-data`、`kunlun-position` | 工作階段、含風控的帳務、回報收單、協調與經理人後端、資料庫、部位與損益 |
+| 交易主機 | `kunlun-order`、`kunlun-quote` | 模擬撮合與行情 |
 
-開發時，所有服務都依 `configs/dev/` 執行在同一台機器上；用 Docker Compose 的三容器模擬可重現三機架構。
+開發時，所有服務都依 `configs/dev/` 執行在同一台機器上；用 Docker Compose 的三容器模擬可重現三台主機的架構。
 
 ## 委託的路徑
 

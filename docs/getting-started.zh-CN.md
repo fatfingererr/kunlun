@@ -1,4 +1,4 @@
-<!-- translation-of: docs/getting-started.md sha256:bb00f4ad9f02 -->
+<!-- translation-of: docs/getting-started.md sha256:3da7e4e53b6f -->
 [English](getting-started.md) | **简体中文** | [繁體中文](getting-started.zh-TW.md)
 
 # 快速入门
@@ -190,7 +190,7 @@ cargo test --workspace
 docker compose -f docker-compose.dev.yml up --build -d
 ```
 
-该 compose 文件以三个容器运行主机 A（gateway）、B（dispatch、account、reply、system、data、position）与 C（order、quote），使用 `deploy/compose/` 中的覆盖配置，并读取同一个 `.env`。见 [deploy/compose/README.md](../deploy/compose/README.md)（英文）。
+该 compose 文件以三个容器运行网关主机（gateway）、中台主机（dispatch、account、reply、system、data、position）与交易主机（order、quote），使用 `deploy/compose/` 中的覆盖配置，并读取同一个 `.env`。见 [deploy/compose/README.md](../deploy/compose/README.md)（英文）。
 
 ## 使用发布安装包
 

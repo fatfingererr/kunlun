@@ -46,11 +46,11 @@ The workspace also contains these libraries and tools:
 ```text
             Internet clients (TLS)
                    │ K1 :8888 (backup ports :8889, :8890)
-       ┌────── Host A ──────┐
+       ┌─── Gateway host ───┐
        │  kunlun-gateway    │
        └─────────┬──────────┘
                  │ K2 :8080 (one TCP connection per client; RelayHeader + frame relay; K22, K23 not drawn)
- ┌───────────────▼──────────────────────── Host B ─────────────────────────────────────────┐
+ ┌───────────────▼──────────────────────── Middle Office host ─────────────────────────────┐
  │  kunlun-dispatch   relay :8080 / report ingress 127.0.0.1:9102 / http 127.0.0.1:7700   │
  │        │ ▲  K4 127.0.0.1:9101 (up: session events, orders, queries, ReplyForward;       │
  │        ▼ │                    down: OrderStatus, QueryResponse, Reject, Notification)   │
@@ -63,19 +63,20 @@ The workspace also contains these libraries and tools:
  │        └── K17 ──► kunlun-data :9110        reads reply's FIX log (./logs)          │   │
  └────────┬──────────────────────────────────────────────────────────────────────────┼───┘
           │ K5 :9999 (orders, RESEND)   K8 :9999 (Ver=6 heartbeat, same port)         │ K6a (FIX reports)
- ┌────────▼─────────────────────────── Host C ────────────────────────────────────────┴───┐
+ ┌────────▼─────────────────────────── Trading Platform host ─────────────────────────┴───┐
  │  kunlun-order :9999   intake → MarketResolver → engines { FX simulation, A-share simulation } │
  │                       → ExecReport → FIX encoding → journal → reply                    │
  │        │ K19 127.0.0.1:9130 (bars of the symbols with resting A-share orders)          │
  │        ▼                                                                               │
- │  kunlun-quote :9130, admin 127.0.0.1:9131  ◄── K18/K30/K31 (B), K22 (A)                │
+ │  kunlun-quote :9130, admin 127.0.0.1:9131  ◄── K18, K30, K31, K22                      │
  │        │ schedule → K21 → bars (rev) → pushes; store: MySQL kunlun_quote or SQLite     │
+ │  K18, K30, K31 come from the Middle Office host, K22 from the Gateway host             │
  └────────────────────────────────────────────────────────────────────────────────────────┘
           ▼ K21 (only when configured; the defaults read recorded files): A-share K-line sources (with cn-vendor-sources: Tencent, Eastmoney, Sina over HTTPS; after the close the SSE's own bars over HTTP) and instrument master sources
 ```
 
-- Expose only A:8888 with the gateway's backup ports A:8889 and A:8890 (`[gateway] backup_ports`, the same service); B:8080, B:7778 and B:7780 to A (K2, K24, K29); B:4880 to C; C:9999 to B; C:9130 to B and A (K18, K30, K31, K22); and B:9110 to A (K23).
-  Host C also reaches the data sources configured for kunlun-quote (K21: the K-line sources, the instrument master's
+- Expose only port 8888 of the Gateway host, with the gateway's backup ports 8889 and 8890 (`[gateway] backup_ports`, the same service); ports 8080, 7778 and 7780 of the Middle Office host to the Gateway host (K2, K24, K29); port 4880 of the Middle Office host to the Trading Platform host; port 9999 of the Trading Platform host to the Middle Office host; port 9130 of the Trading Platform host to the Middle Office host and the Gateway host (K18, K30, K31, K22); and port 9110 of the Middle Office host to the Gateway host (K23).
+  The Trading Platform host also reaches the data sources configured for kunlun-quote (K21: the K-line sources, the instrument master's
   sources, §4.14, the SSE and SZSE sites of the trading calendar, §4.11, and the exchange's 5-minute bars of the
   after-close revision, §4.7; none with the templates, which read recorded files) and, with a MySQL store, the
   database host. No data-source endpoint has a default ([deployment, Data sources](deployment.md#data-sources)).
@@ -88,17 +89,17 @@ The workspace also contains these libraries and tools:
   update path K29.
 - reply, order, data, and quote are singletons; order dispatches internally to two market engines.
 - Databases on one MySQL instance, each with its own account: `kunlun` and `kunlun_system` belong to kunlun-data,
-  the only service of hosts A and B that connects to a database (MySQL on another host, or local SQLite files);
-  `kunlun_quote` belongs to kunlun-quote (or a local SQLite file on host C). kunlun-system holds no database
+  the only service of the Gateway host and the Middle Office host that connects to a database (MySQL on another host, or local SQLite files);
+  `kunlun_quote` belongs to kunlun-quote (or a local SQLite file on the Trading Platform host). kunlun-system holds no database
   account: it writes its domain through kunlun-data (K28) and reads it back over K12. The only crossing is read-only: kunlun-data's account may read
   `kunlun_quote.quote_cna_bar` to answer bar pages (§4.9) and the instrument tables to answer instrument master
   queries (§4.14). account and dispatch send kunlun-data log events and
   audit records over K11 (dispatch's arrow is omitted above), and kunlun-position sends it positions and PnL over
   K17. Senders on other hosts are optional: data binds `[ingest]` to `0.0.0.0:9110` with `allowed_peers` (the
   gateway's K23 uses the same listener), and they use two connection slots (see [deployment](deployment.md)).
-- kunlun-position runs on host B with reply and in reply's working directory: it reads reply's FIX log
+- kunlun-position runs on the Middle Office host with reply and in reply's working directory: it reads reply's FIX log
   (`./logs/{UTC date}/reply-fix.log`) to recover reports whose copy it missed.
-- kunlun-quote runs on host C next to kunlun-order and starts before it; it is not launched by kunlun-system.
+- kunlun-quote runs on the Trading Platform host next to kunlun-order and starts before it; it is not launched by kunlun-system.
   kunlun-gateway is stateful only in memory: market-data subscriptions belong to client connections and end with
   them, so a gateway restart starts empty and tells kunlun-quote so (`sync` of nothing).
 
@@ -107,35 +108,35 @@ The workspace also contains these libraries and tools:
 | #   | Source → destination            | Hosts        | Default destination                        | Transport                     | Protocol                                         | Channel label / ack model / slots |
 |-----|---------------------------------|--------------|--------------------------------------------|-------------------------------|--------------------------------------------------|-----------------------------------|
 | K1  | Internet client → gateway       | External → A | `0.0.0.0:8888`; backup ports `8889`, `8890` on the same host (`[gateway] backup_ports`), which clients try in order while the primary port cannot be connected to | TLS over TCP                  | Client frame v1                                  | —                                 |
-| K2  | gateway → dispatch relay        | A → B        | `0.0.0.0:8080` (`allowed_peers` = gateway) | One TCP connection per client | 32-byte RelayHeader + frame v1 relay (the market-data family `0x20`–`0x2F` stays at the gateway when `[market]` or `[bars]` is on) | —                                 |
-| K4  | dispatch ↔ account              | Same host B  | `127.0.0.1:9101`                           | Envelope TCP                  | `wire::link`                                     | `account_link` / cumulative / 1   |
-| K5  | account → order                 | B → C        | `0.0.0.0:9999`                             | Envelope TCP                  | `wire::order` (envelope `Request`)               | `order_forward` / resend / 2      |
-| K6a | order → reply                   | C → B        | `0.0.0.0:4880` (`allowed_peers` = order)   | Envelope TCP                  | `[0x01][FIX 4.4]`                                | `reply_intake` / cumulative / 2   |
-| K6b | reply → dispatch                | Same host B  | `127.0.0.1:9102`                           | Envelope TCP                  | `[0x06][Ver=11 frame]`                           | `reply_dispatch` / cumulative / 1 |
-| K7  | account → system                | Same host B  | `127.0.0.1:7777`                           | Envelope TCP                  | JSON order_id ranges and halt/resume control; the risk baseline (`risk_baseline`, `0x01`); directory subscription of the `trading` view (`subscribe_directory`, pushes `0x06`, acks `0x07`) | `system` / cumulative / 1         |
-| K8  | system → order                  | B → C        | `9999` (shared with K5)                    | TCP                           | Ver=6 heartbeat (Start/Alive/Stop)               | —                                 |
-| K9  | system → account/dispatch/reply | Same host B  | `127.0.0.1:9101` / `9102` / `4880`         | TCP connect                   | Launcher readiness probe                         | —                                 |
-| K10 | reply → system                  | Same host B  | `127.0.0.1:7777`                           | Envelope TCP                  | JSON reply_seq ranges                            | `system` / cumulative / 1         |
-| K11 | account/dispatch → data         | Same host B  | `127.0.0.1:9110`                           | Envelope TCP                  | `[0x10][LogBatch JSON]`                          | `data_log` / cumulative / 1       |
-| K12 | system → data                   | Same host B  | `9110` (shared with K11)                   | Envelope TCP, request/reply   | `[0x11][DataQuery JSON]` of the `system_*` kinds (state pages, ledger events and transactions, audit, publications, digest), the instrument master kinds (`cna_instrument_days`, `cna_instruments`), and the days of a fund or of one account (`position_fund_days`); the gateway's bar and instrument pages are K23 | `system_store` / cumulative / 1 (shared with K28) |
-| K13 | system → data                   | Same host B  | `127.0.0.1:9110`                           | TCP connect                   | Launcher readiness probe, also after each restart of kunlun-data | —                                 |
-| K14 | reply → position                | Same host B  | `127.0.0.1:9120`                           | Envelope TCP                  | `[0x06][Ver=11 frame]` (the bytes of K6b)        | `reply_position` / cumulative / 1 |
-| K15 | dispatch → position             | Same host B  | `9120` (shared with K14)                   | Envelope TCP, request/reply   | `[0x12][u64 session_id][client Query]` or `[0x19][u64 session_id][client TargetSet]`; reply: client `QueryResponse` frames (one for a `TargetSet`) | `position_query` / cumulative / 1 |
-| K16 | system → position               | Same host B  | `127.0.0.1:9120`                           | TCP connect                   | Launcher readiness probe                         | —                                 |
-| K17 | position → data                 | Same host B  | `9110` (shared with K11)                   | Envelope TCP                  | `[0x13][PositionBatch JSON]`                     | `position_data` / cumulative / 1  |
-| K18 | position → quote                | B → C        | `0.0.0.0:9130` (`allowed_peers` = position, gateway, loopback) | Envelope TCP, request/reply + server push | `[0x15][QuoteControl JSON]` (sync/add/remove/list); reply: `QuoteControlAck` JSON; push `[0x16][QuoteEventBatch JSON]`; `[0x14][QuoteRequest JSON]` with `source = "service"` | `position_quote` / cumulative / 2 |
-| K19 | order → quote                   | Same host C  | `127.0.0.1:9130`                           | Envelope TCP, request/reply + server push | As K18 (subscriber `order-cna`)          | `order_quote` / cumulative / 1    |
-| K21 | quote → K-line and instrument master sources | C → external | Only the sources configured: the K-line chain (`[markets.cna.source]`; the vendor sources Tencent, Eastmoney, Sina need the cargo feature `cn-vendor-sources`); the SSE's own bars after the close (`[markets.cna.revise]`); the vendor instrument master sources (`[markets.cna.instruments]`). None by default: the defaults read recorded files | HTTPS GET; plain HTTP GET to the SSE | A-share 5-minute bars, one symbol per request; the instrument master's list pages per board and the day's ex-dividend list | —                                 |
-| K22 | gateway → quote                 | A → C        | `9130` (shared with K18)                   | Envelope TCP, request/reply + server push | As K18 (subscriber `gateway`); with `[instruments]` the `instruments` feature and its version events | `gateway_quote` / cumulative / 1 on one host, 2 across hosts |
-| K23 | gateway → data; position → data | A → B; same host B | `9110` (shared with K11)             | Envelope TCP, request/reply   | `[0x11][DataQuery JSON]` (`cna_bars`, `cna_instruments`; position sends `cna_bars` only, for the daily ranges of its drawdowns, §4.6); reply: `BarsPage` or `InstrumentsPage` JSON | `gateway_data` / cumulative / 2 (gateway); `position_bars` / cumulative / 1 (position) |
-| K24 | gateway → system manager listener | A → B      | `0.0.0.0:7778` (`allowed_peers` = gateway) | One TCP connection per manager-app connection | 32-byte RelayHeader + manager frames of client frame v1 (`0x02`, `0x30`, `0x7F` up; `0x82`, `0xB0`, `0xB1`, `0x7F` down) | —                                 |
-| K25 | dispatch → system               | Same host B  | `127.0.0.1:7777`                           | Envelope TCP, request/reply + server push | `subscribe_directory` of the `auth` view; pushes `[0x06]`; acks `[0x07]`; `subscribe_announcements`, pushes `[0x08]` (the announcement set, instant ones), acks `[0x09]` | `system` / cumulative / 1         |
-| K26 | position → system               | Same host B  | `127.0.0.1:7777`                           | Envelope TCP, request/reply + server push | As K25, view `funding`; acks carry `txn_results` | `system` / cumulative / 1         |
-| K27 | system → position               | Same host B  | `9120` (shared with K14)                   | Envelope TCP, request/reply   | `[0x17][PositionAdminQuery JSON]` (`pnl`, `lots`, `cash`, always with a fund scope); reply: `PositionAdminAnswer` JSON | `position_admin` / cumulative / 1 |
-| K28 | system → data                   | Same host B  | `9110` (shared with K11)                   | Envelope TCP, request/reply   | `[0x18][SystemStore JSON]` (`open`, `write` of one write set, `status`); answered after the commit | `system_store` / cumulative / 1   |
-| K29 | gateway → system client-update listener | A → B | `0.0.0.0:7780` (`allowed_peers` = gateway) | One TCP connection per update connection of the trading App | 32-byte RelayHeader + update frames of client frame v1 (`0x03`, `0x40`, `0x7F` up; `0x83`, `0xC0`, `0xC1`, `0x7F` down) | —                                 |
-| K30 | account → quote                 | B → C        | `9130` (shared with K18)                   | Envelope TCP, request/reply + server push | As K18 (subscriber `account`): a `sync` of no symbol with `features: ["calendar"]`; the answer and the pushes carry the A-share trading calendar | `account_quote` / cumulative / 2  |
-| K31 | system → quote                  | B → C        | `9130` (shared with K18)                   | Envelope TCP, request/reply   | `[0x1A][QuoteAdminQuery JSON]` (`calendar_status`, `fetch_status`, client `system`); reply: `QuoteAdminAnswer` JSON with the trading calendar's status or the fetch status | `quote_admin` / cumulative / 2    |
+| K2  | gateway → dispatch relay        | Gateway host → Middle Office host        | `0.0.0.0:8080` (`allowed_peers` = gateway) | One TCP connection per client | 32-byte RelayHeader + frame v1 relay (the market-data family `0x20`–`0x2F` stays at the gateway when `[market]` or `[bars]` is on) | —                                 |
+| K4  | dispatch ↔ account              | Same Middle Office host  | `127.0.0.1:9101`                           | Envelope TCP                  | `wire::link`                                     | `account_link` / cumulative / 1   |
+| K5  | account → order                 | Middle Office host → Trading Platform host        | `0.0.0.0:9999`                             | Envelope TCP                  | `wire::order` (envelope `Request`)               | `order_forward` / resend / 2      |
+| K6a | order → reply                   | Trading Platform host → Middle Office host        | `0.0.0.0:4880` (`allowed_peers` = order)   | Envelope TCP                  | `[0x01][FIX 4.4]`                                | `reply_intake` / cumulative / 2   |
+| K6b | reply → dispatch                | Same Middle Office host  | `127.0.0.1:9102`                           | Envelope TCP                  | `[0x06][Ver=11 frame]`                           | `reply_dispatch` / cumulative / 1 |
+| K7  | account → system                | Same Middle Office host  | `127.0.0.1:7777`                           | Envelope TCP                  | JSON order_id ranges and halt/resume control; the risk baseline (`risk_baseline`, `0x01`); directory subscription of the `trading` view (`subscribe_directory`, pushes `0x06`, acks `0x07`) | `system` / cumulative / 1         |
+| K8  | system → order                  | Middle Office host → Trading Platform host        | `9999` (shared with K5)                    | TCP                           | Ver=6 heartbeat (Start/Alive/Stop)               | —                                 |
+| K9  | system → account/dispatch/reply | Same Middle Office host  | `127.0.0.1:9101` / `9102` / `4880`         | TCP connect                   | Launcher readiness probe                         | —                                 |
+| K10 | reply → system                  | Same Middle Office host  | `127.0.0.1:7777`                           | Envelope TCP                  | JSON reply_seq ranges                            | `system` / cumulative / 1         |
+| K11 | account/dispatch → data         | Same Middle Office host  | `127.0.0.1:9110`                           | Envelope TCP                  | `[0x10][LogBatch JSON]`                          | `data_log` / cumulative / 1       |
+| K12 | system → data                   | Same Middle Office host  | `9110` (shared with K11)                   | Envelope TCP, request/reply   | `[0x11][DataQuery JSON]` of the `system_*` kinds (state pages, ledger events and transactions, audit, publications, digest), the instrument master kinds (`cna_instrument_days`, `cna_instruments`), and the days of a fund or of one account (`position_fund_days`); the gateway's bar and instrument pages are K23 | `system_store` / cumulative / 1 (shared with K28) |
+| K13 | system → data                   | Same Middle Office host  | `127.0.0.1:9110`                           | TCP connect                   | Launcher readiness probe, also after each restart of kunlun-data | —                                 |
+| K14 | reply → position                | Same Middle Office host  | `127.0.0.1:9120`                           | Envelope TCP                  | `[0x06][Ver=11 frame]` (the bytes of K6b)        | `reply_position` / cumulative / 1 |
+| K15 | dispatch → position             | Same Middle Office host  | `9120` (shared with K14)                   | Envelope TCP, request/reply   | `[0x12][u64 session_id][client Query]` or `[0x19][u64 session_id][client TargetSet]`; reply: client `QueryResponse` frames (one for a `TargetSet`) | `position_query` / cumulative / 1 |
+| K16 | system → position               | Same Middle Office host  | `127.0.0.1:9120`                           | TCP connect                   | Launcher readiness probe                         | —                                 |
+| K17 | position → data                 | Same Middle Office host  | `9110` (shared with K11)                   | Envelope TCP                  | `[0x13][PositionBatch JSON]`                     | `position_data` / cumulative / 1  |
+| K18 | position → quote                | Middle Office host → Trading Platform host        | `0.0.0.0:9130` (`allowed_peers` = position, gateway, loopback) | Envelope TCP, request/reply + server push | `[0x15][QuoteControl JSON]` (sync/add/remove/list); reply: `QuoteControlAck` JSON; push `[0x16][QuoteEventBatch JSON]`; `[0x14][QuoteRequest JSON]` with `source = "service"` | `position_quote` / cumulative / 2 |
+| K19 | order → quote                   | Same Trading Platform host  | `127.0.0.1:9130`                           | Envelope TCP, request/reply + server push | As K18 (subscriber `order-cna`)          | `order_quote` / cumulative / 1    |
+| K21 | quote → K-line and instrument master sources | Trading Platform host → external | Only the sources configured: the K-line chain (`[markets.cna.source]`; the vendor sources Tencent, Eastmoney, Sina need the cargo feature `cn-vendor-sources`); the SSE's own bars after the close (`[markets.cna.revise]`); the vendor instrument master sources (`[markets.cna.instruments]`). None by default: the defaults read recorded files | HTTPS GET; plain HTTP GET to the SSE | A-share 5-minute bars, one symbol per request; the instrument master's list pages per board and the day's ex-dividend list | —                                 |
+| K22 | gateway → quote                 | Gateway host → Trading Platform host        | `9130` (shared with K18)                   | Envelope TCP, request/reply + server push | As K18 (subscriber `gateway`); with `[instruments]` the `instruments` feature and its version events | `gateway_quote` / cumulative / 1 on one host, 2 across hosts |
+| K23 | gateway → data; position → data | Gateway host → Middle Office host; same Middle Office host | `9110` (shared with K11)             | Envelope TCP, request/reply   | `[0x11][DataQuery JSON]` (`cna_bars`, `cna_instruments`; position sends `cna_bars` only, for the daily ranges of its drawdowns, §4.6); reply: `BarsPage` or `InstrumentsPage` JSON | `gateway_data` / cumulative / 2 (gateway); `position_bars` / cumulative / 1 (position) |
+| K24 | gateway → system manager listener | Gateway host → Middle Office host      | `0.0.0.0:7778` (`allowed_peers` = gateway) | One TCP connection per manager-app connection | 32-byte RelayHeader + manager frames of client frame v1 (`0x02`, `0x30`, `0x7F` up; `0x82`, `0xB0`, `0xB1`, `0x7F` down) | —                                 |
+| K25 | dispatch → system               | Same Middle Office host  | `127.0.0.1:7777`                           | Envelope TCP, request/reply + server push | `subscribe_directory` of the `auth` view; pushes `[0x06]`; acks `[0x07]`; `subscribe_announcements`, pushes `[0x08]` (the announcement set, instant ones), acks `[0x09]` | `system` / cumulative / 1         |
+| K26 | position → system               | Same Middle Office host  | `127.0.0.1:7777`                           | Envelope TCP, request/reply + server push | As K25, view `funding`; acks carry `txn_results` | `system` / cumulative / 1         |
+| K27 | system → position               | Same Middle Office host  | `9120` (shared with K14)                   | Envelope TCP, request/reply   | `[0x17][PositionAdminQuery JSON]` (`pnl`, `lots`, `cash`, always with a fund scope); reply: `PositionAdminAnswer` JSON | `position_admin` / cumulative / 1 |
+| K28 | system → data                   | Same Middle Office host  | `9110` (shared with K11)                   | Envelope TCP, request/reply   | `[0x18][SystemStore JSON]` (`open`, `write` of one write set, `status`); answered after the commit | `system_store` / cumulative / 1   |
+| K29 | gateway → system client-update listener | Gateway host → Middle Office host | `0.0.0.0:7780` (`allowed_peers` = gateway) | One TCP connection per update connection of the trading App | 32-byte RelayHeader + update frames of client frame v1 (`0x03`, `0x40`, `0x7F` up; `0x83`, `0xC0`, `0xC1`, `0x7F` down) | —                                 |
+| K30 | account → quote                 | Middle Office host → Trading Platform host        | `9130` (shared with K18)                   | Envelope TCP, request/reply + server push | As K18 (subscriber `account`): a `sync` of no symbol with `features: ["calendar"]`; the answer and the pushes carry the A-share trading calendar | `account_quote` / cumulative / 2  |
+| K31 | system → quote                  | Middle Office host → Trading Platform host        | `9130` (shared with K18)                   | Envelope TCP, request/reply   | `[0x1A][QuoteAdminQuery JSON]` (`calendar_status`, `fetch_status`, client `system`); reply: `QuoteAdminAnswer` JSON with the trading calendar's status or the fetch status | `quote_admin` / cumulative / 2    |
 
 K4 carries client order frames unchanged, so dispatch and account must agree on the client frame layout. Hello and
 HelloAck carry `LINK_PROTOCOL_VERSION` (3): account answers only a Hello of its own version, and dispatch treats the
@@ -606,11 +607,11 @@ every record ─K17 target_events─► kunlun-data position_target_event
 ### 4.7 Market data (kunlun-quote)
 
 ```text
-default: file (recorded bars in bars_dir, no network) ─► kunlun-quote (host C): schedule ─► normalize ─► …
+default: file (recorded bars in bars_dir, no network) ─► kunlun-quote (Trading Platform host): schedule ─► normalize ─► …
 with cn-vendor-sources and configured endpoints, for example:
 Tencent (rank 0) ────┐
 Eastmoney (rank 1) ──┤
-Sina (rank 2) ───────┴K21 HTTPS─► kunlun-quote (host C): schedule ─► normalize ─► bar state (rev per bar) ─► push hub
+Sina (rank 2) ───────┴K21 HTTPS─► kunlun-quote (Trading Platform host): schedule ─► normalize ─► bar state (rev per bar) ─► push hub
 SSE (exchange, after the close, Shanghai symbols) ─K21 HTTP─► revise ─┘ (above the chain: no chain source changes its bars)
 subscribers on the allowlist: order-cna (K19), position (K18), gateway (K22); account (K30, the calendar only)
   [0x15] sync | add | remove | list ──► registry (stored; a subscription lasts until removed) ──► answer
@@ -744,7 +745,7 @@ manager-app (kunlun-manager-client) ─K1 TLS :8888, first frame 0x02─► gate
         │ K12 [0x11] system_* ─► kunlun-data (load at start, ledger and audit pages, publications, digest)
         │ directory ─0x06 push─► dispatch (auth, K25), account (trading, K7), position (funding, K26) ─0x07 ack─►
         │ K27 [0x17] ─► kunlun-position (PnL, lots, cash of the asking session's funds; the tasks' day-open figures)
-        │ K31 [0x1A] ─► kunlun-quote on host C (status of the A-share trading calendar and of the bar fetching, read only)
+        │ K31 [0x1A] ─► kunlun-quote on the Trading Platform host (status of the A-share trading calendar and of the bar fetching, read only)
         └ launcher: kunlun-data restarted after a crash; emergency journal while it is down (§5.9)
 ```
 
@@ -752,7 +753,7 @@ manager-app (kunlun-manager-client) ─K1 TLS :8888, first frame 0x02─► gate
   first frame `0x02` makes the gateway relay the connection to kunlun-system's manager listener (K24) instead of
   dispatch. Requests (`0x30`) carry one JSON operation; answers (`0xB0`) may span several frames; events (`0xB1`)
   announce store modes, transfers, publications, emergency suspensions, risk and task changes, and revoked sessions
-  ([client-v1](protocols/client-v1.md)). A tool on host B may also connect directly from loopback.
+  ([client-v1](protocols/client-v1.md)). A tool on the Middle Office host may also connect directly from loopback.
 - **Users and authorization.** Logins check argon2id hashes held in memory; repeated failures lock the username for
   a while; a resume token lets the SDK reconnect without the password. An admin may do everything; a manager only
   works inside the funds assigned to them (accounts, transfers, ledger, PnL, audit), and the fund scope is
@@ -858,7 +859,7 @@ manager-app (kunlun-manager-client) ─K1 TLS :8888, first frame 0x02─► gate
 ### 4.11 A-share trading calendar (kunlun-quote)
 
 ```text
-kunlun-quote (host C), [calendar] enabled
+kunlun-quote (Trading Platform host), [calendar] enabled
   schedule (monthly, daily in December, at startup, retries, POST /admin/calendar/check)
     → SSE holiday list page → annual and single-holiday notices → parse → checks V1–V6
     → SZSE month calendar (V7, day by day) → decision → versions in kunlun_quote (quote_calendar_*)
@@ -867,9 +868,9 @@ kunlun-quote (host C), [calendar] enabled
     → {data_dir}/calendar/cna.json and cna_holidays.generated.txt
     → K19 order-cna, K30 account, and K18 position (subscribers declaring the `calendar` feature): in every answer, pushed on change
     → 0x14 queries with calendar: true; 0x1A admin queries (read-only status)
-order (host C): K19 → engine holidays swapped at once → data/order/calendar/ (cache)
-account (host B): K30 → off-hours queue schedule swapped at once, queued orders moved → data/account/calendar/ (cache)
-position (host B): K18 → target-day calendar swapped at once → data/position/calendar/ (cache)
+order (Trading Platform host): K19 → engine holidays swapped at once → data/order/calendar/ (cache)
+account (Middle Office host): K30 → off-hours queue schedule swapped at once, queued orders moved → data/account/calendar/ (cache)
+position (Middle Office host): K18 → target-day calendar swapped at once → data/position/calendar/ (cache)
 holiday file cna_holidays.txt: imported once per year by quote; the fallback for the years the calendar does not cover
 ```
 
@@ -1098,7 +1099,7 @@ comes before an account goes back ([deployment §2.12](deployment.md#212-tasks-k
 ### 4.14 Daily instrument master (kunlun-quote)
 
 ```text
-trading day, Asia/Shanghai     kunlun-quote (host C, [markets.cna.instruments])
+trading day, Asia/Shanghai     kunlun-quote (Trading Platform host, [markets.cna.instruments])
 00:00 / start ── day header (pending | non_trading)
 default: source = "file" (recorded list and ex-dividend files, no network); with cn-vendor-sources, for example:
 08:00 fetch_at ─K21─► Eastmoney list pages per board (Sina hs_a as the fallback) + the day's ex-dividend list
@@ -1219,7 +1220,7 @@ Malformed payloads and payloads from disallowed sources are also committed so th
   unverifiable certificate ends the attempt at once, and a connection whose login was answered or cut off never moves
   to another port. A reconnect starts at the port of the last accepted login. Moving to another port is an ordinary
   reconnect: new login, backfill, deduplication by FIX key, market data subscribed again, no order resent. The
-  backup ports protect against a blocked path to one port, not against a stopped gateway or host A.
+  backup ports protect against a blocked path to one port, not against a stopped gateway or the Gateway host.
 
 ### 5.6 Sequence ranges
 
@@ -1360,7 +1361,7 @@ and PnL flow as before. An outage of kunlun-data only pauses manager writes.
   `store.mode` events. After a restart the K13 probe only shows that the listener is bound; the store reopens over
   K28 and waits for `ok`.
 - **Emergency channel.** While kunlun-data is unavailable or a write is in doubt, an admin can still suspend an
-  account (`account.emergency_suspend`, or `kunlun-system emergency suspend` on host B). kunlun-system appends the
+  account (`account.emergency_suspend`, or `kunlun-system emergency suspend` on the Middle Office host). kunlun-system appends the
   suspension with a complete emergency publication (the newest pushed `auth` and `trading` views with the account
   suspended, `reason = emergency`, the next generation) to its local journal, syncs it, pushes it to dispatch and
   account, and answers "suspended, pending database write". Once kunlun-data is back, the pending suspensions are
@@ -1422,9 +1423,9 @@ amount of the account's other queued orders added to the CNY pool's use), record
   master's tables included), or a
   local SQLite file where no MySQL is available. While
   MySQL is unreachable it writes to a local SQLite buffer with the same schema and replays it idempotently
-  afterwards. Its credentials (`KUNLUN_QUOTE_DB_*`) exist only on host C. No other service writes to it.
+  afterwards. Its credentials (`KUNLUN_QUOTE_DB_*`) exist only on the Trading Platform host. No other service writes to it.
 - **kunlun-system's domain (`kunlun_system`)**: also owned by kunlun-data (`[system_store]`, account `kunlun_sys`,
-  credentials `KUNLUN_SYSTEM_DB_*` only on host B). With `backend = "mysql"` a remote MySQL server is the primary and a
+  credentials `KUNLUN_SYSTEM_DB_*` only on the Middle Office host). With `backend = "mysql"` a remote MySQL server is the primary and a
   local SQLite buffer with the same schema takes writes while it is unreachable, readable by queries and replayed
   in sequence afterwards, followed by a storage check against a local watermark; with `sqlite` a local file is the
   primary. kunlun-system sends write sets (K28) and queries (K12) and never connects to a database; the schema and

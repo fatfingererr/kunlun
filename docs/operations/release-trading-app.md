@@ -18,8 +18,8 @@ The packages of the GitHub releases, which carry no connection, are in [release-
 
 | Placeholder | Meaning |
 |---|---|
-| `<gateway-host>` | Gateway host (roles A and C): kunlun-gateway, and in the two-host layout kunlun-quote and kunlun-order as well; `scripts/dev/start-gateway-host.sh` |
-| `<system-host>` | Proxy host (role B): kunlun-system and the services it launches; its kunlun-system serves the releases; `scripts/dev/start-proxy-host.sh` |
+| `<gateway-host>` | The gateway host, which is the Gateway host and, in the two-host layout, also the Trading Platform host: kunlun-gateway, and in the two-host layout kunlun-quote and kunlun-order as well; `scripts/dev/start-gateway-host.sh` |
+| `<system-host>` | The proxy host, the Middle Office host: kunlun-system and the services it launches; its kunlun-system serves the releases; `scripts/dev/start-proxy-host.sh` |
 | `<build-host>` | A macOS machine with a build-only clone of the repository in `~/kunlun`, reached over ssh |
 | `<signing-dir>` | Offline folder of the Windows signing machine with `update.key` (password-encrypted) and `update.pub` |
 | `<backup-signing-dir>` | Another offline place (for example a removable drive) with `update-backup.key` |

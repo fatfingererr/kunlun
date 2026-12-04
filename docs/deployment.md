@@ -17,13 +17,13 @@ This document describes the kunlun deployment model and planning considerations.
 
 | Host | Services | Example Address | Description |
 |---|---|---|---|
-| A | `kunlun-gateway` | `192.0.2.10` | Internet-facing TLS termination, connection protection, and forwarding; serves client market data (subscriptions held in memory per connection, nothing persisted; §2.6) |
-| B | `kunlun-system`, `kunlun-data`, `kunlun-position`, `kunlun-account`, `kunlun-dispatch`, `kunlun-reply` | `198.51.100.20` | Business core; same-host services communicate only over loopback. kunlun-data is the only service that connects to the shared `kunlun` database (§2.2) and answers the gateway's bar pages; kunlun-position reads reply's FIX log, so it runs with reply in the same working directory (§2.4). kunlun-system serves the manager-app (K24 on 7778, relayed by the gateway) and keeps its domain in `kunlun_system` through kunlun-data (§2.8), and serves the trading App's update releases (K29 on 7780, relayed by the gateway; §2.9) |
-| C | `kunlun-quote`, `kunlun-order` | `203.0.113.30` | Market data (A-share 5-minute bars from the K-line sources, its own database `kunlun_quote`; §2.5); simulated matching on those bars and FIX execution-report generation |
+| Gateway host | `kunlun-gateway` | `192.0.2.10` | Internet-facing TLS termination, connection protection, and forwarding; serves client market data (subscriptions held in memory per connection, nothing persisted; §2.6) |
+| Middle Office host | `kunlun-system`, `kunlun-data`, `kunlun-position`, `kunlun-account`, `kunlun-dispatch`, `kunlun-reply` | `198.51.100.20` | Business core; same-host services communicate only over loopback. kunlun-data is the only service that connects to the shared `kunlun` database (§2.2) and answers the gateway's bar pages; kunlun-position reads reply's FIX log, so it runs with reply in the same working directory (§2.4). kunlun-system serves the manager-app (K24 on 7778, relayed by the gateway) and keeps its domain in `kunlun_system` through kunlun-data (§2.8), and serves the trading App's update releases (K29 on 7780, relayed by the gateway; §2.9) |
+| Trading Platform host | `kunlun-quote`, `kunlun-order` | `203.0.113.30` | Market data (A-share 5-minute bars from the K-line sources, its own database `kunlun_quote`; §2.5); simulated matching on those bars and FIX execution-report generation |
 
 - Target scale: up to 300 clients. dispatch, account, reply, data, and position are single instances. account shards by full_account
   (`[shards] count`), while dispatch report ingress partitions lanes by full_account (`[reply_ingress] lanes`).
-- Host B is the report fan-out point. While dispatch is unavailable, neither clients nor account receive reports;
+- The Middle Office host is the report fan-out point. While dispatch is unavailable, neither clients nor account receive reports;
   buffering comes from reply's outbox (`outbox_high_water_bytes`) and order's journal.
 
 ### 2.1 Per-host `.env`
@@ -36,17 +36,17 @@ Syntax, precedence and the full variable list: [configuration.md §1.8](configur
 
 | Host | Variables | Purpose |
 |---|---|---|
-| A (gateway) | `KUNLUN_PROXY_HOST=<B>`; `KUNLUN_ORDER_HOST=<C>`; `KUNLUN_GATEWAY_HOST=<A>` | gateway `[dispatch] addr`, `[bars] data_addr` and `[manager] system_addr`; `[market] quote_addr`; extra SAN of the dev certificate (only used in development mode) |
-| A | `KUNLUN_TLS_CERT`, `KUNLUN_TLS_KEY` | gateway `[tls] cert_path` / `key_path`: the fixed server certificate and key (§7) |
-| B (system, data, position, account, dispatch, reply) | `KUNLUN_GATEWAY_HOST=<A>`, `KUNLUN_ORDER_HOST=<C>` | dispatch `[relay] allowed_peers`, data `[ingest] allowed_peers`, system `[manager] allowed_peers`; account `routes.toml` endpoint and `[calendar] quote_addr`, system `[order_heartbeat] addr` and `[quote_admin] addr`, reply `[intake] allowed_peers`, position `[quote] addr` |
-| B | `KUNLUN_CLORDID_KEY` | account `[clordid] key`: master key of the server-assigned ClOrdIDs (required, no default; §2.3) |
-| B | `KUNLUN_DB_BACKEND`, `KUNLUN_DB_HOST`, `KUNLUN_DB_PORT`, `KUNLUN_DB_NAME`, `KUNLUN_DB_USER`, `KUNLUN_DB_PASSWORD`, `KUNLUN_DB_SSL_MODE`, `KUNLUN_DB_SQLITE_PATH` | data `[database]` (§2.2). `KUNLUN_DB_PASSWORD` is required, even for SQLite; generate it with `kunlun-secret db-password` |
-| B | `KUNLUN_SYSTEM_DB_BACKEND`, `KUNLUN_SYSTEM_DB_HOST`, `KUNLUN_SYSTEM_DB_PORT`, `KUNLUN_SYSTEM_DB_NAME`, `KUNLUN_SYSTEM_DB_USER`, `KUNLUN_SYSTEM_DB_PASSWORD`, `KUNLUN_SYSTEM_DB_SSL_MODE`, `KUNLUN_SYSTEM_DB_SQLITE_PATH`, `KUNLUN_SYSTEM_DB_BUFFER_PATH` | data `[system_store.database]` and `[system_store] buffer_path`: kunlun-system's database `kunlun_system` (§2.8). Read only by kunlun-data; the backend defaults to `sqlite`, and the password is needed only with `mysql` |
-| B | `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` | system `[bootstrap] admin_password_hash`: argon2id hash of the first manager-app admin (§2.8); empty creates none |
-| C (quote, order) | `KUNLUN_PROXY_HOST=<B>`, `KUNLUN_GATEWAY_HOST=<A>` | order `[report] reply_addr` and `[order] allowed_peers` (account and kunlun-system on B), quote `[listener] allowed_peers` (position and account on B, the gateway on A) |
-| C | `KUNLUN_QUOTE_DB_BACKEND`, `KUNLUN_QUOTE_DB_HOST`, `KUNLUN_QUOTE_DB_PORT`, `KUNLUN_QUOTE_DB_NAME`, `KUNLUN_QUOTE_DB_USER`, `KUNLUN_QUOTE_DB_PASSWORD`, `KUNLUN_QUOTE_DB_SSL_MODE`, `KUNLUN_QUOTE_DB_SQLITE_PATH`, `KUNLUN_QUOTE_DB_BUFFER_PATH` | quote `[database]` and `[database.buffer]` (§2.5). The backend defaults to `sqlite`; `KUNLUN_QUOTE_DB_PASSWORD` is required only with `mysql` |
+| Gateway host (gateway) | `KUNLUN_PROXY_HOST=<B>`; `KUNLUN_ORDER_HOST=<C>`; `KUNLUN_GATEWAY_HOST=<A>` | gateway `[dispatch] addr`, `[bars] data_addr` and `[manager] system_addr`; `[market] quote_addr`; extra SAN of the dev certificate (only used in development mode) |
+| Gateway host | `KUNLUN_TLS_CERT`, `KUNLUN_TLS_KEY` | gateway `[tls] cert_path` / `key_path`: the fixed server certificate and key (§7) |
+| Middle Office host (system, data, position, account, dispatch, reply) | `KUNLUN_GATEWAY_HOST=<A>`, `KUNLUN_ORDER_HOST=<C>` | dispatch `[relay] allowed_peers`, data `[ingest] allowed_peers`, system `[manager] allowed_peers`; account `routes.toml` endpoint and `[calendar] quote_addr`, system `[order_heartbeat] addr` and `[quote_admin] addr`, reply `[intake] allowed_peers`, position `[quote] addr` |
+| Middle Office host | `KUNLUN_CLORDID_KEY` | account `[clordid] key`: master key of the server-assigned ClOrdIDs (required, no default; §2.3) |
+| Middle Office host | `KUNLUN_DB_BACKEND`, `KUNLUN_DB_HOST`, `KUNLUN_DB_PORT`, `KUNLUN_DB_NAME`, `KUNLUN_DB_USER`, `KUNLUN_DB_PASSWORD`, `KUNLUN_DB_SSL_MODE`, `KUNLUN_DB_SQLITE_PATH` | data `[database]` (§2.2). `KUNLUN_DB_PASSWORD` is required, even for SQLite; generate it with `kunlun-secret db-password` |
+| Middle Office host | `KUNLUN_SYSTEM_DB_BACKEND`, `KUNLUN_SYSTEM_DB_HOST`, `KUNLUN_SYSTEM_DB_PORT`, `KUNLUN_SYSTEM_DB_NAME`, `KUNLUN_SYSTEM_DB_USER`, `KUNLUN_SYSTEM_DB_PASSWORD`, `KUNLUN_SYSTEM_DB_SSL_MODE`, `KUNLUN_SYSTEM_DB_SQLITE_PATH`, `KUNLUN_SYSTEM_DB_BUFFER_PATH` | data `[system_store.database]` and `[system_store] buffer_path`: kunlun-system's database `kunlun_system` (§2.8). Read only by kunlun-data; the backend defaults to `sqlite`, and the password is needed only with `mysql` |
+| Middle Office host | `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` | system `[bootstrap] admin_password_hash`: argon2id hash of the first manager-app admin (§2.8); empty creates none |
+| Trading Platform host (quote, order) | `KUNLUN_PROXY_HOST=<B>`, `KUNLUN_GATEWAY_HOST=<A>` | order `[report] reply_addr` and `[order] allowed_peers` (account and kunlun-system on the Middle Office host), quote `[listener] allowed_peers` (position and account on the Middle Office host, the gateway on the Gateway host) |
+| Trading Platform host | `KUNLUN_QUOTE_DB_BACKEND`, `KUNLUN_QUOTE_DB_HOST`, `KUNLUN_QUOTE_DB_PORT`, `KUNLUN_QUOTE_DB_NAME`, `KUNLUN_QUOTE_DB_USER`, `KUNLUN_QUOTE_DB_PASSWORD`, `KUNLUN_QUOTE_DB_SSL_MODE`, `KUNLUN_QUOTE_DB_SQLITE_PATH`, `KUNLUN_QUOTE_DB_BUFFER_PATH` | quote `[database]` and `[database.buffer]` (§2.5). The backend defaults to `sqlite`; `KUNLUN_QUOTE_DB_PASSWORD` is required only with `mysql` |
 
-`<A>`, `<B>`, `<C>` are the addresses of those hosts as seen from the host that sets the variable (for the example
+`<A>`, `<B>`, `<C>` are the addresses of the Gateway host, the Middle Office host and the Trading Platform host as seen from the host that sets the variable (for the example
 in the table above: `192.0.2.10`, `198.51.100.20`, `203.0.113.30`); every host that uses a variable sets it. Generate the password hashes on a trusted machine with
 `kunlun-secret hash-password`, and wrap them in single quotes. Keep `.env` at mode `0640`, owner
 `root`, group `kunlun`; it never goes into version control or into a container image (`.gitignore` and
@@ -59,7 +59,7 @@ characters (exit code 2).
 
 ### 2.2 Database (kunlun-data)
 
-kunlun-data runs on host B, normally started by the system launcher before account. It is the only service with
+kunlun-data runs on the Middle Office host, normally started by the system launcher before account. It is the only service with
 credentials for the shared `kunlun` database; the other services send it log events and audit records over K11 and
 never connect to it. kunlun-quote keeps its market data in a database of its own (§2.5). The backend is chosen at run
 time with `KUNLUN_DB_BACKEND`:
@@ -88,10 +88,10 @@ time with `KUNLUN_DB_BACKEND`:
 
 #### Listener for other hosts
 
-The templates bind K11 to `0.0.0.0:9110` with `allowed_peers = ["127.0.0.1", "<A>"]`: host B's services send over
-loopback and the gateway on host A asks for bar pages (K23). Open 9110 on host B to host A only (§3). To accept log
-senders on hosts A and C as well, add `<C>` to `allowed_peers`, point each sender's `[data_log] addr` at `<B>:9110`
-with `[redundant_channel.overrides.data_log] slot_count = 2`, and open 9110 to C too. gateway and order do not run a
+The templates bind K11 to `0.0.0.0:9110` with `allowed_peers = ["127.0.0.1", "<A>"]`: the Middle Office host's services send over
+loopback and the gateway on the Gateway host asks for bar pages (K23). Open 9110 on the Middle Office host to the Gateway host only (§3). To accept log
+senders on the Gateway host and the Trading Platform host as well, add `<C>` to `allowed_peers`, point each sender's `[data_log] addr` at `<B>:9110`
+with `[redundant_channel.overrides.data_log] slot_count = 2`, and open 9110 to the Trading Platform host too. gateway and order do not run a
 reporter, so this only prepares the listener
 ([configuration.md §8.2](configuration.md#82-three-host-deployment-example)).
 
@@ -105,21 +105,21 @@ account `[clordid] key` ([configuration.md §4.12](configuration.md#412-clordid-
 
 - **Generate** it on a trusted machine: `kunlun-secret clordid-key` prints 64 lowercase hex characters (32 bytes from
   the operating system's CSPRNG); `kunlun-secret env-example --fill` puts a fresh one into a generated `.env`.
-- **Place** it only in `/opt/kunlun/.env` on host B, where kunlun-system launches kunlun-account (or where the
-  `kunlun-account` unit runs). Hosts A and C do not need it. It has no default and is never logged.
+- **Place** it only in `/opt/kunlun/.env` on the Middle Office host, where kunlun-system launches kunlun-account (or where the
+  `kunlun-account` unit runs). The Gateway host and the Trading Platform host do not need it. It has no default and is never logged.
 - **Same value** on every account instance that serves the same accounts: two keys produce two permutations whose
   outputs could collide.
 - **Rotate only between trading days**: the key must not change within a trading day. Stop account before its
   service trading day (`[account] trading_day_market`) rolls over, set the new key, and start account after the
   rollover. ClOrdIDs already issued stay valid: account stores them in its WAL and never regenerates them.
-- **Back it up** with the other secrets of host B. A lost key can be replaced safely only from the next trading day.
+- **Back it up** with the other secrets of the Middle Office host. A lost key can be replaced safely only from the next trading day.
 - **Docker Compose**: `docker-compose.dev.yml` passes the repository `.env` to `kunlun-b` through `env_file`, so
   `KUNLUN_CLORDID_KEY` must be in that file; without it account exits at startup and orders are rejected with `6003`
   ([`deploy/compose/README.md`](../deploy/compose/README.md#start-and-stop)).
 
 ### 2.4 Positions and PnL (kunlun-position)
 
-kunlun-position runs on host B, started by the launcher after data and before account (`[launcher.position]`). It
+kunlun-position runs on the Middle Office host, started by the launcher after data and before account (`[launcher.position]`). It
 needs no secrets and no `.env` variable: every link is loopback.
 
 - **Same working directory as reply.** It reads reply's FIX log at `[reconcile] fix_log_dir` (`./logs`, reply's
@@ -138,10 +138,10 @@ needs no secrets and no `.env` variable: every link is loopback.
   `dispatch.toml`); while it is down they are answered with `6003` and nothing else changes.
 - **Disk.** Each daily directory holds a WAL (initially `[position] wal_initial_mb`) and snapshots that include the
   fills of the kept days; plan on several hundred bytes per fill per kept day.
-- **Marks.** It subscribes the symbols it marks at kunlun-quote on host C (K18, `[quote] addr =
+- **Marks.** It subscribes the symbols it marks at kunlun-quote on the Trading Platform host (K18, `[quote] addr =
   "${KUNLUN_ORDER_HOST}:9130"`, two connection slots) and marks with the pushed bars while they are fresh; while
   kunlun-quote is down it marks with last trades once the quotes' freshness deadlines pass. Set `KUNLUN_ORDER_HOST` in
-  host B's `.env`; position never depends on kunlun-quote for anything else but the trading calendar of its targets
+  The Middle Office host's `.env`; position never depends on kunlun-quote for anything else but the trading calendar of its targets
   (below).
 
 #### Trading targets
@@ -152,17 +152,17 @@ position keeps the clients' trading targets: one per account, A-share symbol, an
 templates turn them on: `[targets] enabled = true` with `holidays_file` naming quote's `cna_holidays.txt`, and
 `[calendar] source = "quote"`, so the target day follows kunlun-quote's trading calendar over the existing K18
 subscription (configuration §13.16, §13.17); nothing changes in quote's configuration. dispatch forwards target
-changes over `[position_link]` (on in the template), and the gateway relays `0x14` like any order frame: hosts A and
-C need no restart.
+changes over `[position_link]` (on in the template), and the gateway relays `0x14` like any order frame: the Gateway host and the Trading Platform host
+need no restart.
 
 **Deployment order.** kunlun-data goes before kunlun-position: data creates `position_target_event` with migration 3
 (`position target`) at its start, and an older data would drop the target events it does not know while
-acknowledging them. The launcher on host B starts data → position → account → dispatch → reply, so restarting the
+acknowledging them. The launcher on the Middle Office host starts data → position → account → dispatch → reply, so restarting the
 whole group (or the units in that order) is enough. Then release the trading App that shows the targets
 ([operations/release-trading-app.md](operations/release-trading-app.md)); earlier Apps never send `0x14` or the queries of kinds 8 and 9 and
 keep working.
 
-**Checking** (host B):
+**Checking** (Middle Office host):
 
 ```bash
 curl -s http://127.0.0.1:9111/ready | jq '.migration'                     # applied [1, 2, 3, 4, 5, 6, 7], pending []
@@ -217,7 +217,7 @@ shares").
    keeps asking argument 1 and keeps working. The manager-app shows `平仓成本` empty (`—`) for rows from a position
    service without rounds.
 
-**Checking** (host B):
+**Checking** (Middle Office host):
 
 ```bash
 curl -s http://127.0.0.1:9111/ready | jq '.migration'                     # applied [1, 2, 3, 4, 5, 6, 7], pending []
@@ -270,13 +270,13 @@ clients that ask for the drawdowns.**
    position opened after the deployment has its window at once. dispatch passes the query argument on as it decodes it, so it must know
    argument 3 of kind 5 and argument 1 of kind 6 (an older one forwards them as argument 0); account answers them
    `4004` like every position query; kunlun-system passes the K27 fields on with the common crate of the same build.
-   Building host B's services together does all of this.
+   Building the Middle Office host's services together does all of this.
 3. A client that asks query kind 5 with argument 3 or kind 6 with argument 1 of a position service or a dispatch that
    predates them gets the answers of argument 0 (body kinds 3 and 4): positions without their rounds and the day's
    matched fills besides the drawdowns, so release such clients only after the server is deployed. Clients that do
    not ask them keep working unchanged.
 
-**Checking** (host B):
+**Checking** (Middle Office host):
 
 ```bash
 curl -s http://127.0.0.1:9111/ready | jq '.migration'                     # applied [1, 2, 3, 4, 5, 6, 7], pending []
@@ -369,7 +369,7 @@ position.bars: today.failed day=20261125 symbols=[…] err="…" hint="their ran
 A page answered `unavailable` (kunlun-data's bar store down or not configured) fails the same way, with its detail in
 `err`. With `[bars] enabled = false` the rebase logs `rebase.skipped market=cna basis=0 rsn="[bars] enabled = false"`.
 
-**Checking** (host B):
+**Checking** (Middle Office host):
 
 ```bash
 curl -s http://127.0.0.1:9121/admin/positions | jq '{drawdown_basis}'                                  # 1
@@ -408,7 +408,7 @@ summary`). K27 `pnl` queries of the symbol level may ask for the active tracks o
 configured: no setting, no WAL record, and the snapshot format stays; the trading calendar is the one of the target
 day (`[calendar]`, `[targets] holidays_file`; configuration §13.17).
 
-**Deployment order: kunlun-data → kunlun-position.** Both on host B; the launcher starts data first, so restarting
+**Deployment order: kunlun-data → kunlun-position.** Both on the Middle Office host; the launcher starts data first, so restarting
 the group (or the units in that order) is enough. The Apps and kunlun-system need no change for it: they ignore the
 new fields, and kunlun-system of an earlier build passes the K27 rows on with them in their other fields.
 
@@ -422,7 +422,7 @@ new fields, and kunlun-system of an earlier build passes the K27 rows on with th
    end-of-day revision of a kept day carries the cash of the end of that day (the fills of the later days taken out
    of the flows) with the transfers as they are when it is written.
 
-**Checking** (host B):
+**Checking** (Middle Office host):
 
 ```bash
 curl -s http://127.0.0.1:9111/ready | jq '.migration'                     # applied [1, 2, 3, 4, 5, 6, 7], pending []
@@ -457,9 +457,9 @@ columns of both tables first (`ALTER TABLE … DROP COLUMN`), since migration 7 
 
 ### 2.5 Market data (kunlun-quote)
 
-kunlun-quote runs on host C next to kunlun-order, from its own unit (`kunlun-quote.service`; kunlun-system does not
-launch it), and starts **before** order: order (K19, loopback), position (K18, from B), and the gateway (K22, from A)
-subscribe to it, and account (K30, from B) follows its A-share trading calendar (§2.10). It fetches A-share 5-minute
+kunlun-quote runs on the Trading Platform host next to kunlun-order, from its own unit (`kunlun-quote.service`; kunlun-system does not
+launch it), and starts **before** order: order (K19, loopback), position (K18, from the Middle Office host), and the gateway (K22, from the Gateway host)
+subscribe to it, and account (K30, from the Middle Office host) follows its A-share trading calendar (§2.10). It fetches A-share 5-minute
 bars (K21) during the Shanghai trading sessions, one symbol per request, never more than one request per
 `min_interval_ms`, from a ranked chain of sources. The shipped templates use the `file` source: recorded bars next
 to the configuration, no network. For live bars you configure a chain of HTTP K-line endpoints yourself (no
@@ -475,7 +475,7 @@ request until a request reaches it in chain order after its pause. A source that
 timeout and longer pauses of its own ([configuration](configuration.md) §14.10, §14.11). Read
 [Data sources](#data-sources) before you configure one.
 
-- **Outbound access.** With the templates host C reaches no data source. With sources you configure, host C needs
+- **Outbound access.** With the templates the Trading Platform host reaches no data source. With sources you configure, the Trading Platform host needs
   access to each of them: the K-line endpoints of the chain (`[markets.cna.source.<kind>] base_url`), the exchange's
   5-minute bars for the after-close revision of the Shanghai bars (`[markets.cna.source.sse]`,
   `[markets.cna.revise]`, [configuration](configuration.md) §14.18), the calendar sites (`[calendar]` URLs, §2.10),
@@ -505,7 +505,7 @@ timeout and longer pauses of its own ([configuration](configuration.md) §14.10,
 
   [`deploy/mysql/`](../deploy/mysql/README.md) creates the database and both grants on a new server
   (`initdb/20-kunlun-quote.sh`) and lists the statements for a server initialized before. Set
-  `KUNLUN_QUOTE_DB_HOST`, `KUNLUN_QUOTE_DB_PASSWORD`, and `KUNLUN_QUOTE_DB_SSL_MODE=required` in host C's `.env`,
+  `KUNLUN_QUOTE_DB_HOST`, `KUNLUN_QUOTE_DB_PASSWORD`, and `KUNLUN_QUOTE_DB_SSL_MODE=required` in the Trading Platform host's `.env`,
   then check with `kunlun-quote db-check` (exit 0 when the service can run against it).
 - **Moving from SQLite to MySQL.** Stop kunlun-quote, switch the backend in `.env`, run `kunlun-quote db-copy` once
   (copies subscriptions, subscribers, and bars from the SQLite file into MySQL; repeatable), then start it.
@@ -570,7 +570,7 @@ With `[market]` and `[bars]` enabled (the templates), the gateway holds state, i
 
 ### 2.7 Off-hours order queue (kunlun-account)
 
-account on host B holds the orders of a market that arrive outside its direct windows and releases them, in arrival
+account on the Middle Office host holds the orders of a market that arrive outside its direct windows and releases them, in arrival
 order, shortly before the venue opens; for A shares orders outside `[09:29, 14:55)` Shanghai time on trading days wait
 for 09:29 of the next trading day ([architecture §4.1](architecture.md#41-new-order), keys in
 [configuration §4.13](configuration.md#413-offhours_queue-off-hours-order-queue)). The templates enable it for `cna`.
@@ -583,25 +583,25 @@ for 09:29 of the next trading day ([architecture §4.1](architecture.md#41-new-o
   are kunlun-quote's trading calendar, received over K30 (`[calendar] quote_addr = "${KUNLUN_ORDER_HOST}:9130"`, two
   connection slots) and cached in `data/account/calendar/`; a new calendar moves queued orders at once, without a
   restart (§2.10, [configuration §4.15](configuration.md#415-calendar-trading-calendar-of-the-off-hours-queue-k30)).
-  kunlun-quote must list `account` on its allowlist (the templates do) and admit host B (`[listener] allowed_peers`,
+  kunlun-quote must list `account` on its allowlist (the templates do) and admit the Middle Office host (`[listener] allowed_peers`,
   as for position).
-- **Holiday file on host B.** account reads `[offhours_queue.markets.cna] holidays_file`, which the template resolves
+- **Holiday file on the Middle Office host.** account reads `[offhours_queue.markets.cna] holidays_file`, which the template resolves
   relative to `account.toml`: under systemd `/opt/kunlun/configs/account/account.toml` reads
-  `/opt/kunlun/configs/quote/cna_holidays.txt`. Host B therefore keeps its own copy of the file that quote and order
-  read on host C, with the **same contents** ([configuration §8.1](configuration.md#81-checklist), row 42). With the
+  `/opt/kunlun/configs/quote/cna_holidays.txt`. The Middle Office host therefore keeps its own copy of the file that quote and order
+  read on the Trading Platform host, with the **same contents** ([configuration §8.1](configuration.md#81-checklist), row 42). With the
   trading calendar it supplies only the years the calendar does not cover; with `source = "file"`, or before any
   calendar or cache exists, it decides alone. A missing file means no holidays (`account.queue: holidays.missing` at
   startup); a malformed one stops account (exit code 2).
 - **Coverage.** From 30 days before the new year account logs `account.queue: holidays.coverage` at every start,
   reload, and new calendar until the coming year is covered: with the trading calendar, until kunlun-quote has applied
-  that year (`hint="kunlun-quote has not applied <year> yet"`; check `GET /admin/calendar` on host C, §2.10); with
+  that year (`hint="kunlun-quote has not applied <year> yet"`; check `GET /admin/calendar` on the Trading Platform host, §2.10); with
   the holiday file alone, until the file lists a date of that year (the summary shows the last date under
   `holidays.last`; the shipped file ends with `2026-10-07`). A holiday missing from both is a trading day for the
   queue: account releases at 09:29, order accepts the orders unless its own holidays list the day, and with no bars
   from kunlun-quote they rest until order expires them (15:30). Adding a year by hand is the fallback of §2.10.
-- **Clocks.** The release time comes from host B's clock and the acceptance time that decides the first bar from host
-  C's (§6). With the 60-second lead an order accepted by 09:30:00 meets the 09:30–09:35 bar, so both hosts must run
-  NTP: a host C clock more than 60 seconds ahead, or a host B clock behind, makes the released orders miss the first
+- **Clocks.** The release time comes from the Middle Office host's clock and the acceptance time that decides the first bar from the Trading Platform host's
+  clock (§6). With the 60-second lead an order accepted by 09:30:00 meets the 09:30–09:35 bar, so both hosts must run
+  NTP: a Trading Platform host clock more than 60 seconds ahead, or a Middle Office host clock behind, makes the released orders miss the first
   bar. Check `chronyc tracking` on both before the open.
 - **System and order settings.** Keep system's `[markets.cna]` open all day (`trading_weekdays = [1..7]`,
   `sessions = []`, as the templates) and order's `[engine.cna] session_check = false` with an `entry_window` that
@@ -637,12 +637,12 @@ in the summary:
 |---|---|---|
 | `account.queue: schedule.next mkt=cna at=<release>` | Logged at startup and after every release; the summary's `next_release` | Before the open it must name today's 09:29 on a trading day |
 | `release.start` then `release.done released=… rejected=… last.at=…` | The release ran; the summary keeps it as `last_release` | `last.at` before 09:30:00 and `rejected` 0; `depth` back to 0 |
-| `release.blocked rsn=order_link_down\|halted\|risk_not_ready` | Due orders wait for the order link (host C, K5), an operational halt, or the risk engine; retried every `tick_ms`; the summary shows `state = "blocked"` | Restore the link or lift the halt; `release.unblocked` follows at the next retry, or at once after `POST /admin/queue/release` |
+| `release.blocked rsn=order_link_down\|halted\|risk_not_ready` | Due orders wait for the order link (Trading Platform host, K5), an operational halt, or the risk engine; retried every `tick_ms`; the summary shows `state = "blocked"` | Restore the link or lift the halt; `release.unblocked` follows at the next retry, or at once after `POST /admin/queue/release` |
 | `release.late` | account started (or the release began) more than 5 seconds after 09:29 | The orders miss the first bar but are still sent the same day |
 | `release.overrun` | The release would not, or did not, finish before the open at `release_rate_per_sec` | Raise `release_rate_per_sec` or `release_lead_s` |
 | `order.expired.in.queue rsn=not_released_in_window` | The direct interval ended before the order could be sent (OrderStatus `'C'`) | Find why the release was blocked all day |
-| `holidays.coverage`, `holidays.missing` | The coming year is not covered (`source=quote`: kunlun-quote has not applied it; otherwise the holiday file lacks it), or the file is missing | `source=quote`: check kunlun-quote's `/admin/calendar` (§2.10); otherwise add the dates on hosts B and C, then `POST /admin/queue/reload` |
-| `account.calendar: link.down`, `request.refused` | K30 cannot reach kunlun-quote, or kunlun-quote refuses `account` (`code=2207`) | The calendar in use stays; check quote on host C, its allowlist, and `allowed_peers` |
+| `holidays.coverage`, `holidays.missing` | The coming year is not covered (`source=quote`: kunlun-quote has not applied it; otherwise the holiday file lacks it), or the file is missing | `source=quote`: check kunlun-quote's `/admin/calendar` (§2.10); otherwise add the dates on the Middle Office host and the Trading Platform host, then `POST /admin/queue/reload` |
+| `account.calendar: link.down`, `request.refused` | K30 cannot reach kunlun-quote, or kunlun-quote refuses `account` (`code=2207`) | The calendar in use stays; check quote on the Trading Platform host, its allowlist, and `allowed_peers` |
 | `account.calendar: applied version=…` | A trading calendar from kunlun-quote is in use | Its `version` and `sha256` must equal quote's (§2.10) |
 | `schedule.halt.ignored` | system closes the queue market on its own schedule | Keep system's `[markets.cna]` open all day |
 | `clordid.reassigned` | An order is released on another service trading day or under another key than it was queued with (a holiday moved it, or the key was rotated) | None; its new ClOrdID is in the accepted status and the reports |
@@ -654,12 +654,12 @@ kunlun-data's `audit_event` like the other account records.
 
 ### 2.8 Manager functions (kunlun-system)
 
-kunlun-system on host B is the back end of the manager-app: users, funds, trading accounts, fund banks and
+kunlun-system on the Middle Office host is the back end of the manager-app: users, funds, trading accounts, fund banks and
 their ledger, the daily directory, and fund PnL ([architecture §4.10](architecture.md#410-manager-functions-kunlun-system)).
 Manager-app connections reach it through the gateway (K24: the gateway relays a connection whose first frame is
 `0x02` to `<B>:7778`); its administration interface stays on `127.0.0.1:7779`. kunlun-system holds **no database
 account**: kunlun-data stores its domain in the database `kunlun_system` (K28 write sets, K12 reads), so the
-database settings live only in host B's `.env` and are read only by kunlun-data.
+database settings live only in the Middle Office host's `.env` and are read only by kunlun-data.
 
 #### The `kunlun_system` database (kunlun-data's system store)
 
@@ -677,7 +677,7 @@ CREATE USER IF NOT EXISTS 'kunlun_sys'@'%' IDENTIFIED BY '<password>' REQUIRE SS
 GRANT ALL PRIVILEGES ON kunlun_system.* TO 'kunlun_sys'@'%';
 ```
 
-Then set on host B: `KUNLUN_SYSTEM_DB_BACKEND=mysql`, `KUNLUN_SYSTEM_DB_HOST`, `KUNLUN_SYSTEM_DB_PORT`,
+Then set on the Middle Office host: `KUNLUN_SYSTEM_DB_BACKEND=mysql`, `KUNLUN_SYSTEM_DB_HOST`, `KUNLUN_SYSTEM_DB_PORT`,
 `KUNLUN_SYSTEM_DB_NAME=kunlun_system`, `KUNLUN_SYSTEM_DB_USER=kunlun_sys`, `KUNLUN_SYSTEM_DB_PASSWORD` (generate it
 with `kunlun-secret db-password`; with `sqlite` it may stay empty) and `KUNLUN_SYSTEM_DB_SSL_MODE=required`.
 
@@ -694,7 +694,7 @@ with `kunlun-secret db-password`; with `sqlite` it may stay empty) and `KUNLUN_S
 #### First admin and imported clients
 
 kunlun-system creates its first admin (`[bootstrap] admin_username`, default `admin`) once its state is loaded and no
-admin exists, from `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` in host B's `.env`:
+admin exists, from `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` in the Middle Office host's `.env`:
 
 ```bash
 bin/kunlun-secret hash-password          # prompts twice, prints an argon2id hash
@@ -732,7 +732,7 @@ manager-app with the same request id; trading is not affected.
 #### Emergency journal
 
 While kunlun-data is unavailable (or a write is in doubt), an admin can still suspend an account: in the manager-app
-(Accounts, emergency suspension) or on host B with
+(Accounts, emergency suspension) or on the Middle Office host with
 `bin/kunlun-system emergency suspend <full_account> --reason '<text>'` (`status`, `inspect`, `repair --drop <seq>`
 are the other commands; they use `127.0.0.1:7779`). kunlun-system writes the suspension to its journal before it
 pushes or answers anything, and writes it to `kunlun_system` as the first write once kunlun-data is back.
@@ -747,7 +747,7 @@ pushes or answers anything, and writes it to `kunlun_system` as the first write 
   suspensions are in force at dispatch and account but not yet in the database. A damaged last line (a crash during
   the write) is dropped at start; a damaged line in the middle blocks the store (E9204) until
   `kunlun-system emergency inspect` and `repair --drop <seq>` resolve it.
-- **Backups**: include `data/system/` (journal, archives, number ranges) in host B's backups, encrypted.
+- **Backups**: include `data/system/` (journal, archives, number ranges) in the Middle Office host's backups, encrypted.
 
 #### Backups
 
@@ -783,17 +783,17 @@ kunlun-system → the trading App and the manager-app.**
 
 | Step | Component | Why |
 |---|---|---|
-| 1 | kunlun-data (host B) | Applies data migrations 5 and 6 (`position round`, `position drawdown`, §2.4) to `kunlun` and system schema migration 4 to `kunlun_system` (the remote MySQL primary and the SQLite file or buffer) at its start. From then on it accepts only a kunlun-system of schema version 4: the running kunlun-system (3) is refused at its next `open` (9203) and its store stays degraded until step 3, so steps 1–3 follow each other closely |
-| 2 | kunlun-position (host B) | Books transfers of shares at their cost basis and writes the `RECALL-` matches. An older one drops `cost_basis` from the `funding` entries, computes another digest, and rejects every push that carries one, so it must run before a kunlun-system that publishes cost bases |
-| 3 | kunlun-system (host B) | Requires the cost basis on every transfer of shares (E4005 `cost_basis_required`), stores and publishes it, and adds `transfer_pnl` to the ledger and `pnl.fund` |
+| 1 | kunlun-data (Middle Office host) | Applies data migrations 5 and 6 (`position round`, `position drawdown`, §2.4) to `kunlun` and system schema migration 4 to `kunlun_system` (the remote MySQL primary and the SQLite file or buffer) at its start. From then on it accepts only a kunlun-system of schema version 4: the running kunlun-system (3) is refused at its next `open` (9203) and its store stays degraded until step 3, so steps 1–3 follow each other closely |
+| 2 | kunlun-position (Middle Office host) | Books transfers of shares at their cost basis and writes the `RECALL-` matches. An older one drops `cost_basis` from the `funding` entries, computes another digest, and rejects every push that carries one, so it must run before a kunlun-system that publishes cost bases |
+| 3 | kunlun-system (Middle Office host) | Requires the cost basis on every transfer of shares (E4005 `cost_basis_required`), stores and publishes it, and adds `transfer_pnl` to the ledger and `pnl.fund` |
 | 4 | Trading App, through the update channel (§2.9) | The positions tab's `建仓成本` and `平仓成本` (§2.4) |
 | 5 | Manager App (the shell rebuilt with this release) and `kunlun-cli` | The `成本计价` field of the transfer dialog, and the bank transfer PnL in the transfer list, the ledger, and the fund PnL. An earlier manager-app sends transfers of shares without a cost basis, which kunlun-system refuses: release it right after step 3 (until then, use this release's `kunlun-cli manager transfer … --cost-basis`) |
 
 The launcher starts data → position → account → dispatch → reply, so replacing the data, position, and system
-binaries and restarting the host B group is steps 1–3 in one go. Transfers of shares requested before step 3 carry
+binaries and restarting the Middle Office host group is steps 1–3 in one go. Transfers of shares requested before step 3 carry
 no cost basis and are still booked at the original cost when they are published.
 
-**Checking** (host B; the MySQL statements on the remote MySQL primary with the `kunlun_sys` account):
+**Checking** (Middle Office host; the MySQL statements on the remote MySQL primary with the `kunlun_sys` account):
 
 ```bash
 curl -s http://127.0.0.1:9111/ready | jq '.migration, .system_store.mode'   # applied [1, 2, 3, 4, 5, 6, 7]; "direct" or "sqlite"
@@ -831,7 +831,7 @@ this kunlun-data, and this kunlun-system by an older one.
 ### 2.9 Trading-App updates (kunlun-system)
 
 The trading App checks for and downloads new versions of itself over a separate K1 connection whose first frame is
-`0x03 UpdateHello`; the gateway relays it to kunlun-system's client-update listener on host B (K29, `<B>:7780`),
+`0x03 UpdateHello`; the gateway relays it to kunlun-system's client-update listener on the Middle Office host (K29, `<B>:7780`),
 which offers the version directories under `[client_update] root`
 ([update protocol](protocols/update-v1.md), [configuration §7.16](configuration.md#716-client_update-client-update-listener-k29)).
 No login and no database are involved; integrity rests on every file's SHA-256 in the manifest and on the
@@ -840,7 +840,7 @@ The release procedure, from the version bump through `scripts/dev/publish-update
 
 | Environment | `root` (relative to the working directory) | Notes |
 |---|---|---|
-| systemd (host B) | `/opt/kunlun/updates/trading-app` (working directory `/opt/kunlun`) | Readable by the `kunlun` user; `ProtectSystem=strict` lets the service read it without a `ReadWritePaths` entry. Not under `/home`: `ProtectHome=yes` hides it from the service |
+| systemd (Middle Office host) | `/opt/kunlun/updates/trading-app` (working directory `/opt/kunlun`) | Readable by the `kunlun` user; `ProtectSystem=strict` lets the service read it without a `ReadWritePaths` entry. Not under `/home`: `ProtectHome=yes` hides it from the service |
 | docker compose | `/opt/kunlun/updates/trading-app` in `kunlun-b`, mounted read-only from `./dist/updates`; no port published | `[client_update]` is off in `deploy/compose/{system,gateway}`; switch both on to try updates |
 | Development (Windows, `start-all`) | `updates/trading-app` under the repository root | `/updates/` is ignored by git; a missing root offers nothing |
 | Two-host layout (`start-proxy-host.sh`) | `updates/trading-app` under the repository on the proxy host (the script runs in the repository root) | The proxy host's firewall must let the gateway host reach 7780 |
@@ -850,22 +850,22 @@ The release procedure, from the version bump through `scripts/dev/publish-update
 <root>/macos/0.0.2/     kunlun-trading-app (universal), …, update-manifest.json, update-manifest.json.minisig
 ```
 
-- **Deployment order: kunlun-system (B) → gateway (A) → release the App.** A gateway that predates the update
+- **Deployment order: kunlun-system (Middle Office host) → gateway (Gateway host) → release the App.** A gateway that predates the update
   protocol treats `0x03` as a bad first frame and counts it against the client's address (five within a minute
   block the address, its trading logins included, for five minutes). With `[client_update]` off the gateway answers
   4004 `not_served`; with kunlun-system unreachable 6003 `system_unavailable`; neither counts.
 - **Placing a release.** Copy the signed version directory to `<root>/<platform>/.incoming-<version>/`, rename it
-  to `<version>` when the copy is complete, then on host B
+  to `<version>` when the copy is complete, then on the Middle Office host
   `curl -X POST http://127.0.0.1:7779/admin/client-update/rescan` and check that the platform's `latest` is the
   new version (`GET /admin/client-update`). A half-copied, unsigned or tampered directory is never offered (each
   listed file is checked against its size and SHA-256, and `require_signature = true` needs the signature);
   `GET /admin/client-update` lists every skipped directory with its reason.
 - **Withdrawing a release.** Put an empty `YANKED` file into its directory and rescan: `latest` falls back to the
   previous version. Apps already on the withdrawn version are not downgraded; ship a fix as a higher version.
-- **Stopping updates at once.** `[client_update] enabled = false` on host B (restart kunlun-system) or on host A
+- **Stopping updates at once.** `[client_update] enabled = false` on the Middle Office host (restart kunlun-system) or on the Gateway host
   (restart the gateway), or `YANKED` in every version directory.
 - **Bandwidth.** At most `max_downloads` (4) files stream at once, each connection at most `max_bytes_per_sec`
-  (4 MiB/s), so host B's uplink carries at most about 16 MiB/s of updates; lower them if trading latency suffers.
+  (4 MiB/s), so the Middle Office host's uplink carries at most about 16 MiB/s of updates; lower them if trading latency suffers.
 - Never place a package that was handed out (with `certs/ca.pem` or a filled `.env`) under the root: a manifest that
   lists `.env`, `ca.pem` or `certs/*.pem` is refused. pack-client writes the version directory before it adds the CA
   and `.env` to the package, and checks that the copy holds no `*.pem` and no `.env`; the release's `connection.env`
@@ -873,38 +873,38 @@ The release procedure, from the version bump through `scripts/dev/publish-update
 
 ### 2.10 Trading calendar (kunlun-quote)
 
-kunlun-quote on host C owns the A-share trading calendar: it stores every version in its database and pushes the
-calendar to order (K19, loopback) and to account (K30, from host B), which swap it in without a restart
+kunlun-quote on the Trading Platform host owns the A-share trading calendar: it stores every version in its database and pushes the
+calendar to order (K19, loopback) and to account (K30, from the Middle Office host), which swap it in without a restart
 ([architecture §4.11](architecture.md#411-a-share-trading-calendar-kunlun-quote); keys in
 [configuration §14.15](configuration.md#1415-calendar-a-share-trading-calendar), §5.11 and §4.15). With
 `crawl = true` it also crawls the SSE holiday notices and checks them against the SZSE month calendar, at the
 `sse_list_url`, `sse_base_url`, and `szse_month_url` you configure (no defaults; see [Data sources](#data-sources)).
 The templates turn the calendar on without crawling: quote `[calendar] enabled = true` with `crawl = false` (the
 holiday file is imported and served), `[registry.subscribers.account]`, and `[admin_query]`; order and account
-`[calendar] source = "quote"`. `cna_holidays.txt` stays on hosts B and C as the fallback.
+`[calendar] source = "quote"`. `cna_holidays.txt` stays on the Middle Office host and the Trading Platform host as the fallback.
 
-#### Before crawling: reach the exchange sites from host C
+#### Before crawling: reach the exchange sites from the Trading Platform host
 
 The crawler sends a few requests a month (about 15 a day from 10 December until next year is applied), never during
 the trading session except a manual check, with its own `User-Agent` (default
 `kunlun-quote/<version> (trading-calendar; +https://github.com/fatfingererr/kunlun)`). Check each configured site once
-from host C with the same `User-Agent`: the list page answers `200`, and the month calendar answers JSON whose `data`
+from the Trading Platform host with the same `User-Agent`: the list page answers `200`, and the month calendar answers JSON whose `data`
 lists the days of the month with `"jybz":"0"` on the closed ones (any published month will do). On a timeout, a
 `403`, or a verification page, the crawler fails the same way; until the sites can be reached, keep `crawl = false`
-and add each year with `POST /admin/calendar/import` (below). Host B needs no new firewall rule: K30 reaches host C's
+and add each year with `POST /admin/calendar/import` (below). The Middle Office host needs no new firewall rule: K30 reaches the Trading Platform host's
 9130 like K18.
 
 #### Deployment order
 
 Deploy after 15:30 on a trading day (after the session, away from the 09:29 release of account's off-hours queue):
 
-1. **Host C** (the gateway host in the two-host layout): kunlun-quote. Its first start with the calendar applies
+1. **The Trading Platform host** (the gateway host in the two-host layout): kunlun-quote. Its first start with the calendar applies
    migration 3 (`_quote_migrations`), imports each year of its holiday file (`quote.calendar: file.imported`), and
    logs `calendar="version=… years=[…] provisional=[…] loaded=true crawl=true"` in its startup banner. The startup run
    follows `startup_delay_s` (300 s) later when this year or, from November on, next year has no applied version
    (on a trading day between 09:00 and 15:30 it waits until 15:30); `POST /admin/calendar/check` runs it at once.
-2. **Host C**: kunlun-order. It declares the calendar on K19 at start and logs `order.calendar: applied version=…`.
-3. **Host B** (the proxy host): kunlun-account (the launcher group, or its unit). It subscribes over K30 and logs
+2. **The Trading Platform host**: kunlun-order. It declares the calendar on K19 at start and logs `order.calendar: applied version=…`.
+3. **The Middle Office host** (the proxy host): kunlun-account (the launcher group, or its unit). It subscribes over K30 and logs
    `account.calendar: applied version=…`.
 
 quote goes first: a kunlun-quote without the calendar answers without one, and order and account then keep their cache
@@ -915,7 +915,7 @@ the next scheduled run.
 
 #### Checking the calendar
 
-On host C:
+On the Trading Platform host:
 
 ```bash
 curl -s http://127.0.0.1:9131/admin/calendar | jq '{calendar_version, sha256, years, pending, alerts, last_run, next_run_us}'
@@ -927,11 +927,11 @@ ls /opt/kunlun/data/quote/calendar/                                           # 
 **The three services hold the same calendar** when they show the same version and `sha256`:
 
 ```bash
-# host C: quote and order (order has no /metrics: its log and its cache file)
+# Trading Platform host: quote and order (order has no /metrics: its log and its cache file)
 curl -s http://127.0.0.1:9131/admin/calendar | jq -r '"\(.calendar_version) \(.sha256)"'
 jq -r '"\(.version) \(.sha256)"' /opt/kunlun/data/order/calendar/cna.json
 journalctl -u kunlun-order | grep 'order.calendar: applied' | tail -1
-# host B: account (origin "quote", link_up true)
+# Middle Office host: account (origin "quote", link_up true)
 curl -s 'http://127.0.0.1:9100/admin/query?type=summary' | jq '.offhours_queue.markets.cna.holidays.calendar'
 jq -r '"\(.version) \(.sha256)"' /opt/kunlun/data/account/calendar/cna.json
 ```
@@ -939,14 +939,14 @@ jq -r '"\(.version) \(.sha256)"' /opt/kunlun/data/account/calendar/cna.json
 With the development scripts the logs are `logs/order.log` (gateway host) and `logs/proxy.log` (proxy host, the launcher group).
 `counters.calendar_version` in account's summary carries the same version.
 
-What to watch on host C: `kunlun_quote_calendar_alerts{level="error"}` above 0, `kunlun_quote_calendar_pending`
+What to watch on the Trading Platform host: `kunlun_quote_calendar_alerts{level="error"}` above 0, `kunlun_quote_calendar_pending`
 above 0 (a decision waits), `kunlun_quote_calendar_next_year_applied` still 0 from 15 December, and the log lines
 `quote.calendar: alert event=… level=…` (one per event, level, and day). The alert events and their rules are in
 [configuration §14.15](configuration.md#1415-calendar-a-share-trading-calendar).
 
 #### Administrator actions
 
-Every action is on quote's admin port (loopback, host C), answers with the full status, and reaches order and account
+Every action is on quote's admin port (loopback, the Trading Platform host), answers with the full status, and reaches order and account
 at once. `actor` and `reason` are recorded (defaults `admin`, `manual`):
 
 ```bash
@@ -970,11 +970,11 @@ When the calendar cannot get a year in time (the sites unreachable, the notice p
 somewhere), the holiday files carry it:
 
 1. Add the year's weekday holidays (one `YYYY-MM-DD` per line; at least `YYYY-01-01` when the notice is not out yet)
-   to **both** copies of `configs/quote/cna_holidays.txt`, on host C (quote, order) and host B (account), with the
+   to **both** copies of `configs/quote/cna_holidays.txt`, on the Trading Platform host (quote, order) and the Middle Office host (account), with the
    same contents (`sha256sum configs/quote/cna_holidays.txt` on both hosts).
-2. Host B: `curl -s -X POST 'http://127.0.0.1:9100/admin/queue/reload'` (or `SIGHUP`). account applies the file at
+2. The Middle Office host: `curl -s -X POST 'http://127.0.0.1:9100/admin/queue/reload'` (or `SIGHUP`). account applies the file at
    once for every year its calendar does not cover; the summary's `holidays.last` shows the new last date.
-3. Host C, after 15:30: restart kunlun-order and kunlun-quote; they read the file only at start. kunlun-quote with its
+3. The Trading Platform host, after 15:30: restart kunlun-order and kunlun-quote; they read the file only at start. kunlun-quote with its
    calendar on imports the year as a `file` version (when its calendar has no applied version of that year) and pushes
    the new calendar to order and account.
 
@@ -989,7 +989,7 @@ manual path: checked, applied at once (`source = import`), and pushed without an
 #### Rollback
 
 - **Turn the calendar off, keep the binaries**: quote `[calendar] enabled = false`, order and account
-  `[calendar] source = "file"`, then restart quote and order on host C (after 15:30) and account on host B. The
+  `[calendar] source = "file"`, then restart quote and order on the Trading Platform host (after 15:30) and account on the Middle Office host. The
   holiday files decide alone again, so they must cover the coming year. quote keeps its calendar rows for a later
   return; `[admin_query] enabled = false` would only stop the status queries.
 - quote alone off: order and account keep their cached calendars for the years they cover and the holiday files for
@@ -999,7 +999,7 @@ manual path: checked, applied at once (`source = import`), and pushed without an
 
 ### 2.11 Risk control (kunlun-account)
 
-account on host B checks every order of a tracked market against the account's risk plan of the day: a trading limit
+account on the Middle Office host checks every order of a tracked market against the account's risk plan of the day: a trading limit
 per currency and inventory levels per symbol, set by managers in the manager-app (`风控`) and kept by kunlun-system
 ([architecture §4.12](architecture.md#412-risk-control-kunlun-account-libskunlun-risk); keys in
 [configuration §4.16](configuration.md#416-risk-risk-engine) and §7.18). Each market has its own mode: `off`
@@ -1012,12 +1012,12 @@ Deploy after 15:30 on a trading day, so that the next risk day (08:00) finds eve
 
 | Step | Component | Why |
 |---|---|---|
-| 1 | kunlun-data (host B) | It carries the `kunlun_system` tables `risk_setting_event` and `risk_baseline` (migration `0002_risk`); kunlun-system refuses a kunlun-data without the schema version it expects (9203) |
-| 2 | kunlun-system (host B) | `risk.*` operations, `risk_baseline` answers, `risk` publications. An earlier account never asks for a baseline; it acknowledges a `risk` publication `rejected` and keeps its view, which changes nothing for it |
-| 3 | kunlun-dispatch (host B) | Decodes query kind 10 and passes it to account (an earlier one answers `Reject 4005`) |
+| 1 | kunlun-data (Middle Office host) | It carries the `kunlun_system` tables `risk_setting_event` and `risk_baseline` (migration `0002_risk`); kunlun-system refuses a kunlun-data without the schema version it expects (9203) |
+| 2 | kunlun-system (Middle Office host) | `risk.*` operations, `risk_baseline` answers, `risk` publications. An earlier account never asks for a baseline; it acknowledges a `risk` publication `rejected` and keeps its view, which changes nothing for it |
+| 3 | kunlun-dispatch (Middle Office host) | Decodes query kind 10 and passes it to account (an earlier one answers `Reject 4005`) |
 | 4 | Trading App (and SDK clients) | Reads the risk plan, shows the risk columns of `计划`, describes 5015–5019 in Chinese; publish it through the update channel (§2.9) before any market is set to `enforce`, since an earlier App shows the new codes as unknown. An App meeting an earlier server gets no plan for kind 10 (a refusal or no answer) and shows no risk columns |
 | 5 | Manager App | The `风控` page (`risk.*`, `risk.changed`) |
-| 6 | kunlun-account (host B), with `[risk]` | Starts taking baselines, recording, and answering kind 10. Its `[risk]` needs this release: an earlier binary refuses the section (exit code 2), so the configuration and the binary change together. account and dispatch come from the same release (§10) |
+| 6 | kunlun-account (Middle Office host), with `[risk]` | Starts taking baselines, recording, and answering kind 10. Its `[risk]` needs this release: an earlier binary refuses the section (exit code 2), so the configuration and the binary change together. account and dispatch come from the same release (§10) |
 
 After step 6, the account log shows `account.risk: engine.on` and, at the next 08:00 (or at once when the day is
 due), `account.risk: baseline.request` and `baseline.applied`; `GET /admin/query?type=summary` shows `risk.shards[].day`
@@ -1026,7 +1026,7 @@ and `ready = true`.
 #### From `off` to `shadow` to `enforce`
 
 1. **`shadow`** (the templates' A-share setting). The engine does everything except refuse: every refusal it would
-   answer is logged on host B as `account.risk: shadow.would_reject shd=… acct=… order=… stage=… market=… code=…
+   answer is logged on the Middle Office host as `account.risk: shadow.would_reject shd=… acct=… order=… stage=… market=… code=…
    text="…"` and counted in `risk_shadow_would_reject`. Watch it for one or two trading days:
    - the codes and accounts of `shadow.would_reject` (`journalctl -u kunlun-account | grep shadow.would_reject`, or
      `logs/proxy.log` under the development launcher); `5016` on symbols an account does not hold means a manager
@@ -1105,7 +1105,7 @@ If the shard cannot be repaired at once, set the markets `off` (above) to trade 
 
 | Signal | Meaning | Action |
 |---|---|---|
-| `account.risk: baseline.retry …` repeating after 08:00 | kunlun-system answered `not_ready` (kunlun-position has not acknowledged the morning's `funding` view) or `unavailable` (kunlun-position or kunlun-data not answering); tracked markets refuse new orders with 6000 | Check `system.risk: baseline.*` on host B, kunlun-position's `/ready` and the directory's consumers (`/admin/directory`); the release of the off-hours queue waits meanwhile |
+| `account.risk: baseline.retry …` repeating after 08:00 | kunlun-system answered `not_ready` (kunlun-position has not acknowledged the morning's `funding` view) or `unavailable` (kunlun-position or kunlun-data not answering); tracked markets refuse new orders with 6000 | Check `system.risk: baseline.*` on the Middle Office host, kunlun-position's `/ready` and the directory's consumers (`/admin/directory`); the release of the off-hours queue waits meanwhile |
 | `account.risk: baseline.refused` | kunlun-system refused the request (an earlier release, `[directory]` or `[position_query]` off, a day older than the one it holds) | Fix kunlun-system's configuration or release |
 | `account.risk: day.unconfirmed` | A later-dated publication arrived that does not start a risk day, and no `scheduled` one did | Check kunlun-system's 08:00 publication (`/admin/directory`); after a restart, account takes the date of any publication it applies within its first minute (the restored last-applied one included) as the due day |
 | `account.risk: engine.failed`, `engine.open.failed` | The engine's log could not be written or read | See above; the engine stays failed until account restarts |
@@ -1117,7 +1117,7 @@ If the shard cannot be repaired at once, set the markets `off` (above) to trade 
 
 ### 2.12 Tasks (kunlun-system)
 
-kunlun-system on host B keeps the funds' tasks (任务): what a manager asks some accounts of a fund to hold in one
+kunlun-system on the Middle Office host keeps the funds' tasks (任务): what a manager asks some accounts of a fund to hold in one
 symbol by a deadline, judged every day at 08:00 Asia/Shanghai from the positions at the open
 ([architecture §4.13](architecture.md#413-tasks-kunlun-system); keys in
 [configuration §7.19](configuration.md#719-tasks-tasks-of-the-funds)). Managers write them in the manager-app
@@ -1134,15 +1134,15 @@ accounts, status changes, markets, and risk settings. Every account service must
 
 | Step | Component | Why |
 |---|---|---|
-| 1 | kunlun-data (host B) | It carries `kunlun_system` schema version 3 (`task`, `task_account`, `task_revision`, `task_eval`; migration `0003_task`); kunlun-system of this release refuses an older one (9203) |
-| 2 | kunlun-system (host B), `[tasks] enabled = false` | The `task.*` operations answer E4004 `not_available`; no publication carries `tasks`, so every account accepts its views |
-| 3 | kunlun-dispatch (host B) | Decodes query kind 11 and passes it to account (an earlier one answers `Reject 4005`) |
-| 4 | kunlun-account (host B), **every instance** | Keeps the `tasks` of each entry, answers query kind 11 (`4004` until a view is applied) and sends Notification kind 7. Must be in place before step 5 |
+| 1 | kunlun-data (Middle Office host) | It carries `kunlun_system` schema version 3 (`task`, `task_account`, `task_revision`, `task_eval`; migration `0003_task`); kunlun-system of this release refuses an older one (9203) |
+| 2 | kunlun-system (Middle Office host), `[tasks] enabled = false` | The `task.*` operations answer E4004 `not_available`; no publication carries `tasks`, so every account accepts its views |
+| 3 | kunlun-dispatch (Middle Office host) | Decodes query kind 11 and passes it to account (an earlier one answers `Reject 4005`) |
+| 4 | kunlun-account (Middle Office host), **every instance** | Keeps the `tasks` of each entry, answers query kind 11 (`4004` until a view is applied) and sends Notification kind 7. Must be in place before step 5 |
 | 5 | kunlun-system: `[tasks] enabled = true`, restart | Evaluations start, and the next publication (a `task` one, or the 08:00 one) carries the tasks; `GET /admin/tasks` answers 200 |
 | 6 | Trading App (and SDK clients), through the update channel (§2.9) | The `任务` tab. An earlier App shows no tasks and is not otherwise affected |
 | 7 | Manager App (the shell rebuilt with this release) | The `任务` page, the fund's `任务` tab, `查看任务` on the accounts page |
 
-The launcher starts data → position → account → dispatch → reply, so steps 1–4 can be one restart of the host B
+The launcher starts data → position → account → dispatch → reply, so steps 1–4 can be one restart of the Middle Office host
 group with `[tasks]` still off; step 5 is a second restart of kunlun-system alone, after checking that every account
 service runs the release and acknowledges the newest publication (`/admin/directory`).
 
@@ -1195,24 +1195,24 @@ afterwards).
 
 ### 2.13 Instrument master (kunlun-quote, kunlun-data, gateway)
 
-kunlun-quote on host C builds the daily A-share instrument master (商品档: names, boards, status, previous close, price
+kunlun-quote on the Trading Platform host builds the daily A-share instrument master (商品档: names, boards, status, previous close, price
 limits, order sizes) on every trading day: a pre-open version at 08:00 Shanghai time with limits it computes from the
 previous close, a confirmation with the source's own values at 09:20, retries until 15:00
 ([configuration §14.17](configuration.md)). Each version goes into its primary store (`quote_instrument_day`,
 `quote_cna_instrument`, migration 4) in one transaction, the newest three ready days are kept, and the gateway is told
-over K22. kunlun-data on host B reads the master from the quote database (`[instruments]`, the same grant as the bar
+over K22. kunlun-data on the Middle Office host reads the master from the quote database (`[instruments]`, the same grant as the bar
 pages); the gateway serves it to clients (`0x23`, K23) and tells every logged-in client of each version (market notice
 kind 6); kunlun-system answers the manager-app's `instrument.days` and `instrument.list` over K12. It is reference data:
 no order is refused because of it, and `instruments.toml` stays the trading settings. No new port is needed. The
 templates read recorded lists (`source = "file"`, `exdiv = "file"`); the vendor sources (`eastmoney` with its
 ex-dividend list, `sina`) need the endpoints you configure in `[markets.cna.instruments.eastmoney]` and
 `[markets.cna.instruments.sina]` and a build with the cargo feature `cn-vendor-sources`
-([Data sources](#data-sources)); host C then needs access to each of them.
+([Data sources](#data-sources)); the Trading Platform host then needs access to each of them.
 
-#### Before deploying: reach the sources from host C
+#### Before deploying: reach the sources from the Trading Platform host
 
-Check each configured instrument-master endpoint once from host C (each answers `200` with a small JSON body), and
-the clock of hosts B and C (`chronyc tracking`; it must be synchronized, §6, because the schedule runs on Shanghai
+Check each configured instrument-master endpoint once from the Trading Platform host (each answers `200` with a small JSON body), and
+the clock of the Middle Office host and the Trading Platform host (`chronyc tracking`; it must be synchronized, §6, because the schedule runs on Shanghai
 wall time). When the primary's endpoint cannot be reached, run with `source = "sina"`, `fallback = "none"`,
 `exdiv = "none"`, and `confirm_at = ""` (all limits computed, no ex-dividend correction) until it can. With a MySQL quote store, check that
 kunlun-data's account reads it: `SHOW GRANTS FOR 'kunlun'@'%';` must list `SELECT ON kunlun_quote.*` (§2.5).
@@ -1226,11 +1226,11 @@ Every component can be upgraded and rolled back on its own: an older App never s
 
 | Step | Component | Action and check |
 |---|---|---|
-| 0 | Hosts B and C | Clocks synchronized; host C reaches the three sources (above) |
-| 1 | kunlun-quote (host C) | A release with the instrument master applies migration 4 at start (`kunlun-quote db-check` lists it). Run a day with `[markets.cna.instruments] enabled = false`, then set `enabled = true` and restart: `GET /admin/instruments` shows today's header and the next run; after 08:00 on a trading day the day is `ready` |
-| 2 | kunlun-data (host B) | `[instruments] source = "mysql_cross_db"` (the template; `sqlite_file` only when kunlun-quote runs on the same host); `/ready` shows `instruments.ok: true` and `schema_version` 4 or higher |
-| 3 | gateway (host A) | `[instruments] enabled = true` (the template), with `[market]` on for the notices; `data_addr` as `[bars]` |
-| 4 | kunlun-system (host B) | The release serves `instrument.days` and `instrument.list`; no setting |
+| 0 | Middle Office host and Trading Platform host | Clocks synchronized; the Trading Platform host reaches the three sources (above) |
+| 1 | kunlun-quote (Trading Platform host) | A release with the instrument master applies migration 4 at start (`kunlun-quote db-check` lists it). Run a day with `[markets.cna.instruments] enabled = false`, then set `enabled = true` and restart: `GET /admin/instruments` shows today's header and the next run; after 08:00 on a trading day the day is `ready` |
+| 2 | kunlun-data (Middle Office host) | `[instruments] source = "mysql_cross_db"` (the template; `sqlite_file` only when kunlun-quote runs on the same host); `/ready` shows `instruments.ok: true` and `schema_version` 4 or higher |
+| 3 | gateway (Gateway host) | `[instruments] enabled = true` (the template), with `[market]` on for the notices; `data_addr` as `[bars]` |
+| 4 | kunlun-system (Middle Office host) | The release serves `instrument.days` and `instrument.list`; no setting |
 | 5 | SDK and `kunlun-cli` | `kunlun-cli` REPL `instruments` (pages through the gateway) and `kunlun-cli manager instrument days` / `instrument list --all` (through kunlun-system) |
 | 6 | Trading App, through the update channel (§2.9) | Reads the master at login, at 08:10, on each notice; `商品` columns read `名称 (代码)`. The App needs no setting |
 | 7 | Manager App (the shell rebuilt with this release) | The `商品档` page and the `名称 (代码)` labels. It needs no setting |
@@ -1238,10 +1238,10 @@ Every component can be upgraded and rolled back on its own: an older App never s
 #### Checking
 
 ```bash
-curl -s http://127.0.0.1:9131/admin/instruments | jq '{enabled, today, next_run_us, last_error, breaker, days: [.days[] | {trading_day, status, rev, phase, rows, limit_computed, mismatch, attempts, last_error}]}'   # host C
-kunlun-quote instruments status --config /opt/kunlun/configs/quote/quote.toml                                                 # host C
+curl -s http://127.0.0.1:9131/admin/instruments | jq '{enabled, today, next_run_us, last_error, breaker, days: [.days[] | {trading_day, status, rev, phase, rows, limit_computed, mismatch, attempts, last_error}]}'   # the Trading Platform host
+kunlun-quote instruments status --config /opt/kunlun/configs/quote/quote.toml                                                 # the Trading Platform host
 kunlun-quote instruments show 600519 --config /opt/kunlun/configs/quote/quote.toml
-curl -s http://127.0.0.1:9111/ready | jq '.instruments'                                                                       # host B
+curl -s http://127.0.0.1:9111/ready | jq '.instruments'                                                                       # the Middle Office host
 curl -s http://127.0.0.1:9131/metrics | grep -E 'kunlun_quote_instrument_'
 ```
 
@@ -1253,7 +1253,7 @@ curl -s http://127.0.0.1:9131/metrics | grep -E 'kunlun_quote_instrument_'
 #### Operating
 
 - **A fetch by hand** (after a failed day, or to publish now): `POST /admin/instruments/fetch?market=cna&phase=preopen`
-  on host C's admin port, or `kunlun-quote instruments fetch [--phase confirm] [--force]`; it answers once the version
+  on the Trading Platform host's admin port, or `kunlun-quote instruments fetch [--phase confirm] [--force]`; it answers once the version
   is published (phase `manual`) and the gateway tells its clients. `force` fetches on a day that does not trade. The
   manager-app has no fetch button: its `重新读取` only reads again.
 - **A failed day.** Every attempt failed until 15:00 (`quote.instruments: gave_up`, `last_error` on the day): clients
@@ -1273,7 +1273,7 @@ enabled = false` (`0x23` answers `4004`, the Apps show codes alone), or kunlun-d
 
 | Signal | Meaning | Action |
 |---|---|---|
-| `kunlun_quote_instrument_day_status` not `2` (ready) after 08:15 on a trading day | No version yet | `GET /admin/instruments` (`last_error`, `breaker`, `next_try`); check host C's outbound access |
+| `kunlun_quote_instrument_day_status` not `2` (ready) after 08:15 on a trading day | No version yet | `GET /admin/instruments` (`last_error`, `breaker`, `next_try`); check the Trading Platform host's outbound access |
 | `quote.instruments: gave_up` | The day has no version | Fetch by hand when the source answers |
 | `quote.instruments: fallback` | The primary failed; the version came from Sina with computed limits | Check Eastmoney's reachability; the confirmation at 09:20 brings the source's limits when it answers |
 | `quote.instruments: mismatch`, `kunlun_quote_instrument_mismatch` | The confirmation changed rows of the pre-open version | Expected on ex-dividend days and new listings; many rows on an ordinary day point at the pre-open computation |
@@ -1287,45 +1287,45 @@ enabled = false` (`0x23` answers `4004`, the Apps show codes alone), or kunlun-d
 |---|---|---|---|---|
 | 8888 | gateway | `0.0.0.0` | Internet | K1 |
 | 8889, 8890 | gateway backup ports (`[gateway] backup_ports`) | `0.0.0.0` (the host of `bind`) | Internet, as 8888 | K1: the same service as 8888 |
-| 8080 | dispatch relay | `0.0.0.0` or B's address | A only, also checked by `[relay] allowed_peers` | K2 |
-| 8081 | dispatch DMA listener, only with `[dma] enabled = true` (off by default: nothing listens) | `0.0.0.0` or B's address | DMA clients on a trusted network only; plain TCP unless `[dma.tls]` is enabled | K3 |
-| 4880 | reply intake | `0.0.0.0` or B's address | C only, also checked by `[intake] allowed_peers` | K6a |
-| 9999 | order | `0.0.0.0` or C's address | B only, also checked by `[order] allowed_peers` | K5, K8 |
-| 9130 | quote listener | `0.0.0.0` or C's address | B and A only, also checked by `[listener] allowed_peers` (order uses loopback) | K18, K19, K22, K30; admin queries `0x1A` (K31 from system) |
+| 8080 | dispatch relay | `0.0.0.0` or the Middle Office host's address | Gateway host only, also checked by `[relay] allowed_peers` | K2 |
+| 8081 | dispatch DMA listener, only with `[dma] enabled = true` (off by default: nothing listens) | `0.0.0.0` or the Middle Office host's address | DMA clients on a trusted network only; plain TCP unless `[dma.tls]` is enabled | K3 |
+| 4880 | reply intake | `0.0.0.0` or the Middle Office host's address | Trading Platform host only, also checked by `[intake] allowed_peers` | K6a |
+| 9999 | order | `0.0.0.0` or the Trading Platform host's address | Middle Office host only, also checked by `[order] allowed_peers` | K5, K8 |
+| 9130 | quote listener | `0.0.0.0` or the Trading Platform host's address | Middle Office host and Gateway host only, also checked by `[listener] allowed_peers` (order uses loopback) | K18, K19, K22, K30; admin queries `0x1A` (K31 from system) |
 | 9131 | quote admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics`, `/admin/*` |
 | 7777 | system | `127.0.0.1` | — | K7, K10, K25, K26 |
-| 7778 | system manager listener | `0.0.0.0` | A only (the gateway relays manager-app connections), also checked by `[manager] allowed_peers`; loopback for tools on host B | K24 |
-| 7779 | system admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics`, `/admin/store`, `/admin/directory`, `/admin/launcher`, `/admin/emergency/*`, `/admin/client-update`, `/admin/announcements` (`kunlun-system announce` on host B, §4) |
-| 7780 | system client-update listener | `0.0.0.0` | A only (the gateway relays the trading App's update connections), also checked by `[client_update] allowed_peers`; loopback for tools on host B | K29 |
+| 7778 | system manager listener | `0.0.0.0` | Gateway host only (the gateway relays manager-app connections), also checked by `[manager] allowed_peers`; loopback for tools on the Middle Office host | K24 |
+| 7779 | system admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics`, `/admin/store`, `/admin/directory`, `/admin/launcher`, `/admin/emergency/*`, `/admin/client-update`, `/admin/announcements` (`kunlun-system announce` on the Middle Office host, §4) |
+| 7780 | system client-update listener | `0.0.0.0` | Gateway host only (the gateway relays the trading App's update connections), also checked by `[client_update] allowed_peers`; loopback for tools on the Middle Office host | K29 |
 | 9101 | account K4 | `127.0.0.1` | — | K4 |
 | 9100 | account admin endpoint | `127.0.0.1` | — | `/healthz`, `/ready`, `/admin/query` |
 | 9102 | dispatch report ingress | `127.0.0.1` | — | K6b |
 | 7700 | dispatch admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics`, `/admin/*` |
-| 9110 | data K11 intake and queries | `0.0.0.0` in the templates; `127.0.0.1` when no other host connects | A only (K23 bar and instrument master pages; C as well for optional cross-host log senders), also checked by `[ingest] allowed_peers`; the system store answers loopback only (`[system_store] allowed_peers`) | K11, K12, K13, K17, K23, K28 |
+| 9110 | data K11 intake and queries | `0.0.0.0` in the templates; `127.0.0.1` when no other host connects | Gateway host only (K23 bar and instrument master pages; the Trading Platform host as well for optional cross-host log senders), also checked by `[ingest] allowed_peers`; the system store answers loopback only (`[system_store] allowed_peers`) | K11, K12, K13, K17, K23, K28 |
 | 9111 | data admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics` |
 | 9120 | position intake | `127.0.0.1` | — (`[intake] allowed_peers`) | K14 (reply), K15 (dispatch), K16 (launcher probe), K27 (system) |
 | 9121 | position admin endpoint | `127.0.0.1` | — | `/health`, `/ready`, `/metrics`, `/admin/*` |
-| 3306 | MySQL (database host) | Database host | B and C only | kunlun-data (`kunlun`, `kunlun_system`), kunlun-quote (`kunlun_quote`) |
-| Ports of the configured sources (outbound) | K-line sources, exchange bars and sites, instrument master sources | — | From C only | K21: kunlun-quote's requests to the data sources you configure ([Data sources](#data-sources)): the K-line chain, the after-close revision of the Shanghai bars (`[markets.cna.revise]`) and `bars-refetch --source sse`, the trading calendar's sites (§2.10), the instrument master's endpoints (§2.13). None with the templates |
+| 3306 | MySQL (database host) | Database host | Middle Office host and Trading Platform host only | kunlun-data (`kunlun`, `kunlun_system`), kunlun-quote (`kunlun_quote`) |
+| Ports of the configured sources (outbound) | K-line sources, exchange bars and sites, instrument master sources | — | From the Trading Platform host only | K21: kunlun-quote's requests to the data sources you configure ([Data sources](#data-sources)): the K-line chain, the after-close revision of the Shanghai bars (`[markets.cna.revise]`) and `bars-refetch --source sse`, the trading calendar's sites (§2.10), the instrument master's endpoints (§2.13). None with the templates |
 
 Configure the firewall as default-deny with explicit allow rules. Service-level source validation provides defense in depth. See example rules in
 [`deploy/README.md` §9](../deploy/README.md#9-minimum-firewall-rules).
 
 The gateway listens on 8888 and on its backup ports 8889 and 8890 (`[gateway] backup_ports`, one gateway process; it
 does not start unless every port is free); each port serves trading, update and manager connections alike, under one
-connection limit and one blocklist. Open all three inbound on host A: the trading App, the manager App and kunlun-cli
-try 8889 and 8890 by default when 8888 cannot be connected to. Updates add one inbound rule on host B (A → B:7780) and
-nothing more on host A.
+connection limit and one blocklist. Open all three inbound on the Gateway host: the trading App, the manager App and kunlun-cli
+try 8889 and 8890 by default when 8888 cannot be connected to. Updates add one inbound rule on the Middle Office host (Gateway host → Middle Office host:7780) and
+nothing more on the Gateway host.
 
 ## 4. Startup and Shutdown Order
 
-**Start C → B → A**:
+**Start Trading Platform host → Middle Office host → Gateway host**:
 
-1. **C: quote → order**. quote first, so order's K19 subscription finds it (order retries if it does not; resting
+1. **Trading Platform host: quote → order**. quote first, so order's K19 subscription finds it (order retries if it does not; resting
    A-share orders simply wait for bars) and the trading calendar is there for order and account (until it answers,
    they use their cached calendar or holiday file). order need not wait for reply: reports are journaled first, and K6a
    reconnects and retransmits in the background.
-2. **B: system → data → position → account → dispatch → reply**.
+2. **Middle Office host: system → data → position → account → dispatch → reply**.
    - system first listens on 7777 for sequence ranges and control traffic, and binds its manager listener (7778), its
      client-update listener (7780, which scans the release root in the background) and administration interface
      (7779). Its store connects to kunlun-data once the launcher started it and loads the
@@ -1339,19 +1339,19 @@ nothing more on host A.
      K26); a publication they lack is pushed at once.
    - reply requests a reply_seq range from system, connects to dispatch over K6b (and to position over K14), and only then listens on 4880. order reports therefore enter only after downstream is ready.
    - In launcher mode, system starts services in this order and probes readiness over TCP. Separate-unit mode uses systemd `After=` ordering.
-3. **A: gateway**. Before dispatch is ready, client login receives `6003` and may retry with backoff. It subscribes
+3. **Gateway host: gateway**. Before dispatch is ready, client login receives `6003` and may retry with backoff. It subscribes
    at kunlun-quote with an empty set at once (declaring the `instruments` feature with `[instruments]`) and asks
    kunlun-data for bar and instrument master pages only when clients request them.
 
-A connection kind that the gateway relays to host B (the manager connection `0x02`, the update connection `0x03`)
-needs host B's service in place before the gateway, and the clients that send it come last (§2.9).
+A connection kind that the gateway relays to the Middle Office host (the manager connection `0x02`, the update connection `0x03`)
+needs the Middle Office host's service in place before the gateway, and the clients that send it come last (§2.9).
 
-**Stop A → B → C**: block new clients first, let host B drain and persist in reply → dispatch → account → position → data → system order,
+**Stop Gateway host → Middle Office host → Trading Platform host**: block new clients first, let the Middle Office host drain and persist in reply → dispatch → account → position → data → system order,
 then stop order, then quote (it announces `shutting_down` to its subscribers and flushes its store). data stops after account, dispatch, and position so that their last audit records and positions are stored. On SIGTERM, each service stops intake, drains, and persists according to `[shutdown] grace_ms` / `drain_ms`.
 
 **Announcing a stop.** The clients learn of a stop only from a system announcement sent before it: the gateway sends
 them nothing when it stops, and dispatch's `ServiceShutdown` (notice kind 5) cannot reach them once the gateway is
-down. Announcements are created on host B only, with `kunlun-system announce` over kunlun-system's loopback
+down. Announcements are created on the Middle Office host only, with `kunlun-system announce` over kunlun-system's loopback
 administration interface, while kunlun-system and kunlun-dispatch run. Before the stop, announce the maintenance with
 `--until-restart` (kunlun-system ends it at its next start, and reconnecting Apps take it down) and wait about five
 seconds for the Apps to show it; after the start, end the maintenance notices still in force and announce
@@ -1365,13 +1365,13 @@ Incorrect ordering does not lose data: connections reconnect automatically, whil
 
 ## 5. system Launcher and systemd
 
-| Mode | Setting | Units Enabled on Host B | Characteristics |
+| Mode | Setting | Units Enabled on the Middle Office host | Characteristics |
 |---|---|---|---|
 | Launcher (default) | `[launcher] enabled = true` | `kunlun-system` | One unit manages the group; child output joins system's journal; kunlun-data is started again after a crash (§2.8), the other children only log an unexpected exit |
 | Separate units | `[launcher] enabled = false` | `kunlun-system`, `kunlun-data`, `kunlun-position`, `kunlun-account`, `kunlun-dispatch`, `kunlun-reply` | systemd restarts and exposes logs for each service independently; `kunlun-data.service` does not restart after exit codes 2 and 6 (`RestartPreventExitStatus=2 6`), the launcher's rule |
 
 - The launcher searches `{working directory}/bin`, the system executable's directory, `target/release`, then `target/debug` for child executables and starts them with `--config <[launcher.<svc>] config>`. Configuration paths are relative to the working directory.
-- kunlun-quote and kunlun-order on host C always run as their own units (`kunlun-quote.service`, `kunlun-order.service`); the launcher manages host B only.
+- kunlun-quote and kunlun-order on the Trading Platform host always run as their own units (`kunlun-quote.service`, `kunlun-order.service`); the launcher manages the Middle Office host only.
 - `kunlun-system.service` uses `KillMode=mixed`: SIGTERM goes only to system, which shuts down children in sequence (reply, dispatch, account, position, data). `TimeoutStopSec` must cover `[shutdown_grace] ready_timeout_ms` and each child's `children_ms`.
 - The launcher starts data → position → account → dispatch → reply. In separate-unit mode, `kunlun-position.service` is ordered `After=kunlun-data.service` and `kunlun-account.service` `After=` both. account and dispatch still run without data and only log throttled `[data_log]` warnings; everything runs without position. `kunlun-position.service` does not restart after exit codes 2 (configuration) and 3 (unusable state), which need an operator.
 - Do not mix the two modes; their ports conflict.
@@ -1383,11 +1383,11 @@ All three hosts **must** run NTP, preferably chrony against the same sources:
 - Trading days, rollover, DAY expiry, Tag 34 reset, and ExecID dates use the system clock and market time zone. Clock disagreement causes account and order to disagree about the current trading day.
 - FIX tags 52 and 60 use UTC timestamps; deduplication sets are retained by trading day.
 - At Linux startup, system checks with `adjtimex`: an unsynchronized clock logs `clock.unsynced`, and offset above `[system] max_clock_offset_ms` (default 500 ms) logs `clock.offset.high`. Both are warnings, not startup blockers.
-- Host C: kunlun-quote judges whether a bar is complete by the source's clock (its HTTP `Date` header) and reports the
+- The Trading Platform host: kunlun-quote judges whether a bar is complete by the source's clock (its HTTP `Date` header) and reports the
   difference to the local clock (`kunlun_quote_clock_skew_ms`, one warning when it grows large), while order's A-share
   entry window (09:15–14:55) and expiry deadline (15:30) and the freshness of pushed values use the local clock. A
   host clock off by tens of seconds shifts when orders are refused or expire and when values turn stale.
-- Hosts B and C: account's off-hours queue releases at 09:29 by host B's clock, and order's acceptance time on host C
+- The Middle Office host and the Trading Platform host: account's off-hours queue releases at 09:29 by the Middle Office host's clock, and order's acceptance time on the Trading Platform host
   decides the first bar a released order meets. The 60-second lead absorbs a disagreement of about 30 seconds; beyond
   that the orders miss the 09:30–09:35 bar (§2.7).
 
@@ -1668,7 +1668,7 @@ WebView2). `scripts/dev/pack-manager.ps1` builds it on a Windows machine with No
   working directory. Keys: `KUNLUN_MANAGER_USER`, `KUNLUN_GUI_LANG`, `KUNLUN_GUI_TZ` and the retry limits
   ([configuration.md §15](configuration.md#15-desktop-apps-connectionenv-env)). `-User`, `-Lang` and `-Tz` write the
   portable package's `.env`; a password and the connection are never written there.
-- A direct connection to kunlun-system without the gateway (on host B only) is `KUNLUN_MANAGER_DIRECT_ADDR` in a
+- A direct connection to kunlun-system without the gateway (on the Middle Office host only) is `KUNLUN_MANAGER_DIRECT_ADDR` in a
   connection file of its own, packaged with `-ConnectionFile`.
 - The App trusts the gateway through `certs\ca.pem`, the same CA as the trading App (§7.6); the gateway's host must
   be in the server certificate's `--san` values. The App checks the CA at start and at every sign-in.
@@ -1770,7 +1770,7 @@ kunlun-secret verify-file --pubkey apps\kunlun-trading-app\update-keys\update.pu
 | quote | `data/quote/server_epoch` | Start counter announced to subscribers | Keep it; a lost file only makes subscribers resynchronize |
 | quote | `data/quote/calendar/cna.json`, `cna_holidays.generated.txt` | The trading calendar in use and its dates in the holiday-file format | Rewritten on every change; served while the database cannot be read at start |
 | order, account, position | `data/order/calendar/`, `data/account/calendar/`, `data/position/calendar/` (`cna.json`, `cna_holidays.generated.txt`) | The last trading calendar received from kunlun-quote | Rewritten on every calendar; used from the next start until kunlun-quote answers. A lost file only means the holiday file decides until then |
-| quote, order (host C), account, position (host B) | `configs/quote/cna_holidays.txt` | Exchange holidays; the same contents on both hosts | The fallback of the trading calendar: imported once per year by quote, used for the years the calendar does not cover (§2.10) |
+| quote, order (Trading Platform host), account, position (Middle Office host) | `configs/quote/cna_holidays.txt` | Exchange holidays; the same contents on both hosts | The fallback of the trading calendar: imported once per year by quote, used for the years the calendar does not cover (§2.10) |
 
 account WALs preallocate file capacity through mmap; reserve adequate disk headroom.
 
@@ -1800,7 +1800,7 @@ See [`deploy/README.md` §11](../deploy/README.md#11-checklist). Key items:
 
 - Production `clients.toml` without development samples, mode `0640`.
 - `/opt/kunlun/.env` on every host with that host's variables (§2.1); mode `0640`; secrets generated with `kunlun-secret`.
-- `KUNLUN_CLORDID_KEY` set on host B, identical on every account instance, and backed up (§2.3); the account log shows
+- `KUNLUN_CLORDID_KEY` set on the Middle Office host, identical on every account instance, and backed up (§2.3); the account log shows
   `account.boot: clordid.ready`.
 - dispatch and account come from the same release; otherwise the K4 link never becomes ready
   ([internal protocols §4.3](protocols/internal.md#43-rules)).
@@ -1808,34 +1808,34 @@ See [`deploy/README.md` §11](../deploy/README.md#11-checklist). Key items:
   `dev_self_signed = false` (§7.5); `ca.key` is on no server.
 - Each service's source allowlist contains only its expected peer hosts.
 - Only the gateway is reachable from the Internet. dispatch's `[dma] enabled` stays `false` unless DMA clients on a
-  trusted network need it; order's `[order] allowed_peers` names host B (account and kunlun-system).
+  trusted network need it; order's `[order] allowed_peers` names the Middle Office host (account and kunlun-system).
 - Login protection stays on: dispatch's `[login_backoff]` (repeated wrong passwords of a trading account delay its next
   logins, never lock it), kunlun-system's `[manager]` `max_failed_logins` and `source_backoff_after` (per username and
   address, and per address), and the gateway's `[guard] ban_after_failures`, which also counts refused manager logins.
 - NTP is healthy on all three hosts.
 - `data/system/ranges/` and `data/system/` (emergency journal, encrypted) are covered by backups.
-- Manager functions (§2.8): `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` set on host B and the first admin able to sign in;
+- Manager functions (§2.8): `KUNLUN_SYSTEM_ADMIN_PASSWORD_HASH` set on the Middle Office host and the first admin able to sign in;
   with the remote MySQL primary, `kunlun_system` and `kunlun_sys` created, `KUNLUN_SYSTEM_DB_*` set, data's `/ready` shows
   `system_store.mode = "direct"`, and nightly `mysqldump` of `kunlun_system` scheduled (no binary log on the remote MySQL primary);
-  host B accepts 7778 from host A only and `[manager] allowed_peers` holds the gateway; `/admin/launcher` shows
+  The Middle Office host accepts 7778 from the Gateway host only and `[manager] allowed_peers` holds the gateway; `/admin/launcher` shows
   `data` running with `restart_burst` 5; `kunlun-system emergency status` lists nothing pending.
 - `kunlun-data db-check` exits 0 against the production database, and `data/data/spool/` sits on persistent storage.
 - position runs in reply's working directory (or with an absolute `[reconcile] fix_log_dir`), its fee and tax rates
   (`[charges.markets.*]`) are the production ones, and `/admin/reconcile` shows passes over the FIX log.
-- kunlun-quote starts before order on host C; `--probe-only` gets bars from every source of the chain (a failing
+- kunlun-quote starts before order on the Trading Platform host; `--probe-only` gets bars from every source of the chain (a failing
   fallback while the others serve exits 5); `kunlun-quote db-check` exits 0;
   `/admin/subscriptions` lists `order-cna`, `position`, `gateway`, and `account` online; `cna_holidays.txt` covers the
   current year.
-- Trading calendar (§2.10): with `crawl = true`, host C reaches the configured calendar sites; `GET /admin/calendar` shows the current
+- Trading calendar (§2.10): with `crawl = true`, the Trading Platform host reaches the configured calendar sites; `GET /admin/calendar` shows the current
   year `applied` from `sse`, `alerts` without `error`, and `next_run_us` set; quote, order, and account show the same
   `calendar_version` and `sha256`; account's summary shows `holidays.source = "quote"` and `calendar.link_up = true`;
   position's `/admin/targets` shows `enabled: true` and `calendar.origin = "quote"` with that version (§2.4).
-- Off-hours queue (§2.7): host B has `configs/quote/cna_holidays.txt` with the same contents as host C; the coming
+- Off-hours queue (§2.7): the Middle Office host has `configs/quote/cna_holidays.txt` with the same contents as the Trading Platform host; the coming
   year is covered (no `account.queue: holidays.coverage` at startup, or only its `source=quote` form while kunlun-quote
   waits for that year's notice); system's `[markets.cna]` is
   open all day and order's `entry_window` contains 09:29–14:55; the account summary shows
   `offhours_queue.clock = "system"` and a `next_release` at 09:29 of a trading day.
-- Firewall: C:9130 open to A and B only, B:9110 to A only; with MySQL, 3306 on the database host to B and C.
+- Firewall: port 9130 of the Trading Platform host open to the Gateway host and the Middle Office host only, port 9110 of the Middle Office host to the Gateway host only; with MySQL, 3306 on the database host to the Middle Office host and the Trading Platform host.
 - Tasks (§2.12): kunlun-data, kunlun-system (with `[tasks] enabled = false`), dispatch, and **every** account service of
   the release deployed before `[tasks] enabled = true`; then `GET /admin/tasks` answers with `clock = "system"`, and
   after the next 08:00 `last_run.day` is today with no failed groups.
@@ -1843,13 +1843,13 @@ See [`deploy/README.md` §11](../deploy/README.md#11-checklist). Key items:
   deployed before account's `[risk]`; account's `/ready` shows every tracked market in `risk_markets` ready after
   08:05 and its summary `risk.shards[].day` today; before a market is set to `enforce`: its `shadow.would_reject` lines
   reviewed, FX accounts funded in their quote currencies, upper levels set for symbols to be bought, and test accounts
-  funded; `risk-wal` copied to host B.
-- Trading-App updates (§2.9): B:7780 open to A only and `[client_update] allowed_peers` holds the gateway;
+  funded; `risk-wal` copied to the Middle Office host.
+- Trading-App updates (§2.9): port 7780 of the Middle Office host open to the Gateway host only and `[client_update] allowed_peers` holds the gateway;
   `require_signature = true`; the root `/opt/kunlun/updates/trading-app` exists outside `/home` and is readable by
   `kunlun`; `GET /admin/client-update` shows `root_state = "ok"` and the expected `latest`; kunlun-system was
   upgraded before the gateway, and the gateway's `[client_update]` is on before an App with updates is released.
 - With `[bars] source = "mysql_cross_db"`, data's `/ready` shows `"bars": {"ok": true, ...}`.
-- Instrument master (§2.13): host C reaches the configured instrument-master endpoints (or `files_dir` holds the
+- Instrument master (§2.13): the Trading Platform host reaches the configured instrument-master endpoints (or `files_dir` holds the
   recorded lists); kunlun-quote runs migration 4 and, with `[markets.cna.instruments] enabled = true`,
   `GET /admin/instruments` shows today `ready` after 08:00 on a trading day; data's `/ready` shows
   `"instruments": {"ok": true, ...}`; the gateway's `[instruments]` and `[market]` are on.

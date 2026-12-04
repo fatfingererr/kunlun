@@ -3,17 +3,17 @@ title = "Architecture"
 description = "The three machines, the order path from client to matching engine and back, FIX 4.4 reports, and the reliable channels between services."
 +++
 
-Kunlun runs as nine services on three machines. Only the gateway on machine A faces the Internet; the other services talk to one another over a private network. Clients (the two Apps and `kunlun-cli`) connect to the gateway over TLS.
+Kunlun runs as nine services on three machines. Only the gateway on the Gateway host faces the Internet; the other services talk to one another over a private network. Clients (the two Apps and `kunlun-cli`) connect to the gateway over TLS.
 
-{{ figure(id="D01", alt="Diagram of the three machines and their services: gateway on A, dispatch, account, reply, system, data and position on B, order and quote on C; solid lines for orders and reports, dashed lines for market data and data", caption="The services on three machines. Solid lines carry orders and reports, dashed lines carry market data and data.") }}
+{{ figure(id="D01", alt="Diagram of the three machines and their services: gateway on the Gateway host, dispatch, account, reply, system, data and position on the Middle Office host, order and quote on the Trading Platform host; solid lines for orders and reports, dashed lines for market data and data", caption="The services on three machines. Solid lines carry orders and reports, dashed lines carry market data and data.") }}
 
 ## The three machines
 
-| Machine | Services | Role |
+| Host | Services | Role |
 |---|---|---|
-| A | `kunlun-gateway` | The Internet entry point: TLS termination, connection defense, per-connection market-data subscriptions, bar pages and the instrument master pages |
-| B | `kunlun-dispatch`, `kunlun-account`, `kunlun-reply`, `kunlun-system`, `kunlun-data`, `kunlun-position` | Sessions, accounting with risk control, report intake, coordination and the manager back end, the database, positions and P&L |
-| C | `kunlun-order`, `kunlun-quote` | Simulated matching and market data |
+| Gateway host | `kunlun-gateway` | The Internet entry point: TLS termination, connection defense, per-connection market-data subscriptions, bar pages and the instrument master pages |
+| Middle Office host | `kunlun-dispatch`, `kunlun-account`, `kunlun-reply`, `kunlun-system`, `kunlun-data`, `kunlun-position` | Sessions, accounting with risk control, report intake, coordination and the manager back end, the database, positions and P&L |
+| Trading Platform host | `kunlun-order`, `kunlun-quote` | Simulated matching and market data |
 
 For development all services run on one machine from `configs/dev/`; a three-container simulation with Docker Compose reproduces the three-machine layout.
 

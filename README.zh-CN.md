@@ -1,4 +1,4 @@
-<!-- translation-of: README.md sha256:1432f35b8f50 -->
+<!-- translation-of: README.md sha256:04cb2efb6bf9 -->
 [English](README.md) | **简体中文** | [繁體中文](README.zh-TW.md)
 
 <a name="top"></a>
@@ -103,17 +103,17 @@ target/debug/kunlun-cli --account A0010000002 --ca logs/gateway-dev-ca.pem
 ```mermaid
 flowchart LR
   CL(["客户端<br/>App · kunlun-cli · SDK"]) -- "TLS :8888" --> GW
-  subgraph A["主机 A"]
+  subgraph A["网关主机"]
     GW["网关服务<br/>kunlun-gateway"]
   end
-  subgraph B["主机 B"]
+  subgraph B["中台主机"]
     DP["分发服务<br/>kunlun-dispatch"] --> AC["账户服务<br/>风控 · 中台收单<br/>kunlun-account"]
     AC --> SY["系统服务<br/>经理人后端<br/>kunlun-system"]
     RP["回报服务<br/>kunlun-reply"] --> DP
     PO["仓位服务<br/>持仓与盈亏<br/>kunlun-position"]
     DA[("数据服务<br/>MySQL 或 SQLite<br/>kunlun-data")]
   end
-  subgraph C["主机 C"]
+  subgraph C["交易主机"]
     OR["订单服务<br/>外汇与 A 股撮合引擎<br/>kunlun-order"]
     QU["行情服务<br/>5 分钟 K 线<br/>kunlun-quote"]
   end
@@ -136,18 +136,18 @@ flowchart LR
 ```text
         Internet clients (TLS)
                │ K1 :8888
-   ┌──── Machine A ────┐
+   ┌──── 网关主机 ─────┐
    │  kunlun-gateway   │
    └────────┬──────────┘
             │ K2 :8080 relay
- ┌──────────▼──────────────────────── Machine B ────────────────────────────────┐
+ ┌──────────▼──────────────────────── 中台主机 ─────────────────────────────────┐
  │  kunlun-dispatch ──K4 127.0.0.1:9101──► kunlun-account ──K7──► kunlun-system │
  │        ▲                                      │                    ▲         │
  │        │ K6b 127.0.0.1:9102                   │                    │ K10     │
  │  kunlun-reply :4880 ───────────────────────────┼────────────────────┘         │
  └────────▲──────────────────────────────────────┼───────────────────────────────┘
           │ K6a FIX 4.4 reports                   │ K5 :9999 orders (K8 heartbeat on the same port)
- ┌────────┴────────────────── Machine C ─────────▼───────────────────────────────┐
+ ┌────────┴────────────────── 交易主机 ──────────▼───────────────────────────────┐
  │  kunlun-order :9999   market resolver → { FX engine, A-share engine } → FIX   │
  │        │ K19 127.0.0.1:9130 bars of the symbols with resting A-share orders   │
  │        ▼                                                                      │
@@ -160,10 +160,10 @@ flowchart LR
 - 委托的路径是客户端 → dispatch → account → order；回报的路径是 order → reply → dispatch，dispatch 把回报推送给该账户的每个会话，并转发给 account。
 - 服务之间的每条链路都使用 `RedundantChannel`（序号、发件箱、ack/nack、重连后重发）；每一跳都在下游确认后才向上游提交，因此 account 至少收到每份回报一次，并按 FIX 标签（49、56、34）去重。
 - 回报一律是 FIX 4.4；账户由 4 个字符的基金代码加 7 位账号组成。
-- 主机 B 上的 `kunlun-data`（K11 `127.0.0.1:9110`，图中未画）存储 account 与 dispatch 上报的日志事件与审计记录，由 system 最先启动。它是唯一连接数据库的服务，业务路径从不等待它。
-- 主机 B 上还有 `kunlun-position`（`127.0.0.1:9120`，图中未画）：从 reply 收到每份回报的副本（K14，从不延迟回报），从 reply 的 FIX 日志补回漏收的副本，维护持仓与盈亏并发送给 kunlun-data（K17），回答 dispatch 转来的客户端持仓、账户盈亏与委托盈亏查询（K15）。它的标价来自 kunlun-quote 推送的 K 线（K18，主机 B → C `:9130`）。
-- 主机 C 上的 `kunlun-quote` 为三个订阅方声明的 A 股商品提供 5 分钟 K 线：order（K19，有挂单的商品）、position（K18，需要标价的商品）与 gateway（K22，主机 A → C `:9130`，所有已连接客户端订阅的并集）。订阅持续到订阅方将其移除为止。
-- 行情类请求由 gateway 自己回答：订阅属于连接；K 线分页与每日商品档分页来自 kunlun-data（K23，主机 A → B `:9110`），它以只读方式读取 kunlun-quote 的表。
+- 中台主机上的 `kunlun-data`（K11 `127.0.0.1:9110`，图中未画）存储 account 与 dispatch 上报的日志事件与审计记录，由 system 最先启动。它是唯一连接数据库的服务，业务路径从不等待它。
+- 中台主机上还有 `kunlun-position`（`127.0.0.1:9120`，图中未画）：从 reply 收到每份回报的副本（K14，从不延迟回报），从 reply 的 FIX 日志补回漏收的副本，维护持仓与盈亏并发送给 kunlun-data（K17），回答 dispatch 转来的客户端持仓、账户盈亏与委托盈亏查询（K15）。它的标价来自 kunlun-quote 推送的 K 线（K18，中台主机 → 交易主机 `:9130`）。
+- 交易主机上的 `kunlun-quote` 为三个订阅方声明的 A 股商品提供 5 分钟 K 线：order（K19，有挂单的商品）、position（K18，需要标价的商品）与 gateway（K22，网关主机 → 交易主机 `:9130`，所有已连接客户端订阅的并集）。订阅持续到订阅方将其移除为止。
+- 行情类请求由 gateway 自己回答：订阅属于连接；K 线分页与每日商品档分页来自 kunlun-data（K23，网关主机 → 中台主机 `:9110`），它以只读方式读取 kunlun-quote 的表。
 
 </details>
 
@@ -183,15 +183,15 @@ flowchart LR
 
 | 服务 | 主机 | 职责 |
 |---|---|---|
-| `kunlun-gateway` | A | 互联网客户端入口：TLS 终止、连接防护，把客户端连接转发给 dispatch；行情由它自己提供：按连接订阅 5 分钟 K 线（来自 kunlun-quote）、K 线分页与每日商品档分页（来自 kunlun-data），以及每个新商品档版本的通知 |
-| `kunlun-dispatch` | B | 会话管理：互联网客户端（经 gateway）登录、委托上行、回报与状态分发 |
-| `kunlun-account` | B | 账户服务：委托受理关卡、委托编号分配、分片风控（每个账户按币种的当日交易额度与按商品的库存水平，由经理人设置；每个市场可设为关闭、试运行或强制）、委托与回报缓存（WAL）、每日下发中的账户任务（查询与变更通知）；中台收单：交易时段外送出的 A 股当日限价单在 account 中等待，于下一个交易日 09:29 按到达顺序送出 |
-| `kunlun-reply` | B | 回报接收：校验 FIX 回报、分配 reply_seq、转发给 dispatch |
-| `kunlun-system` | B | 协调：委托编号与 reply_seq 号段、按市场暂停交易、委托心跳、启动子进程（kunlun-data 崩溃后重启）；经理人 App 的后端：用户、基金、账户、基金银行及其账本、账户的风控设置与每日风控基准、基金的任务（按截止日期为每个账户与商品设置目标，每天 08:00 判定）、每日下发给 dispatch、account 与 position、基金盈亏、从 kunlun-data 读取的商品档、紧急暂停账户、系统公告，以及交易 App 的已签名更新版本；其数据由 kunlun-data 存储 |
-| `kunlun-data` | B | 数据服务，唯一能访问共享数据库 `kunlun`（MySQL 或 SQLite）的服务：存储业务日志事件、审计记录以及持仓与盈亏，数据库不可用时先写本地暂存；以只读方式从 kunlun-quote 的 K 线回答 gateway 的 K 线分页，并从 kunlun-quote 的商品表回答商品档查询 |
-| `kunlun-position` | B | 持仓与盈亏：把每笔成交按先进先出记入批次（含手续费与税），按市场与币种计算五个层级（总计、基金、账户、商品、委托）的盈亏、最大回撤与恢复因子，用 kunlun-quote 推送的 K 线标价，导出到 kunlun-data，回答客户端的持仓查询 |
-| `kunlun-order` | C | 委托外壳：按市场分派到外汇与 A 股模拟撮合引擎，生成 FIX 4.4 回报；A 股委托立即成交（`instant`），或按 kunlun-quote 的 5 分钟 K 线成交（`quote_bar`：触价规则，按限价或更优的 K 线开盘价成交，数量不超过该 K 线的成交量） |
-| `kunlun-quote` | C | 行情：按计划从录制文件（默认）或你配置的 HTTP 来源读取订阅方（order、position、gateway）声明的商品的 A 股 5 分钟 K 线，并把每根新的或有变化的 K 线推送给它们；维护 A 股交易日历；在交易日 08:00 生成每日 A 股商品档（名称、状态、昨收、涨跌停），09:20 确认；有自己的存储（MySQL 数据库 `kunlun_quote` 或 SQLite） |
+| `kunlun-gateway` | 网关主机 | 互联网客户端入口：TLS 终止、连接防护，把客户端连接转发给 dispatch；行情由它自己提供：按连接订阅 5 分钟 K 线（来自 kunlun-quote）、K 线分页与每日商品档分页（来自 kunlun-data），以及每个新商品档版本的通知 |
+| `kunlun-dispatch` | 中台主机 | 会话管理：互联网客户端（经 gateway）登录、委托上行、回报与状态分发 |
+| `kunlun-account` | 中台主机 | 账户服务：委托受理关卡、委托编号分配、分片风控（每个账户按币种的当日交易额度与按商品的库存水平，由经理人设置；每个市场可设为关闭、试运行或强制）、委托与回报缓存（WAL）、每日下发中的账户任务（查询与变更通知）；中台收单：交易时段外送出的 A 股当日限价单在 account 中等待，于下一个交易日 09:29 按到达顺序送出 |
+| `kunlun-reply` | 中台主机 | 回报接收：校验 FIX 回报、分配 reply_seq、转发给 dispatch |
+| `kunlun-system` | 中台主机 | 协调：委托编号与 reply_seq 号段、按市场暂停交易、委托心跳、启动子进程（kunlun-data 崩溃后重启）；经理人 App 的后端：用户、基金、账户、基金银行及其账本、账户的风控设置与每日风控基准、基金的任务（按截止日期为每个账户与商品设置目标，每天 08:00 判定）、每日下发给 dispatch、account 与 position、基金盈亏、从 kunlun-data 读取的商品档、紧急暂停账户、系统公告，以及交易 App 的已签名更新版本；其数据由 kunlun-data 存储 |
+| `kunlun-data` | 中台主机 | 数据服务，唯一能访问共享数据库 `kunlun`（MySQL 或 SQLite）的服务：存储业务日志事件、审计记录以及持仓与盈亏，数据库不可用时先写本地暂存；以只读方式从 kunlun-quote 的 K 线回答 gateway 的 K 线分页，并从 kunlun-quote 的商品表回答商品档查询 |
+| `kunlun-position` | 中台主机 | 持仓与盈亏：把每笔成交按先进先出记入批次（含手续费与税），按市场与币种计算五个层级（总计、基金、账户、商品、委托）的盈亏、最大回撤与恢复因子，用 kunlun-quote 推送的 K 线标价，导出到 kunlun-data，回答客户端的持仓查询 |
+| `kunlun-order` | 交易主机 | 委托外壳：按市场分派到外汇与 A 股模拟撮合引擎，生成 FIX 4.4 回报；A 股委托立即成交（`instant`），或按 kunlun-quote 的 5 分钟 K 线成交（`quote_bar`：触价规则，按限价或更优的 K 线开盘价成交，数量不超过该 K 线的成交量） |
+| `kunlun-quote` | 交易主机 | 行情：按计划从录制文件（默认）或你配置的 HTTP 来源读取订阅方（order、position、gateway）声明的商品的 A 股 5 分钟 K 线，并把每根新的或有变化的 K 线推送给它们；维护 A 股交易日历；在交易日 08:00 生成每日 A 股商品档（名称、状态、昨收、涨跌停），09:20 确认；有自己的存储（MySQL 数据库 `kunlun_quote` 或 SQLite） |
 
 此外还有模拟撮合引擎库（`kunlun-sim-core`，市场规则在 `kunlun-sim-fx` 与 `kunlun-sim-cna`，以及 A 股委托的 K 线撮合）、kunlun-data 与 kunlun-quote 共用的数据库库 `kunlun-db`、风控引擎库 `kunlun-risk`（供 kunlun-account 使用，附日志工具 `risk-wal`）、kunlun-system 数据库的表结构 `kunlun-system-schema`、两个桌面 App、两个 Rust SDK 与两个命令行工具：
 
@@ -265,7 +265,7 @@ docker-compose.dev.yml  three-machine simulation
 | [docs/development.md](docs/development.md) | 构建、测试、在本机运行全部服务、命令行工具、SDK 示例 |
 | [docs/configuration.md](docs/configuration.md) | 每个配置段与键、`clients.toml`、`instruments.toml`、App 的 `connection.env` 与 `.env` |
 | [docs/deployment.md](docs/deployment.md) | 部署模式、端口与防火墙、启动顺序、NTP、TLS、持久化数据、监控、各功能的上线步骤 |
-| [deploy/README.md](deploy/README.md) | 在三台机器上以 systemd 逐步安装 |
+| [deploy/README.md](deploy/README.md) | 在三台主机上以 systemd 逐步安装 |
 | [docs/operations/release-trading-app.md](docs/operations/release-trading-app.md) | 发布可在线更新的交易 App 版本（[简体中文](docs/operations/release-trading-app.zh-CN.md)） |
 | [docs/operations/release-github.md](docs/operations/release-github.md) | 在 GitHub Releases 发布某个版本的安装包、连接包、为用户开通（[简体中文](docs/operations/release-github.zh-CN.md)） |
 | [docs/protocols/client-v1.md](docs/protocols/client-v1.md) | 客户端帧 v1：登录、消息、行情、K 线与商品档分页、目标、风控计划、任务、经理人协议 |

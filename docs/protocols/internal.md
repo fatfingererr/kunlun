@@ -6,7 +6,7 @@ This document defines wire formats and protocol-layer behavior between kunlun se
 
 ## 1. Connection Overview
 
-Deployment: gateway runs on host A (for example, `192.0.2.10`); dispatch, account, reply, system, data, and position run on host B (for example, `198.51.100.20`); order and quote run on host C (for example, `203.0.113.30`).
+Deployment: gateway runs on the Gateway host (for example, `192.0.2.10`); dispatch, account, reply, system, data, and position run on the Middle Office host (for example, `198.51.100.20`); order and quote run on the Trading Platform host (for example, `203.0.113.30`).
 
 | Link | Direction (client → server) | Server address (default) | Format | Channel label | Ack model | slot_count | Server role | Client role |
 |---|---|---|---|---|---|---|---|---|
@@ -2212,7 +2212,7 @@ the JSON operations, the events, and the error answers: [client-v1](client-v1.md
 | First frame | Read whole and checked for length (`1..=max_frame_bytes`); `0x02` selects the manager relay. With `[manager] enabled = false` the client gets `0x82 ManagerLoginResponse` with status `6003` (`reason` `not_served`) and is closed |
 | Connect | TCP to `[manager] system_addr` within `connect_timeout_ms`; then the 32-byte RelayHeader (§3.1, the client's address and the accept time) and the login frame are written in one operation. An unreachable kunlun-system answers `0x82` status `6003` (`reason` `system_unavailable`, retriable) and closes; neither refusal counts as a failure of the client's address |
 | Relay | Client → system: frames are split and length-checked like the trading relay, and a second `0x02` ends the connection as a protocol violation. System → client: bytes are copied unchanged. Completion in either direction closes both ends |
-| system side | Accepts a connection that starts with `KLRH` only from `[manager] allowed_peers` and takes the client address from the header; a connection without the header only from a loopback address (direct tools on host B). The first frame must be `0x02` within `handshake_timeout_ms`, else `0x82` status `2205` |
+| system side | Accepts a connection that starts with `KLRH` only from `[manager] allowed_peers` and takes the client address from the header; a connection without the header only from a loopback address (direct tools on the Middle Office host). The first frame must be `0x02` within `handshake_timeout_ms`, else `0x82` status `2205` |
 
 The gateway counts `manager_relays_total`, `manager_refused`, and `system_unavailable` in its periodic statistics line;
 manager relays count in `relays_active`, so a gateway shutdown waits for them. Logs:
@@ -2665,7 +2665,7 @@ kunlun-account's off-hours queue follows kunlun-quote's A-share trading calendar
 "quote"`, `[offhours_queue] enabled = true`, and `[offhours_queue.markets.cna]` is enabled. K30 is an ordinary
 subscription of §12 (`kunlun_common::quote::client::SubscriptionClient`) that holds no symbol: the channel is a
 `RedundantChannel<TcpTransport>` labelled `account_quote` to account's `[calendar] quote_addr` (kunlun-quote's
-listener, `203.0.113.30:9130` from host B), client role `account `, server role `quote   `, cumulative
+listener, `203.0.113.30:9130` from the Middle Office host), client role `account `, server role `quote   `, cumulative
 acknowledgments, two slots. The subscriber name is `[calendar] subscriber` (`account`), which kunlun-quote's
 `[registry.subscribers]` must list (`max_symbols = 1`; the default allowlist and the templates do).
 
@@ -2691,8 +2691,7 @@ account: check the snapshot → OffHoursQueue::apply_calendar → {data_dir}/cal
 The queue's view is in account's summary (`offhours_queue.markets.cna.holidays.calendar`: `version`, `sha256`,
 `years`, `origin`, `link_up`, `as_of_us`) and its counters `calendar_version` and `calendar_link_up`
 ([configuration §4.15](../configuration.md)). kunlun-quote shows the subscriber under `/admin/subscriptions` with
-`features: ["calendar"]` and an empty set. K30 needs no firewall rule of its own: it uses host C's port 9130 from host
-B, as K18.
+`features: ["calendar"]` and an empty set. K30 needs no firewall rule of its own: it uses the Trading Platform host's port 9130 from the Middle Office host, as K18.
 
 ---
 
@@ -2701,7 +2700,7 @@ B, as K18.
 kunlun-system answers the manager operations `calendar.status` (any user) and `quote.fetch_status` (admins only,
 [client-v1 §11.5](client-v1.md)) with the status of kunlun-quote's A-share trading calendar and of its bar fetching,
 read over K31 when `[quote_admin] enabled = true`. The channel is a `RedundantChannel<TcpTransport>` labelled
-`quote_admin` to system's `[quote_admin] addr` (kunlun-quote's listener, `203.0.113.30:9130` from host B), client role
+`quote_admin` to system's `[quote_admin] addr` (kunlun-quote's listener, `203.0.113.30:9130` from the Middle Office host), client role
 `system  `, server role `quote   `, cumulative acknowledgments (forced), two slots unless configured. Each query is a
 `send_request` of `[0x1A][QuoteAdminQuery JSON]`; kunlun-quote answers with `commit_with_reply` and the
 `QuoteAdminAnswer` JSON. The query, the answer, the `CalendarStatus` and the `FetchStatus` are defined in §12.12;
@@ -2733,5 +2732,5 @@ subscribers' control requests for long). The calendar, the fetching and every tr
 is down. kunlun-system shows the link in `/ready`
 (`quote_admin`: `enabled`, `addr`, `connected`; it does not affect readiness) and counts the queries in
 `system_quote_admin_queries_total{result}` ([`services/system/PROTOCOL.md`](../../services/system/PROTOCOL.md) §13).
-kunlun-quote must list `system` in `[admin_query] clients` and host B in `[listener] allowed_peers`; K31 needs no
-firewall rule of its own: it uses host C's port 9130 from host B, as K18 and K30.
+kunlun-quote must list `system` in `[admin_query] clients` and the Middle Office host in `[listener] allowed_peers`; K31 needs no
+firewall rule of its own: it uses the Trading Platform host's port 9130 from the Middle Office host, as K18 and K30.

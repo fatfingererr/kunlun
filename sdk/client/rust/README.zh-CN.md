@@ -1,4 +1,4 @@
-<!-- translation-of: sdk/client/rust/README.md sha256:ecdc3290bb13 -->
+<!-- translation-of: sdk/client/rust/README.md sha256:0e7733655302 -->
 [English](README.md) | **简体中文**
 
 # kunlun-client
@@ -585,7 +585,7 @@ fn update(keys: &TrustedKeys) -> Result<(), Box<dyn std::error::Error>> {
 - `Endpoint::Gateway` is TLS to the gateway, verified with a `TrustAnchor` and reached exactly as
   the trading connection, its `backup_ports` included (an empty list for none; `addr()` is the
   primary address); `Endpoint::Direct` is plain TCP to kunlun-system's listener, which accepts it
-  only from a loopback address (tools on host B, tests).
+  only from a loopback address (tools on the Middle Office host, tests).
 - Every call blocks the calling thread on a current-thread runtime the connection owns; do not call
   it from inside an async runtime. `UpdateTimeouts` bounds the connect (TCP plus TLS) and each wait
   for a frame.

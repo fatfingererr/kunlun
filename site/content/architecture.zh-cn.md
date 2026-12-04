@@ -1,25 +1,25 @@
 +++
 title = "架构"
-description = "三台机器、从客户端到撮合引擎再返回的委托路径、FIX 4.4 回报，以及服务之间的可靠通道。"
+description = "三台主机、从客户端到撮合引擎再返回的委托路径、FIX 4.4 回报，以及服务之间的可靠通道。"
 
 [extra]
 translation_of = "site/content/architecture.md"
-source_sha = "844b1cc6ddbd"
+source_sha = "b9615ae600c6"
 +++
 
-昆仑以九个服务运行在三台机器上。只有机器 A 上的网关面向互联网；其他服务通过私有网络相互通信。客户端（两个 App 与 `kunlun-cli`）通过 TLS 连接到网关。
+昆仑以九个服务运行在三台主机上。只有网关主机上的网关面向互联网；其他服务通过私有网络相互通信。客户端（两个 App 与 `kunlun-cli`）通过 TLS 连接到网关。
 
-{{ figure(id="D01", alt="三台机器及其服务的示意图：A 上是 gateway，B 上是 dispatch、account、reply、system、data 与 position，C 上是 order 与 quote；实线表示委托与回报，虚线表示行情与数据", caption="三台机器上的服务。实线传送委托与回报，虚线传送行情与数据。") }}
+{{ figure(id="D01", alt="三台主机及其服务的示意图：网关主机上是 gateway，中台主机上是 dispatch、account、reply、system、data 与 position，交易主机上是 order 与 quote；实线表示委托与回报，虚线表示行情与数据", caption="三台主机上的服务。实线传送委托与回报，虚线传送行情与数据。") }}
 
-## 三台机器
+## 三台主机
 
-| 机器 | 服务 | 角色 |
+| 主机 | 服务 | 角色 |
 |---|---|---|
-| A | `kunlun-gateway` | 互联网入口：TLS 终结、连接防护、按连接的行情订阅、K 线分页与商品档分页 |
-| B | `kunlun-dispatch`、`kunlun-account`、`kunlun-reply`、`kunlun-system`、`kunlun-data`、`kunlun-position` | 会话、含风控的账户处理、回报接收、协调与经理人后端、数据库、持仓与盈亏 |
-| C | `kunlun-order`、`kunlun-quote` | 模拟撮合与行情 |
+| 网关主机 | `kunlun-gateway` | 互联网入口：TLS 终结、连接防护、按连接的行情订阅、K 线分页与商品档分页 |
+| 中台主机 | `kunlun-dispatch`、`kunlun-account`、`kunlun-reply`、`kunlun-system`、`kunlun-data`、`kunlun-position` | 会话、含风控的账户处理、回报接收、协调与经理人后端、数据库、持仓与盈亏 |
+| 交易主机 | `kunlun-order`、`kunlun-quote` | 模拟撮合与行情 |
 
-开发时，所有服务从 `configs/dev/` 运行在同一台机器上；用 Docker Compose 的三容器模拟可以重现三台机器的布局。
+开发时，所有服务从 `configs/dev/` 运行在同一台机器上；用 Docker Compose 的三容器模拟可以重现三台主机的布局。
 
 ## 委托的路径
 

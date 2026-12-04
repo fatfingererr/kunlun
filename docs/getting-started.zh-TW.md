@@ -1,4 +1,4 @@
-<!-- translation-of: docs/getting-started.md sha256:bb00f4ad9f02 -->
+<!-- translation-of: docs/getting-started.md sha256:3da7e4e53b6f -->
 [English](getting-started.md) | [简体中文](getting-started.zh-CN.md) | **繁體中文**
 
 # 快速入門
@@ -190,7 +190,7 @@ cargo test --workspace
 docker compose -f docker-compose.dev.yml up --build -d
 ```
 
-該 compose 檔案以三個容器執行主機 A（gateway）、B（dispatch、account、reply、system、data、position）與 C（order、quote），使用 `deploy/compose/` 中的覆寫設定，並讀取同一個 `.env`。見 [deploy/compose/README.md](../deploy/compose/README.md)（英文）。
+該 compose 檔案以三個容器執行閘道主機（gateway）、中台主機（dispatch、account、reply、system、data、position）與交易主機（order、quote），使用 `deploy/compose/` 中的覆寫設定，並讀取同一個 `.env`。見 [deploy/compose/README.md](../deploy/compose/README.md)（英文）。
 
 ## 使用發佈套件
 

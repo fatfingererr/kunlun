@@ -122,17 +122,17 @@ Windows for development.
 ```mermaid
 flowchart LR
   CL(["Clients<br/>Apps · kunlun-cli · SDK"]) -- "TLS :8888" --> GW
-  subgraph A["Machine A"]
+  subgraph A["Gateway host"]
     GW["kunlun-gateway"]
   end
-  subgraph B["Machine B"]
+  subgraph B["Middle Office host"]
     DP["kunlun-dispatch"] --> AC["kunlun-account<br/>risk control · off-hours queue"]
     AC --> SY["kunlun-system<br/>manager back end"]
     RP["kunlun-reply"] --> DP
     PO["kunlun-position<br/>positions and P&L"]
     DA[("kunlun-data<br/>MySQL or SQLite")]
   end
-  subgraph C["Machine C"]
+  subgraph C["Trading Platform host"]
     OR["kunlun-order<br/>FX and A-share engines"]
     QU["kunlun-quote<br/>5-minute bars"]
   end
@@ -155,18 +155,18 @@ flowchart LR
 ```text
         Internet clients (TLS)
                │ K1 :8888
-   ┌──── Machine A ────┐
+   ┌── Gateway host ───┐
    │  kunlun-gateway   │
    └────────┬──────────┘
             │ K2 :8080 relay
- ┌──────────▼──────────────────────── Machine B ────────────────────────────────┐
+ ┌──────────▼──────────────────────── Middle Office host ───────────────────────┐
  │  kunlun-dispatch ──K4 127.0.0.1:9101──► kunlun-account ──K7──► kunlun-system │
  │        ▲                                      │                    ▲         │
  │        │ K6b 127.0.0.1:9102                   │                    │ K10     │
  │  kunlun-reply :4880 ───────────────────────────┼────────────────────┘         │
  └────────▲──────────────────────────────────────┼───────────────────────────────┘
           │ K6a FIX 4.4 reports                   │ K5 :9999 orders (K8 heartbeat on the same port)
- ┌────────┴────────────────── Machine C ─────────▼───────────────────────────────┐
+ ┌────────┴────── Trading Platform host ─────────▼───────────────────────────────┐
  │  kunlun-order :9999   market resolver → { FX engine, A-share engine } → FIX   │
  │        │ K19 127.0.0.1:9130 bars of the symbols with resting A-share orders   │
  │        ▼                                                                      │
@@ -182,18 +182,18 @@ flowchart LR
   hop commits upstream only after the downstream ack, so account receives every report at least once and
   de-duplicates by FIX tags (49, 56, 34).
 - Reports are always FIX 4.4; accounts are identified by a 4-character fund code plus a 7-digit account number.
-- On machine B, `kunlun-data` (K11 `127.0.0.1:9110`, not drawn) stores the log events and audit records that account
+- On the Middle Office host, `kunlun-data` (K11 `127.0.0.1:9110`, not drawn) stores the log events and audit records that account
   and dispatch report; system launches it first. It is the only service that connects to the database, and the
   business path never waits for it.
-- Also on machine B (not drawn), `kunlun-position` (`127.0.0.1:9120`) receives a copy of every report from reply (K14,
+- Also on the Middle Office host (not drawn), `kunlun-position` (`127.0.0.1:9120`) receives a copy of every report from reply (K14,
   never delaying it), recovers missed copies from reply's FIX log, keeps positions and P&L, sends them to kunlun-data
   (K17), and answers clients' position, account-P&L, and order-P&L queries, which dispatch routes to it (K15). Its
-  marks come from the bars kunlun-quote pushes (K18, machine B → C `:9130`).
-- On machine C, `kunlun-quote` serves 5-minute bars of the A-share symbols its three subscribers declared: order (K19,
-  the symbols of resting orders), position (K18, the symbols it marks), and the gateway (K22, machine A → C `:9130`,
+  marks come from the bars kunlun-quote pushes (K18, Middle Office host → Trading Platform host `:9130`).
+- On the Trading Platform host, `kunlun-quote` serves 5-minute bars of the A-share symbols its three subscribers declared: order (K19,
+  the symbols of resting orders), position (K18, the symbols it marks), and the gateway (K22, Gateway host → Trading Platform host `:9130`,
   the union of what the connected clients subscribed). A subscription lasts until the subscriber removes it.
 - The gateway answers the clients' market-data family itself: subscriptions belong to the connection; bar pages and
-  the daily instrument master's pages come from kunlun-data (K23, machine A → B `:9110`), which reads kunlun-quote's
+  the daily instrument master's pages come from kunlun-data (K23, Gateway host → Middle Office host `:9110`), which reads kunlun-quote's
   tables read-only.
 
 </details>
@@ -212,17 +212,17 @@ Built with Rust 2021 (MSRV 1.94), egui, Tauri 2, React 19 and MySQL 8.4 or SQLit
 <details>
 <summary>Services and libraries (nine services)</summary>
 
-| Service | Machine | Responsibility |
+| Service | Host | Responsibility |
 |---|---|---|
-| `kunlun-gateway` | A | Internet client entry point: TLS termination, connection defense, forwarding client connections to dispatch; serves market data itself: per-connection subscriptions to 5-minute bars (from kunlun-quote), bar pages and pages of the daily instrument master (from kunlun-data), and the notice of each new instrument master version |
-| `kunlun-dispatch` | B | Session management: login of Internet clients (via gateway), order uplink, report and status fan-out |
-| `kunlun-account` | B | Accounting: order intake gate, order ID assignment, sharded risk control (per account a daily trading limit per currency and inventory levels per symbol, set by managers; per market off, shadow, or enforce), order and report cache (WAL), the account's tasks from the daily directory (query and change notification); off-hours order queue: A-share day limit orders sent outside trading hours wait in account and leave in arrival order at 09:29 of the next trading day |
-| `kunlun-reply` | B | Report intake: validates FIX reports, assigns reply_seq, forwards to dispatch |
-| `kunlun-system` | B | Coordination: order ID and reply_seq number ranges, per-market trading halt, order heartbeat, subprocess launch (restarting kunlun-data after a crash); back end of the manager App: users, funds, accounts, fund banks and their ledger, the accounts' risk settings and the daily risk baseline, the funds' tasks (goals per account and symbol by a deadline, judged every day at 08:00), the daily directory publication to dispatch, account and position, fund P&L, the instrument master read from kunlun-data, emergency account suspension, system announcements, and the trading App's signed update releases; its data is stored by kunlun-data |
-| `kunlun-data` | B | Data service, the only one with access to the shared `kunlun` database (MySQL or SQLite): stores business log events, audit records, and positions and P&L, spools while the database is down; answers the gateway's bar pages from kunlun-quote's bars and the instrument master queries from kunlun-quote's instrument tables (read-only) |
-| `kunlun-position` | B | Positions and P&L: books every fill into FIFO lots with their fee and tax, P&L at five levels (total, fund, account, symbol, order) per market and currency, max drawdown and recovery factor, marks from the bars kunlun-quote pushes, export to kunlun-data, client position queries |
-| `kunlun-order` | C | Order shell: dispatches by market to the FX / A-share simulated matching engines, produces FIX 4.4 reports; A-share orders fill at once (`instant`) or on 5-minute bars from kunlun-quote (`quote_bar`: touch rule, at the limit or the bar's open when better, quantity capped by the bar's volume) |
-| `kunlun-quote` | C | Market data: reads A-share 5-minute bars from recorded files (the default) or from the HTTP sources you configure, on a schedule for the symbols its subscribers (order, position, gateway) declared, and pushes every new or changed bar to them; keeps the A-share trading calendar; builds the daily A-share instrument master (商品档: names, status, previous close, price limits) on trading days at 08:00 and confirms it at 09:20; own store (MySQL database `kunlun_quote` or SQLite) |
+| `kunlun-gateway` | Gateway host | Internet client entry point: TLS termination, connection defense, forwarding client connections to dispatch; serves market data itself: per-connection subscriptions to 5-minute bars (from kunlun-quote), bar pages and pages of the daily instrument master (from kunlun-data), and the notice of each new instrument master version |
+| `kunlun-dispatch` | Middle Office host | Session management: login of Internet clients (via gateway), order uplink, report and status fan-out |
+| `kunlun-account` | Middle Office host | Accounting: order intake gate, order ID assignment, sharded risk control (per account a daily trading limit per currency and inventory levels per symbol, set by managers; per market off, shadow, or enforce), order and report cache (WAL), the account's tasks from the daily directory (query and change notification); off-hours order queue: A-share day limit orders sent outside trading hours wait in account and leave in arrival order at 09:29 of the next trading day |
+| `kunlun-reply` | Middle Office host | Report intake: validates FIX reports, assigns reply_seq, forwards to dispatch |
+| `kunlun-system` | Middle Office host | Coordination: order ID and reply_seq number ranges, per-market trading halt, order heartbeat, subprocess launch (restarting kunlun-data after a crash); back end of the manager App: users, funds, accounts, fund banks and their ledger, the accounts' risk settings and the daily risk baseline, the funds' tasks (goals per account and symbol by a deadline, judged every day at 08:00), the daily directory publication to dispatch, account and position, fund P&L, the instrument master read from kunlun-data, emergency account suspension, system announcements, and the trading App's signed update releases; its data is stored by kunlun-data |
+| `kunlun-data` | Middle Office host | Data service, the only one with access to the shared `kunlun` database (MySQL or SQLite): stores business log events, audit records, and positions and P&L, spools while the database is down; answers the gateway's bar pages from kunlun-quote's bars and the instrument master queries from kunlun-quote's instrument tables (read-only) |
+| `kunlun-position` | Middle Office host | Positions and P&L: books every fill into FIFO lots with their fee and tax, P&L at five levels (total, fund, account, symbol, order) per market and currency, max drawdown and recovery factor, marks from the bars kunlun-quote pushes, export to kunlun-data, client position queries |
+| `kunlun-order` | Trading Platform host | Order shell: dispatches by market to the FX / A-share simulated matching engines, produces FIX 4.4 reports; A-share orders fill at once (`instant`) or on 5-minute bars from kunlun-quote (`quote_bar`: touch rule, at the limit or the bar's open when better, quantity capped by the bar's volume) |
+| `kunlun-quote` | Trading Platform host | Market data: reads A-share 5-minute bars from recorded files (the default) or from the HTTP sources you configure, on a schedule for the symbols its subscribers (order, position, gateway) declared, and pushes every new or changed bar to them; keeps the A-share trading calendar; builds the daily A-share instrument master (商品档: names, status, previous close, price limits) on trading days at 08:00 and confirms it at 09:20; own store (MySQL database `kunlun_quote` or SQLite) |
 
 There are also the simulated matching engine libraries (`kunlun-sim-core` with the market rules in `kunlun-sim-fx`
 and `kunlun-sim-cna`, and the bar matching of A-share orders), the database library `kunlun-db` shared by

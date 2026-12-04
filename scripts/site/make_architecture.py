@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draws the architecture diagram of the documentation site (media ID D01) in every site language and theme.
 
-Three machines with their services: machine A holds the gateway, machine B dispatch, account, reply, system, data
-and position, machine C order and quote. Solid lines carry orders and reports, dashed lines market data and data.
+Three hosts with their services: the Gateway host holds the gateway, the Middle Office host dispatch, account,
+reply, system, data and position, the Trading Platform host order and quote. Solid lines carry orders and reports, dashed lines market data and data.
 The English diagram names the services by their binaries (kunlun-gateway, ...); the Chinese diagrams name them by
 role, as the Apps do (行情服务 / 行情服務, ...), with the binary in small type underneath.
 
@@ -37,13 +37,13 @@ LAYOUT = {
 TEXTS = {
     "en": dict(
         font="system-ui, sans-serif",
-        title="Kunlun architecture: three machines",
-        desc=("Clients reach the gateway on machine A over TLS. Machine B holds dispatch, account, reply, system, "
-              "data and position; machine C holds order and quote. Solid lines carry orders and reports, dashed "
-              "lines carry market data and data."),
+        title="Kunlun architecture: three hosts",
+        desc=("Clients reach the gateway on the Gateway host over TLS. The Middle Office host holds dispatch, account, "
+              "reply, system, data and position; the Trading Platform host holds order and quote. Solid lines carry "
+              "orders and reports, dashed lines carry market data and data."),
         clients="Clients",
         client_lines=("Trading terminal", "Manager App", "kunlun-cli"),
-        machine="Machine {}",
+        hosts=("Gateway host", "Middle Office host", "Trading Platform host"),
         names=None,
         descs=dict(gateway="TLS entry, market data", dispatch="sessions, order uplink",
                    account="risk control, order IDs", reply="FIX 4.4 report intake",
@@ -55,12 +55,12 @@ TEXTS = {
     ),
     "zh-cn": dict(
         font="system-ui, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', sans-serif",
-        title="昆仑架构：三台机器",
-        desc=("客户端经 TLS 连到机器 A 上的网关服务。机器 B 运行分发、账户、回报、系统、数据与仓位服务；机器 C 运行"
+        title="昆仑架构：三台主机",
+        desc=("客户端经 TLS 连到网关主机上的网关服务。中台主机运行分发、账户、回报、系统、数据与仓位服务；交易主机运行"
               "订单与行情服务。实线是委托与回报，虚线是行情与数据。"),
         clients="客户端",
         client_lines=("昆仑交易终端", "昆仑经理人", "kunlun-cli"),
-        machine="机器 {}",
+        hosts=("网关主机", "中台主机", "交易主机"),
         names=dict(gateway="网关服务", dispatch="分发服务", account="账户服务", reply="回报服务",
                    system="系统服务", position="仓位服务", data="数据服务", order="订单服务", quote="行情服务"),
         descs=dict(gateway="TLS 入口、行情", dispatch="会话、委托上行", account="风控、委托编号",
@@ -72,12 +72,12 @@ TEXTS = {
     ),
     "zh-tw": dict(
         font="system-ui, 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', 'Source Han Sans TC', sans-serif",
-        title="昆侖架構：三台機器",
-        desc=("用戶端經 TLS 連到機器 A 上的閘道服務。機器 B 執行分發、帳戶、回報、系統、資料與部位服務；機器 C 執行"
+        title="昆侖架構：三台主機",
+        desc=("用戶端經 TLS 連到閘道主機上的閘道服務。中台主機執行分發、帳戶、回報、系統、資料與部位服務；交易主機執行"
               "訂單與行情服務。實線是委託與回報，虛線是行情與資料。"),
         clients="用戶端",
         client_lines=("昆侖交易終端", "昆侖經理人", "kunlun-cli"),
-        machine="機器 {}",
+        hosts=("閘道主機", "中台主機", "交易主機"),
         names=dict(gateway="閘道服務", dispatch="分發服務", account="帳戶服務", reply="回報服務",
                    system="系統服務", position="部位服務", data="資料服務", order="訂單服務", quote="行情服務"),
         descs=dict(gateway="TLS 入口、行情", dispatch="工作階段、委託上行", account="風控、委託編號",
@@ -115,12 +115,12 @@ def build(theme, lang):
     for i, line in enumerate(t["client_lines"]):
         add(f'<text x="165" y="{168 + i * 28}" text-anchor="middle" font-size="18" fill="{c["muted"]}">{line}</text>')
 
-    # Machines
-    for letter, x, y, w, h in (("A", 330, 60, 270, 230), ("B", 680, 60, 560, 580), ("C", 1290, 60, 290, 570)):
+    # Hosts: Gateway, Middle Office, Trading Platform
+    for host, x, y, w, h in zip(t["hosts"], (330, 680, 1290), (60, 60, 60), (270, 560, 290), (230, 580, 570)):
         add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="{c["machine"]}" '
             f'stroke="{c["machine_stroke"]}" stroke-width="2"/>')
         add(f'<text x="{x + 20}" y="{y + 34}" font-size="20" font-weight="700" '
-            f'fill="{c["accent"]}">{t["machine"].format(letter)}</text>')
+            f'fill="{c["accent"]}">{host}</text>')
 
     # Services: the English diagram shows the binary and a description; the Chinese ones show the role name,
     # the description and the binary in small type.

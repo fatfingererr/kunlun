@@ -405,7 +405,7 @@ each machine's `.env` (see [deployment.md](deployment.md)).
 
 ### 4.1 Start and stop
 
-The `configs/dev/` configuration assumes all services share one host and communicate over loopback. Startup scripts launch in C → B → A order and wait for ports:
+The `configs/dev/` configuration assumes all services share one host and communicate over loopback. Startup scripts launch in the order Trading Platform host → Middle Office host → Gateway host and wait for ports:
 
 ```powershell
 .\scripts\dev\start-all.ps1 -Build          # build, then start (debug)
@@ -442,7 +442,7 @@ scripts/dev/stop-all.sh
 
 ### 4.2 Three-Host Simulation
 
-To validate cross-host configuration and firewall isolation, use Docker Compose to simulate hosts A, B, and C with three containers; see
+To validate cross-host configuration and firewall isolation, use Docker Compose to simulate the Gateway host, the Middle Office host, and the Trading Platform host with three containers; see
 [`deploy/compose/README.md`](../deploy/compose/README.md).
 
 ### 4.3 kunlun-data locally

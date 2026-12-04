@@ -38,6 +38,6 @@ to = "getting-started"
 
 [[extra.cards]]
 title = "架构"
-text = "三台机器、一条委托路径、FIX 4.4 回报，以及每对服务之间的可靠通道。"
+text = "三台主机、一条委托路径、FIX 4.4 回报，以及每对服务之间的可靠通道。"
 to = "architecture"
 +++

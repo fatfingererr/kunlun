@@ -21,11 +21,11 @@ Related documents:
 ## 1. Topology
 
 ```text
-trading-app ──TLS :8888 (or a backup port)──► gateway (host A)
+trading-app ──TLS :8888 (or a backup port)──► gateway (Gateway host)
   first frame 0x03 UpdateHello      │ blocklist, connection limits, handshake deadline, first-frame length
                                     │ [client_update] enabled? no → 0x83 E4004 not_served, close
                                     ▼
-                     TCP to [client_update] system_addr (host B :7780)
+                     TCP to [client_update] system_addr (Middle Office host :7780)
                      32-byte RelayHeader + the hello, then both directions
                      (client frames checked for length and a second 0x03; server bytes copied unchanged)
                                     ▼
@@ -37,9 +37,9 @@ trading-app ──TLS :8888 (or a backup port)──► gateway (host A)
 
 | Link | Client | Server | Address | Transport |
 |---|---|---|---|---|
-| K1 | kunlun-trading-app | gateway (host A) | `0.0.0.0:8888`; backup ports `8889`, `8890` (`[gateway] backup_ports`) | TLS; the App trusts only its `ca.pem` |
-| K29 | gateway | kunlun-system (host B) | `0.0.0.0:7780` (`[client_update] bind`) | TCP; the gateway's RelayHeader (`kunlun_common::wire::relay`) first |
-| K29 (direct) | a tool on host B | kunlun-system | `127.0.0.1:7780` | TCP from a loopback address, without a RelayHeader |
+| K1 | kunlun-trading-app | gateway (Gateway host) | `0.0.0.0:8888`; backup ports `8889`, `8890` (`[gateway] backup_ports`) | TLS; the App trusts only its `ca.pem` |
+| K29 | gateway | kunlun-system (Middle Office host) | `0.0.0.0:7780` (`[client_update] bind`) | TCP; the gateway's RelayHeader (`kunlun_common::wire::relay`) first |
+| K29 (direct) | a tool on the Middle Office host | kunlun-system | `127.0.0.1:7780` | TCP from a loopback address, without a RelayHeader |
 
 - An update connection is independent of the trading connection: it can be opened before or without a login and
   never shares a TCP connection with orders and reports.
@@ -296,7 +296,7 @@ an `unknown_version` means the release was withdrawn.
 | App → gateway → kunlun-system unreachable or without the listener | `0x83` 6003 `system_unavailable`; not counted |
 | Older App → any gateway | Unaffected: it never sends `0x03` |
 
-Therefore: deploy kunlun-system (host B) first, then the gateway (host A), and only then release an App that sends
+Therefore: deploy kunlun-system (Middle Office host) first, then the gateway (Gateway host), and only then release an App that sends
 `UpdateHello`. The App checks once per user action, without automatic retries, and limits its resume attempts.
 `protocol_version` lets a later protocol be refused clearly (4005 `unsupported_protocol`) instead of misread.
 
@@ -373,7 +373,7 @@ read answers hellos with 6000.
 ### 9.5 Rescans
 
 - A hello rescans the root when the last scan is older than `[client_update] rescan_ms` (10 s; 0 = every hello),
-  or when a served file was found changed; `POST /admin/client-update/rescan` on host B's loopback administration
+  or when a served file was found changed; `POST /admin/client-update/rescan` on the Middle Office host's loopback administration
   interface rescans at once.
 - A version's check (which hashes every file) is cached together with the size and modification time of its
   manifest, its signature and every listed file; a rescan stats those files and reuses the check while none of

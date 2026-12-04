@@ -14,9 +14,9 @@ Related documents:
 
 | Link | Client          | Destination      | Default Address                                 | Transport                                                               | Login Method                        |
 |------|-----------------|------------------|-------------------------------------------------|-------------------------------------------------------------------------|-------------------------------------|
-| K1   | Internet client | gateway (host A) | `0.0.0.0:8888` (for example, `192.0.2.10:8888`); backup ports `8889`, `8890` | TLS (`[tls] enabled` by default; plaintext is for local debugging only) | Account + password (`Login kind=1`) |
-| K1, K24 | kunlun-manager-app, `kunlun-cli manager` | gateway (host A), relayed to kunlun-system (host B, `0.0.0.0:7778`) | `0.0.0.0:8888`; backup ports `8889`, `8890` | TLS to the gateway; the gateway relays to kunlun-system with a RelayHeader | Username + password, or a resume token (`ManagerLogin`, §11.3) |
-| K1, K29 | kunlun-trading-app (updates) | gateway (host A), relayed to kunlun-system (host B, `0.0.0.0:7780`) | `0.0.0.0:8888`; backup ports `8889`, `8890` | TLS to the gateway; the gateway relays to kunlun-system with a RelayHeader | None (`UpdateHello`, [`update-v1.md`](update-v1.md)) |
+| K1   | Internet client | gateway (Gateway host) | `0.0.0.0:8888` (for example, `192.0.2.10:8888`); backup ports `8889`, `8890` | TLS (`[tls] enabled` by default; plaintext is for local debugging only) | Account + password (`Login kind=1`) |
+| K1, K24 | kunlun-manager-app, `kunlun-cli manager` | gateway (Gateway host), relayed to kunlun-system (Middle Office host, `0.0.0.0:7778`) | `0.0.0.0:8888`; backup ports `8889`, `8890` | TLS to the gateway; the gateway relays to kunlun-system with a RelayHeader | Username + password, or a resume token (`ManagerLogin`, §11.3) |
+| K1, K29 | kunlun-trading-app (updates) | gateway (Gateway host), relayed to kunlun-system (Middle Office host, `0.0.0.0:7780`) | `0.0.0.0:8888`; backup ports `8889`, `8890` | TLS to the gateway; the gateway relays to kunlun-system with a RelayHeader | None (`UpdateHello`, [`update-v1.md`](update-v1.md)) |
 
 ```text
 Internet client ──TLS──► gateway :8888 ──K2 relay──► dispatch :8080        orders, queries, reports

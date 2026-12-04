@@ -3,21 +3,21 @@ title = "Services and tools"
 description = "The nine Rust services, the command-line client, the two SDKs and the secrets tool behind Kunlun."
 +++
 
-Kunlun is a set of nine Rust services, a command-line client, two Rust SDKs and a tool for secrets. The services run on three machines (A, B and C); for development all of them run on one machine from the template configuration.
+Kunlun is a set of nine Rust services, a command-line client, two Rust SDKs and a tool for secrets. The services run on three machines, the Gateway host, the Middle Office host and the Trading Platform host; for development all of them run on one machine from the template configuration.
 
 ## The nine services
 
-| Service | Machine | What it does |
+| Service | Host | What it does |
 |---|---|---|
-| `kunlun-gateway` | A | The only entry from the Internet: TLS, connection defense, forwarding client connections to dispatch; it also serves market data (subscriptions to 5-minute bars, bar pages and the daily instrument master) |
-| `kunlun-dispatch` | B | Sessions: login of clients, the order uplink, and the fan-out of reports and status |
-| `kunlun-account` | B | Accounting: the order intake gate, order IDs, sharded risk control (a daily trading limit per currency and inventory levels per symbol, per market off, shadow or enforce), the order and report cache, the account's tasks, and the off-hours order queue for A-share day limit orders |
-| `kunlun-reply` | B | Report intake: validates FIX reports, numbers them and forwards them to dispatch |
-| `kunlun-system` | B | Coordination and the back end of the manager App: number ranges, trading halts, subprocess launch, users, funds, banks, the ledger, risk settings, tasks, the daily publication, announcements and the trading App's signed update releases |
-| `kunlun-data` | B | The data service and the only one with access to the shared database (MySQL or SQLite): log events, audit records, positions and P&L |
-| `kunlun-position` | B | Positions and P&L from FIFO lots, per market and currency, maximum drawdown and recovery factor, marks from 5-minute bars |
-| `kunlun-order` | C | The order shell: dispatches by market to the simulated FX and A-share matching engines and produces FIX 4.4 reports |
-| `kunlun-quote` | C | Market data: A-share 5-minute bars from recorded files (the default) or from HTTP sources you configure, the trading calendar and the daily instrument master |
+| `kunlun-gateway` | Gateway host | The only entry from the Internet: TLS, connection defense, forwarding client connections to dispatch; it also serves market data (subscriptions to 5-minute bars, bar pages and the daily instrument master) |
+| `kunlun-dispatch` | Middle Office host | Sessions: login of clients, the order uplink, and the fan-out of reports and status |
+| `kunlun-account` | Middle Office host | Accounting: the order intake gate, order IDs, sharded risk control (a daily trading limit per currency and inventory levels per symbol, per market off, shadow or enforce), the order and report cache, the account's tasks, and the off-hours order queue for A-share day limit orders |
+| `kunlun-reply` | Middle Office host | Report intake: validates FIX reports, numbers them and forwards them to dispatch |
+| `kunlun-system` | Middle Office host | Coordination and the back end of the manager App: number ranges, trading halts, subprocess launch, users, funds, banks, the ledger, risk settings, tasks, the daily publication, announcements and the trading App's signed update releases |
+| `kunlun-data` | Middle Office host | The data service and the only one with access to the shared database (MySQL or SQLite): log events, audit records, positions and P&L |
+| `kunlun-position` | Middle Office host | Positions and P&L from FIFO lots, per market and currency, maximum drawdown and recovery factor, marks from 5-minute bars |
+| `kunlun-order` | Trading Platform host | The order shell: dispatches by market to the simulated FX and A-share matching engines and produces FIX 4.4 reports |
+| `kunlun-quote` | Trading Platform host | Market data: A-share 5-minute bars from recorded files (the default) or from HTTP sources you configure, the trading calendar and the daily instrument master |
 
 An order travels client, dispatch, account, order; its reports travel order, reply, dispatch. Every link between two services is a reliable channel with sequence numbers, an outbox and acknowledgements. See {{ link(to="architecture", text="Architecture") }}.
 

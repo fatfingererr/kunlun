@@ -1,6 +1,6 @@
 # Three-host Docker Compose simulation
 
-`docker-compose.dev.yml` uses containers to simulate hosts A, B, and C (host C as two containers that share one
+`docker-compose.dev.yml` uses containers to simulate the Gateway host, the Middle Office host, and the Trading Platform host (the Trading Platform host as two containers that share one
 network namespace). This directory contains
 configuration overrides that replace loopback addresses with **container-network addresses**.
 Files under `configs/dev/` assume that every service runs on one host over loopback. Container-to-container
@@ -10,32 +10,32 @@ traffic must use the appropriate network address, so these overrides leave `conf
 
 | Container | Simulates | front (192.0.2.0/24) | back (203.0.113.0/24, internal) | Services |
 |---|---|---|---|---|
-| `kunlun-a` | Host A | `192.0.2.10` | `203.0.113.10` | gateway (host `127.0.0.1:8888` to container port 8888) |
-| `kunlun-b` | Host B | `192.0.2.20` | `203.0.113.20` | system (launcher starts data, position, account, dispatch, and reply) |
-| `kunlun-c` | Host C | — | `203.0.113.30` | quote (file source: the recorded bars in `quote/bars_fixture/`) |
-| `kunlun-c-order` | Host C | — | (network namespace of `kunlun-c`) | order |
+| `kunlun-a` | Gateway host | `192.0.2.10` | `203.0.113.10` | gateway (host `127.0.0.1:8888` to container port 8888) |
+| `kunlun-b` | Middle Office host | `192.0.2.20` | `203.0.113.20` | system (launcher starts data, position, account, dispatch, and reply) |
+| `kunlun-c` | Trading Platform host | — | `203.0.113.30` | quote (file source: the recorded bars in `quote/bars_fixture/`) |
+| `kunlun-c-order` | Trading Platform host | — | (network namespace of `kunlun-c`) | order |
 
 - `kunlun-c-order` joins the network namespace of `kunlun-c` (`network_mode: "service:kunlun-c"`): order and quote
-  share host C's address and loopback like two services on one host, so order subscribes at `127.0.0.1:9130` (K19).
-- `kunlun-b` reaches host C over the back network: account and the system heartbeat at `203.0.113.30:9999`,
+  share the Trading Platform host's address and loopback like two services on one host, so order subscribes at `127.0.0.1:9130` (K19).
+- `kunlun-b` reaches the Trading Platform host over the back network: account and the system heartbeat at `203.0.113.30:9999`,
   position's quote subscription at `203.0.113.30:9130` (K18), account's trading calendar subscription at the same
   address (K30), and kunlun-system's trading calendar status queries there too (K31).
-- `kunlun-a` reaches host C only over the back network, for the gateway's market-data subscriptions at kunlun-quote (K22, `203.0.113.30:9130`); production opens only that port from host A to host C.
-- `kunlun-a` reaches kunlun-data on `kunlun-b` over the front network for bar pages (K23, `192.0.2.20:9110`), next to dispatch (`192.0.2.20:8080`); production opens 9110 from host A to host B.
-- `kunlun-a` relays manager-app connections to kunlun-system on `kunlun-b` over the front network (K24, `192.0.2.20:7778`); production opens 7778 from host A to host B.
-- With `[client_update]` switched on in `system/system.toml` and `gateway/gateway.toml` (both off here), `kunlun-a` relays the trading App's update connections to kunlun-system on `kunlun-b` (K29, `192.0.2.20:7780`), which reads the releases from `./dist/updates` (mounted read-only at `/opt/kunlun/updates/trading-app`); production opens 7780 from host A to host B.
-- The `back` network is `internal`, so host C has no external connectivity.
+- `kunlun-a` reaches the Trading Platform host only over the back network, for the gateway's market-data subscriptions at kunlun-quote (K22, `203.0.113.30:9130`); production opens only that port from the Gateway host to the Trading Platform host.
+- `kunlun-a` reaches kunlun-data on `kunlun-b` over the front network for bar pages (K23, `192.0.2.20:9110`), next to dispatch (`192.0.2.20:8080`); production opens 9110 from the Gateway host to the Middle Office host.
+- `kunlun-a` relays manager-app connections to kunlun-system on `kunlun-b` over the front network (K24, `192.0.2.20:7778`); production opens 7778 from the Gateway host to the Middle Office host.
+- With `[client_update]` switched on in `system/system.toml` and `gateway/gateway.toml` (both off here), `kunlun-a` relays the trading App's update connections to kunlun-system on `kunlun-b` (K29, `192.0.2.20:7780`), which reads the releases from `./dist/updates` (mounted read-only at `/opt/kunlun/updates/trading-app`); production opens 7780 from the Gateway host to the Middle Office host.
+- The `back` network is `internal`, so the Trading Platform host has no external connectivity.
 
 ## Differences from `configs/dev/`
 
 | Override | Changed key | Value |
 |---|---|---|
 | `gateway/gateway.toml` | `[dispatch] addr` | `192.0.2.20:8080` |
-| | `[market] quote_addr`, `[redundant_channel.overrides.gateway_quote] slot_count` | `203.0.113.30:9130` (kunlun-quote on host C, subscriber `gateway`), 2 |
-| | `[bars] data_addr` | `192.0.2.20:9110` (kunlun-data on host B) |
+| | `[market] quote_addr`, `[redundant_channel.overrides.gateway_quote] slot_count` | `203.0.113.30:9130` (kunlun-quote on the Trading Platform host, subscriber `gateway`), 2 |
+| | `[bars] data_addr` | `192.0.2.20:9110` (kunlun-data on the Middle Office host) |
 | | `[instruments]` | `enabled = false` (kunlun-data here cannot read the instrument master; instrument requests are answered 4004), `data_addr = "192.0.2.20:9110"` |
-| | `[manager] system_addr` | `192.0.2.20:7778` (kunlun-system's manager listener on host B) |
-| | `[client_update]` | `enabled = false`, `system_addr = "192.0.2.20:7780"` (kunlun-system's client-update listener on host B) |
+| | `[manager] system_addr` | `192.0.2.20:7778` (kunlun-system's manager listener on the Middle Office host) |
+| | `[client_update]` | `enabled = false`, `system_addr = "192.0.2.20:7780"` (kunlun-system's client-update listener on the Middle Office host) |
 | `data/data.toml` | `[ingest] allowed_peers` | `["127.0.0.1", "192.0.2.10"]` (the gateway may ask for bar pages) |
 | | `[bars] source` | `"none"`: kunlun-quote's SQLite file is in kunlun-c, so bar pages are answered `unavailable` |
 | | `[instruments] source` | `"none"`, for the same reason: instrument master queries are answered `unavailable` |
@@ -43,26 +43,26 @@ traffic must use the appropriate network address, so these overrides leave `conf
 | | `[customer] clients_path` | `configs/dev/clients.toml` |
 | `account/account.toml` | `[account] clients`, `instruments` | `../../dev/clients.toml`, `../../dev/instruments.toml` |
 | | `[offhours_queue.markets.cna] holidays_file` | the dev file, `../../dev/quote/cna_holidays.txt` |
-| | `[calendar] quote_addr` | `203.0.113.30:9130` (kunlun-quote on host C, K30, subscriber `account`) |
+| | `[calendar] quote_addr` | `203.0.113.30:9130` (kunlun-quote on the Trading Platform host, K30, subscriber `account`) |
 | `account/routes.toml` | `[[endpoint]] addr` | `203.0.113.30:9999` |
 | `order/order.toml` | `[report] reply_addr` | `203.0.113.20:4880` |
-| | `[order] allowed_peers` | `["127.0.0.1", "203.0.113.20"]` (account and kunlun-system on host B; any other source is closed before a byte is read) |
+| | `[order] allowed_peers` | `["127.0.0.1", "203.0.113.20"]` (account and kunlun-system on the Middle Office host; any other source is closed before a byte is read) |
 | | `[engine.cna] fill_mode` | `"quote_bar"`: A-share orders fill on kunlun-quote's bars (the dev template fills them at once, `instant`) |
 | | `[engine.cna.quote_bar] holidays_file` | the dev file, `../../dev/quote/cna_holidays.txt` (the fallback of the trading calendar, `[calendar] source = "quote"` as in dev) |
 | `reply/reply.toml` | `[intake] allowed_peers` | `["203.0.113.30"]` |
 | `system/system.toml` | `[launcher.*] config` (data, position, account, dispatch, reply) | `configs/compose/<svc>/<svc>.toml` |
 | | `[manager] allowed_peers` | `["127.0.0.1", "192.0.2.10"]` (the gateway relays manager-app connections) |
 | | `[client_update]` | `enabled = false`, `allowed_peers = ["127.0.0.1", "192.0.2.10"]`, `root = "./updates/trading-app"` (the read-only mount of `./dist/updates`) |
-| | `[quote_admin] addr` | `203.0.113.30:9130` (kunlun-quote on host C, K31, client `system`) |
+| | `[quote_admin] addr` | `203.0.113.30:9130` (kunlun-quote on the Trading Platform host, K31, client `system`) |
 | `position/position.toml` | `[position] instruments`, `[marks] manual_file`, `[quote] file`, `watchlist_file` | the dev files, `../../dev/...` |
-| | `[quote] addr` | `203.0.113.30:9130` (kunlun-quote on host C, subscriber `position`; it also carries the trading calendar of the target day, `[calendar] source = "quote"` as in dev) |
+| | `[quote] addr` | `203.0.113.30:9130` (kunlun-quote on the Trading Platform host, subscriber `position`; it also carries the trading calendar of the target day, `[calendar] source = "quote"` as in dev) |
 | | `[targets] holidays_file` | the dev file, `../../dev/quote/cna_holidays.txt` (the fallback of the trading calendar) |
 | | `[order_heartbeat] addr` | `203.0.113.30:9999` |
-| `quote/quote.toml` | `[markets.cna.source] kind` | `"file"`: the recorded bars in `quote/bars_fixture/` (host C has no internet access) |
+| `quote/quote.toml` | `[markets.cna.source] kind` | `"file"`: the recorded bars in `quote/bars_fixture/` (the Trading Platform host has no internet access) |
 | | `[quote] instruments`, `[markets.cna] holidays_file` | the dev files, `../../dev/...` |
-| | `[listener] allowed_peers` | `["127.0.0.1", "203.0.113.20", "203.0.113.10"]` (position, account, and system on host B, the gateway on host A) |
-| | `[calendar] crawl` | `false`: host C has no internet access, so the trading calendar imports the dev holiday file and serves it without fetching; a year is added with `POST /admin/calendar/import` |
-| | `[markets.cna.instruments]` | `enabled = false`; switched on it reads the recorded lists in `quote/instruments_fixture/` (`source = "file"`, `fallback = "none"`, `exdiv = "file"`, `min_rows = 10` for their 16 shares), because host C has no internet access |
+| | `[listener] allowed_peers` | `["127.0.0.1", "203.0.113.20", "203.0.113.10"]` (position, account, and system on the Middle Office host, the gateway on the Gateway host) |
+| | `[calendar] crawl` | `false`: the Trading Platform host has no internet access, so the trading calendar imports the dev holiday file and serves it without fetching; a year is added with `POST /admin/calendar/import` |
+| | `[markets.cna.instruments]` | `enabled = false`; switched on it reads the recorded lists in `quote/instruments_fixture/` (`source = "file"`, `fallback = "none"`, `exdiv = "file"`, `min_rows = 10` for their 16 shares), because the Trading Platform host has no internet access |
 
 Otherwise `data/data.toml` is the dev file without comments: data, account, and dispatch share the `kunlun-b`
 container, so they reach the listener (`0.0.0.0:9110`) on loopback, and account and dispatch report to it with
@@ -110,15 +110,15 @@ its log names the missing variables. Keep the same `KUNLUN_CLORDID_KEY` for the 
 between trading days, with the stack stopped ([`docs/deployment.md` §2.3](../../docs/deployment.md#23-clordid-master-key)).
 
 ```bash
-docker compose -f docker-compose.dev.yml up --build -d     # Start in C (quote, order) → B → A order
+docker compose -f docker-compose.dev.yml up --build -d     # Start order: Trading Platform host (quote, order) → Middle Office host → Gateway host
 docker compose -f docker-compose.dev.yml ps
 docker compose -f docker-compose.dev.yml logs -f kunlun-b  # Also includes data, position, account, dispatch, and reply output
 docker compose -f docker-compose.dev.yml logs -f kunlun-c kunlun-c-order   # quote and order
-docker compose -f docker-compose.dev.yml down              # Stop in A → B → C (order, quote) order
+docker compose -f docker-compose.dev.yml down              # Stop order: Gateway host → Middle Office host → Trading Platform host (order, quote)
 docker compose -f docker-compose.dev.yml down -v           # Also reset data/logs, orders, journals, ranges, the data SQLite database and spool, and the quote store
 ```
 
-Readiness requires ports 9130 (quote) and 9999 (order) on host C, 9110 (data), 9120 (position), 8080, and 4880 on
+Readiness requires ports 9130 (quote) and 9999 (order) on the Trading Platform host, 9110 (data), 9120 (position), 8080, and 4880 on
 `kunlun-b`, and 8888 on `kunlun-a` to enter LISTEN state. The first build downloads dependencies and performs a full compile; later builds use
 the BuildKit cache.
 

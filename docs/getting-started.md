@@ -230,7 +230,7 @@ No test reaches the Internet. On machines with little memory add `-j 4`. The MyS
 docker compose -f docker-compose.dev.yml up --build -d
 ```
 
-The compose file runs the hosts A (gateway), B (dispatch, account, reply, system, data, position) and C (order,
+The compose file runs the Gateway host (gateway), the Middle Office host (dispatch, account, reply, system, data, position) and the Trading Platform host (order,
 quote) as three containers with the overrides of `deploy/compose/`, reading the same `.env`. See
 [deploy/compose/README.md](../deploy/compose/README.md).
 

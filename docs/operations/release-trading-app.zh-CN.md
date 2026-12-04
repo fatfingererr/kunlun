@@ -1,4 +1,4 @@
-<!-- translation-of: docs/operations/release-trading-app.md sha256:230055992b34 -->
+<!-- translation-of: docs/operations/release-trading-app.md sha256:3f3603024ad0 -->
 [English](release-trading-app.md) | **简体中文**
 
 # 交易 App 发版手册（在线更新）
@@ -12,8 +12,8 @@ GitHub Release 的安装包不含连接设置，见 [release-github.md](release-
 
 | 占位符 | 含义 |
 |---|---|
-| `<gateway-host>` | gateway 主机（角色 A 与 C）：运行 kunlun-gateway，双主机布局下也运行 kunlun-quote 与 kunlun-order；启动脚本 `scripts/dev/start-gateway-host.sh` |
-| `<system-host>` | proxy 主机（角色 B）：运行 kunlun-system 及其启动的服务；由它的 kunlun-system 提供发版；启动脚本 `scripts/dev/start-proxy-host.sh` |
+| `<gateway-host>` | gateway 主机（即网关主机，双主机布局下兼作交易主机）：运行 kunlun-gateway，双主机布局下也运行 kunlun-quote 与 kunlun-order；启动脚本 `scripts/dev/start-gateway-host.sh` |
+| `<system-host>` | proxy 主机（即中台主机）：运行 kunlun-system 及其启动的服务；由它的 kunlun-system 提供发版；启动脚本 `scripts/dev/start-proxy-host.sh` |
 | `<build-host>` | 一台 macOS 机器，`~/kunlun` 是只用于构建的仓库克隆，通过 ssh 连接 |
 | `<signing-dir>` | Windows 签名机上的离线文件夹，存放 `update.key`（以密码加密）与 `update.pub` |
 | `<backup-signing-dir>` | 另一个离线位置（例如移动硬盘），存放 `update-backup.key` |
