@@ -26,5 +26,6 @@ The commands you ran and their results; manual checks of the Apps.
 - [ ] The tests of the changed crates pass (`cargo test -p <crate>`); for the manager App's web interface also `pnpm lint` and `pnpm test`. / 改动涉及的 crate 测试通过（`cargo test -p <crate>`）；经理人 App 的网页界面另需 `pnpm lint` 与 `pnpm test`。
 - [ ] Changed behaviour has tests. / 改动的行为有对应的测试。
 - [ ] The documentation is updated; the `*.zh-CN.md` translation of a changed English document is updated too, or the pull request says it is behind. / 文档已更新；改动的英文文档对应的 `*.zh-CN.md` 译本也已更新，或已在拉取请求中说明译本落后。
+- [ ] If the README highlights, the quick start or the downloads change, the matching pages of the documentation site (`site/`) and the `zh-CN` and `zh-TW` translations are updated too. / 若 README 的重点功能、快速开始或下载内容有变，文档网站（`site/`）的对应页面与 `zh-CN`、`zh-TW` 译本也已同步更新。
 - [ ] No passwords, keys, host addresses or personal paths are included. / 不包含密码、密钥、主机地址或个人路径。
 - [ ] If AI tools helped, I have reviewed and tested the result and take responsibility for it. / 若使用了 AI 工具，我已审阅并测试其结果，并为其负责。

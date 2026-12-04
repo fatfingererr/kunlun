@@ -153,6 +153,7 @@ update directories must therefore work for everyone who connects to you; the con
     machine, run through download, verification, connection pack and login (§5 and
     [getting-started.md](../getting-started.md#using-the-release-packages)). Tell your users whether to update and whether
     they need a new connection pack.
+11. **Documentation site.** Confirm that the documentation site shows the newest `CHANGELOG.md`.
 
 When the CI run fails after the tag exists, nothing is published; the fix is the next version, so rehearse first.
 
