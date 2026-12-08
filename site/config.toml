@@ -27,6 +27,11 @@ external_links_no_follow = false
 external_links_no_referrer = true
 bottom_footnotes = true
 
+[link_checker]
+# GitHub draws the heading anchors of a file page in the browser, so the page Zola fetches
+# has none: check that such links open, but not their #anchor.
+skip_anchor_prefixes = ["https://github.com/"]
+
 [extra]
 repo = "https://github.com/fatfingererr/kunlun"
 repo_raw = "https://raw.githubusercontent.com/fatfingererr/kunlun"
