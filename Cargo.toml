@@ -126,7 +126,7 @@ x509-parser = "0.16"
 pem = "3"
 
 # Hashing, signing, and encoding
-argon2 = "0.5"
+argon2 = "0.6"
 # Salts come from password_hash::rand_core::OsRng, which the getrandom feature provides.
 password-hash = { version = "0.5", features = ["getrandom"] }
 hmac = "0.13"
