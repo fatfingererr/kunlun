@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run the trading App from source with the connection of a profile: stage connection.env and the CA next to
-# the executable, then cargo run (Linux/macOS; under Git Bash, MSYS or Cygwin it hands over to run-client.ps1).
+# Run the trading App, or kunlun-chan, from source with the connection of a profile: stage connection.env and
+# the CA next to the executable, then cargo run (Linux/macOS; under Git Bash, MSYS or Cygwin it hands over to
+# run-client.ps1).
 #
 # The App reads its connection from connection.env next to its executable and the CA certificate from
 # certs/ca.pem there (KUNLUN_TLS_CA of connection.env). cargo puts no such file into the target directory, so
@@ -11,7 +12,8 @@
 #
 # <exe dir> is $CARGO_TARGET_DIR (relative to the repository root), or target in the repository, followed by
 # /debug, or /release with --release. Both files are replaced at every run; once staged, a plain
-# cargo run -p kunlun-trading-app [--release] uses them too, until another profile is staged.
+# cargo run -p kunlun-trading-app [--release] (or -p kunlun-chan) uses them too, until another profile is
+# staged.
 #
 # Steps:
 #   1. The connection file: configs/app-connection/<profile>.env, or --connection-file. It must have a valid
@@ -23,8 +25,8 @@
 #      left (unless --allow-expiring-ca). Needs openssl.
 #   3. Stages the two files and logs the profile, the file, the address and the CA (subject, end of validity
 #      in UTC and UTC+08:00, days left, SHA-256 fingerprint).
-#   4. Unless --no-run: cargo run -p kunlun-trading-app [--release] -- <App arguments>, from the repository
-#      root, in place of this script (its exit code is cargo's).
+#   4. Unless --no-run: cargo run -p kunlun-trading-app [--release] -- <App arguments>, or -p kunlun-chan
+#      with --chan, from the repository root, in place of this script (its exit code is cargo's).
 #
 # --release with --profile dev makes target/release/connection.env point at the local gateway: an App
 # started later from target/release then connects there too. The script warns about it.
@@ -39,6 +41,7 @@
 # Usage: scripts/dev/run-client.sh [options] [-- <App arguments>]
 #   --profile <dev|release> Connection profile (default dev: the local cluster of start-all)
 #   --release               Build and run the release build instead of the debug build
+#   --chan                  Run kunlun-chan, the AI trading partner, instead of the trading App
 #   --ca <file>             CA certificate (PEM) to stage instead of the profile's
 #   --connection-file <file>
 #                           Connection file to stage instead of configs/app-connection/<profile>.env; the
@@ -49,6 +52,7 @@
 #
 # Examples:
 #   scripts/dev/run-client.sh --profile dev
+#   scripts/dev/run-client.sh --chan --profile dev
 #   scripts/dev/run-client.sh --profile release --release --ca ~/kunlun-ca/ca.pem
 #   scripts/dev/run-client.sh --profile dev -- --env-file /tmp/a.env
 #
@@ -101,6 +105,7 @@ to_windows_path() {
 
 PROFILE=dev
 RELEASE=0
+CHAN=0
 CA=""
 CONNECTION_FILE=""
 ALLOW_EXPIRING_CA=0
@@ -111,6 +116,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --profile) need_value "$1" $#; PROFILE="$2"; shift ;;
         --release) RELEASE=1 ;;
+        --chan) CHAN=1 ;;
         --ca) need_value "$1" $#; CA="$2"; shift ;;
         --connection-file) need_value "$1" $#; CONNECTION_FILE="$2"; shift ;;
         --allow-expiring-ca) ALLOW_EXPIRING_CA=1 ;;
@@ -136,6 +142,7 @@ case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*)
         ps_args=(-Profile "$PROFILE")
         [ "$RELEASE" -eq 0 ] || ps_args+=(-Release)
+        [ "$CHAN" -eq 0 ] || ps_args+=(-Chan)
         [ -z "$CA" ] || ps_args+=(-Ca "$(to_windows_path "$(abs_path "$CA")")")
         [ -z "$CONNECTION_FILE" ] || ps_args+=(-ConnectionFile "$(to_windows_path "$(abs_path "$CONNECTION_FILE")")")
         [ "$ALLOW_EXPIRING_CA" -eq 0 ] || ps_args+=(-AllowExpiringCa)
@@ -202,7 +209,9 @@ if [ "$RELEASE" -eq 1 ] && [ "$PROFILE" = dev ]; then
 fi
 
 # ---------------------------------------------------------------- run
-cargo_args=(run -p kunlun-trading-app)
+PACKAGE=kunlun-trading-app
+[ "$CHAN" -eq 0 ] || PACKAGE=kunlun-chan
+cargo_args=(run -p "$PACKAGE")
 [ "$RELEASE" -eq 0 ] || cargo_args+=(--release)
 if [ "${#APP_ARGS[@]}" -gt 0 ]; then cargo_args+=(-- "${APP_ARGS[@]}"); fi
 if [ "$NO_RUN" -eq 1 ]; then

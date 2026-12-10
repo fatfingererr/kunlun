@@ -2244,7 +2244,8 @@ fn fund_board_tables(v: &Value) -> Vec<String> {
     let session = v["session"]
         .as_object()
         .map(|m| {
-            m.iter()
+            by_name(m)
+                .into_iter()
                 .map(|(k, s)| format!("{k}:{}", flag_text(s)))
                 .collect::<Vec<_>>()
                 .join(",")
@@ -2333,6 +2334,14 @@ fn grid(cols: &[(String, String)], rows: &[Value]) -> Vec<String> {
     out
 }
 
+/// The fields of an object in the order of their names: whether `serde_json` keeps the order of the
+/// text or sorts depends on the crates of the build, and the output must not.
+fn by_name(m: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut fields: Vec<_> = m.iter().collect();
+    fields.sort_by_key(|(name, _)| *name);
+    fields
+}
+
 fn owned(cols: &[(&str, &str)]) -> Vec<(String, String)> {
     cols.iter().map(|(h, f)| (h.to_string(), f.to_string())).collect()
 }
@@ -2347,7 +2356,10 @@ pub fn table(op: &str, page: &Value) -> String {
     let mut cols = owned(columns(op));
     if cols.is_empty() {
         if let Some(Value::Object(first)) = rows.first() {
-            cols = first.keys().map(|k| (k.to_uppercase(), k.clone())).collect();
+            cols = by_name(first)
+                .into_iter()
+                .map(|(k, _)| (k.to_uppercase(), k.clone()))
+                .collect();
         }
     }
     let mut out = grid(&cols, &rows);
@@ -2365,7 +2377,8 @@ fn pnl_footer(v: &Value) -> String {
     let days = v["trading_days"]
         .as_object()
         .map(|m| {
-            m.iter()
+            by_name(m)
+                .into_iter()
                 .map(|(k, d)| format!("{k}:{}", scalar(d)))
                 .collect::<Vec<_>>()
                 .join(",")
@@ -2976,7 +2989,8 @@ pub fn instrument_days_table(answer: &Value) -> String {
             let boards = d["board_counts"]
                 .as_object()
                 .map(|m| {
-                    m.iter()
+                    by_name(m)
+                        .into_iter()
                         .map(|(k, v)| format!("{k}:{}", scalar(v)))
                         .collect::<Vec<_>>()
                         .join(",")
@@ -3366,7 +3380,7 @@ pub fn key_values(v: &Value) -> String {
             out.push(format!("{}{}", " ".repeat(indent), scalar(v)));
             return;
         };
-        for (k, x) in m {
+        for (k, x) in by_name(m) {
             match x {
                 Value::Object(inner) if !inner.is_empty() => {
                     out.push(format!("{}{k}:", " ".repeat(indent)));

@@ -233,6 +233,7 @@ flowchart LR
 |---|---|---|
 | Kunlun Trading Terminal | Desktop trading App (egui): orders, positions, plan, tasks, 5-minute chart with fills, signed online updates | [package README](apps/kunlun-trading-app/package/README.md) |
 | Kunlun Manager | Desktop manager App (Tauri and React): funds, managers, accounts, banks, risk control, tasks, announcements | [package README](apps/kunlun-manager-app/package/README.md) ([简体中文](apps/kunlun-manager-app/package/README.zh-CN.md)) |
+| Kunlun-chan (昆仑酱) | AI trading partner (egui): the trading App's chart, order forms and tables around a character who talks, draws, explains on the chart and trades the account with the model you connect; run from source | [README](apps/kunlun-chan/README.md) |
 | `kunlun-cli`, `kunlun-secret` | Command-line client; passwords, certificates and update signing | [docs/development.md](docs/development.md) |
 | SDKs | `kunlun-client` (trading), `kunlun-manager-client` (manager) | [client](sdk/client/rust/README.md), [manager](sdk/manager/rust/README.md) |
 
@@ -256,7 +257,7 @@ Built with Rust 2021 (MSRV 1.94), egui, Tauri 2, React 19 and MySQL 8.4 or SQLit
 There are also the simulated matching engine libraries (`kunlun-sim-core` with the market rules in `kunlun-sim-fx`
 and `kunlun-sim-cna`, and the bar matching of A-share orders), the database library `kunlun-db` shared by
 kunlun-data and kunlun-quote, the risk engine library `kunlun-risk` (used by kunlun-account, with the `risk-wal` log
-tool), the schema of kunlun-system's database `kunlun-system-schema`, two desktop Apps, two Rust SDKs, and two
+tool), the schema of kunlun-system's database `kunlun-system-schema`, three desktop Apps, two Rust SDKs, and two
 command-line tools:
 
 - **Kunlun Trading Terminal** (`kunlun-trading-app`, egui): orders, positions with their P&L, the plan with targets
@@ -264,6 +265,8 @@ command-line tools:
   instrument names from the instrument master, signed online updates.
 - **Kunlun Manager** (`kunlun-manager-app`, Tauri and React): funds, managers, accounts, banks, transfers, ledger,
   P&L, risk control, tasks, the instrument master, announcements; it reaches kunlun-system through the gateway.
+- **Kunlun-chan** (`kunlun-chan`, egui, 昆仑酱): an AI trading partner built from the trading App's chart, order forms
+  and tables; the model is an agent of the Agent Client Protocol or an OpenAI-compatible API of yours.
 - **SDKs**: `kunlun-client` (the trading client protocol) and `kunlun-manager-client` (the manager protocol).
 - **Tools**: `kunlun-cli` (Internet client, including `kunlun-cli manager`) and `kunlun-secret` (password hashes,
   database passwords and the ClOrdID key for `.env`, the gateway's private CA and TLS certificates, update signing).
@@ -280,7 +283,8 @@ services/               gateway, dispatch, account, order, reply, system, data, 
 libs/                   simulated matching engines (kunlun-sim-core, kunlun-sim-fx, kunlun-sim-cna), database
                         library (kunlun-db), risk engine (kunlun-risk), kunlun-system's database schema
                         (kunlun-system-schema)
-apps/                   kunlun-trading-app (desktop trading App), kunlun-manager-app (desktop manager App)
+apps/                   kunlun-trading-app (desktop trading App), kunlun-manager-app (desktop manager App),
+                        kunlun-chan (AI trading partner)
 tools/                  kunlun-cli (command-line client), kunlun-secret (secrets, certificates, signing keys)
 sdk/                    kunlun-client (trading SDK), kunlun-manager-client (manager SDK)
 tests/e2e/              kunlun-e2e: end-to-end tests that start the real service binaries
@@ -348,6 +352,7 @@ the deep references (configuration, protocols, architecture) are in English.
 | [configs/README.md](configs/README.md) | Configuration files and lookup rules |
 | [apps/kunlun-trading-app/package/README.md](apps/kunlun-trading-app/package/README.md) | User guide of Kunlun Trading Terminal (a Simplified Chinese version is in preparation) |
 | [apps/kunlun-manager-app/package/README.md](apps/kunlun-manager-app/package/README.md) | User guide of Kunlun Manager ([简体中文](apps/kunlun-manager-app/package/README.zh-CN.md)) |
+| [apps/kunlun-chan/README.md](apps/kunlun-chan/README.md) | Kunlun-chan: running it, connecting a model, its files and its source |
 | [sdk/client/rust/README.md](sdk/client/rust/README.md) | Trading client SDK `kunlun-client` ([简体中文](sdk/client/rust/README.zh-CN.md), partly translated) |
 | [sdk/manager/rust/README.md](sdk/manager/rust/README.md) | Manager SDK `kunlun-manager-client` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, commit and sign-off rules, translations ([简体中文](CONTRIBUTING.zh-CN.md)) |

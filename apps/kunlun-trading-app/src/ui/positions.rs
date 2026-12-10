@@ -140,7 +140,7 @@ use kunlun_client::{
 
 use super::columns::{settings_row, Group};
 use super::export::{hint_note, of_cell, rgb, sheet, warn_note, ExportTab};
-use super::{code_label, error, header_row, hint, price_in, right_aligned_in};
+use super::{code_label, error, header_row, hint, price_in, right_aligned_in, row_mark};
 use crate::app::{Conn, TradingApp};
 use crate::i18n::Texts;
 use crate::model::chart::day_text;
@@ -658,7 +658,15 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
                             actions_cell(ui, &env, row, &orders, &mut clicks);
                         }
                         if shown[1] {
-                            symbol_cell(ui, &env, row, &mut clicks);
+                            match app.row_marks.symbol(&row.symbol) {
+                                None => symbol_cell(ui, &env, row, &mut clicks),
+                                Some(mark) => {
+                                    ui.horizontal(|ui| {
+                                        symbol_cell(ui, &env, row, &mut clicks);
+                                        row_mark(ui, mark);
+                                    });
+                                }
+                            }
                         }
                         for (i, cell) in cells(&env, row, &orders, weight).into_iter().enumerate() {
                             if shown[i + 2] {

@@ -7,6 +7,7 @@
 //! | GET | `/admin/instruments/rows?day=YYYYMMDD&symbol=600519` | One row of the day (default: the newest ready day) |
 //! | GET | `/admin/instruments/rows?day=YYYYMMDD&after=600000&limit=20` | Rows of the day after a code, at most `limit` (1–500, default 20) |
 //! | POST | `/admin/instruments/fetch?market=cna&phase=preopen\|confirm[&force=1]` | Fetch now and answer once the version is published (`published`) with the phase `manual`; `confirm` takes the primary source's values alone. 409 on a day that does not trade without `force`, 409 when the master is disabled, 502 when the attempt fails (`error`) |
+//! | POST | `/admin/instruments/industries` | Read the industries now, some minutes, and answer once they are in the newest ready version (`industries`: the codes, the day, its new revision, the rows changed). 409 when the master is disabled, 502 when nothing was taken (`error`) |
 //!
 //! Errors answer `{"error":"…"}`.
 
@@ -49,6 +50,7 @@ pub async fn route(ctx: &AdminContext, req: Request<Body>) -> Response<Body> {
         (Method::GET, "/admin/instruments") => status(ctx).await,
         (Method::GET, "/admin/instruments/rows") => rows(ctx, &params).await,
         (Method::POST, "/admin/instruments/fetch") => fetch(ctx, &params).await,
+        (Method::POST, "/admin/instruments/industries") => industries(ctx).await,
         _ => json_error_response(StatusCode::NOT_FOUND, "not found"),
     }
 }
@@ -138,6 +140,17 @@ async fn rows(ctx: &AdminContext, params: &[(String, String)]) -> Response<Body>
             &json!({ "trading_day": day, "day": head_json, "rows": rows.iter().map(row_json).collect::<Vec<_>>() }),
         ),
         Err(e) => json_error_response(StatusCode::SERVICE_UNAVAILABLE, &e.replace('"', "'")),
+    }
+}
+
+async fn industries(ctx: &AdminContext) -> Response<Body> {
+    let Some(job) = &ctx.instruments else {
+        return json_error_response(StatusCode::CONFLICT, "instruments disabled");
+    };
+    info!("quote.instruments: admin.industries");
+    match job.read_industries().await {
+        Ok(r) => json_response(StatusCode::OK, &json!({ "industries": r })),
+        Err(e) => json_error_response(StatusCode::BAD_GATEWAY, &e.replace('"', "'")),
     }
 }
 

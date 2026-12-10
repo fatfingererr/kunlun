@@ -12,6 +12,12 @@ description = "kunlun desktop trading app: TLS login, single orders, replace and
 [lints]
 workspace = true
 
+[lib]
+name = "kunlun_trading_app"
+path = "src/lib.rs"
+# Doc comments hold indented blocks that are not Rust; the library has no doctests.
+doctest = false
+
 [[bin]]
 name = "kunlun-trading-app"
 path = "src/main.rs"

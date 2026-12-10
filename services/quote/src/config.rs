@@ -159,7 +159,10 @@
 //! max_change_pct = 5                      # a larger change of the row count from the previous ready day is logged
 //! suspended_codes = []                    # Eastmoney trading status (f292) values of a suspended share
 //! rolled_cleared_pct = 90                 # share of rows without a last price that marks the source's new day before the open
-//! files_dir = "instruments_fixture"       # "file" sources: clist_{board}.json, exdiv_{YYYYMMDD}.json, relative to this file
+//! files_dir = "instruments_fixture"       # "file" sources: clist_{board}.json, exdiv_{YYYYMMDD}.json, industries.json, relative to this file
+//! industries = "none"                     # industries of the shares: file | sina | none
+//! industries_at = "16:30"                 # local time they are read at, after the deadline
+//! industries_days = 7                     # days until they are read again
 //!
 //! [markets.cna.instruments.eastmoney]     # endpoints: no default, required while a source uses them
 //! clist_url = "https://example.invalid/clist"
@@ -169,6 +172,7 @@
 //!
 //! [markets.cna.instruments.sina]
 //! node_url = "https://example.invalid/node"
+//! tree_url = "https://example.invalid/tree"   # industries = "sina"
 //! referer = ""
 //!
 //! [markets.cna.instruments.limits]        # percentages and trading days without a limit after a listing
@@ -1488,6 +1492,8 @@ impl ReviseConfig {
 
 /// Largest `[markets.cna.instruments] keep_days`.
 pub const MAX_KEEP_DAYS: u32 = 30;
+/// Largest `[markets.cna.instruments] industries_days`.
+pub const MAX_INDUSTRIES_DAYS: u32 = 90;
 
 /// A source of the instrument master.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
@@ -1554,6 +1560,36 @@ impl ExdivSourceKind {
     }
 }
 
+/// The source of the industries of the shares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IndustrySourceKind {
+    /// Sina's tree of the Shenwan classification and the node list of each industry (a vendor
+    /// source, [`VENDOR_FEATURE`])
+    Sina,
+    /// `{files_dir}/industries.json`
+    File,
+    /// None: an industry comes from the list of the master alone, when that has one
+    #[default]
+    None,
+}
+
+impl IndustrySourceKind {
+    /// Name in the configuration and the logs.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            IndustrySourceKind::Sina => "sina",
+            IndustrySourceKind::File => "file",
+            IndustrySourceKind::None => "none",
+        }
+    }
+
+    /// Whether the source is a vendor source, compiled only with [`VENDOR_FEATURE`].
+    pub const fn is_vendor(self) -> bool {
+        matches!(self, IndustrySourceKind::Sina)
+    }
+}
+
 /// `[markets.cna.instruments.eastmoney]`
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1572,8 +1608,10 @@ pub struct InstrumentsEastmoney {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InstrumentsSina {
-    /// Node list endpoint; no default, required while `source` or `fallback` is `sina`
+    /// Node list endpoint; no default, required while `source`, `fallback` or `industries` is `sina`
     pub node_url: String,
+    /// Endpoint of the tree of the nodes; no default, required while `industries` is `sina`
+    pub tree_url: String,
     /// `Referer`; empty (the default) sends none
     pub referer: String,
 }
@@ -1664,6 +1702,14 @@ pub struct InstrumentsConfig {
     pub rolled_cleared_pct: u8,
     /// Directory of the `file` sources (relative to this file)
     pub files_dir: PathBuf,
+    /// Source of the industries of the shares
+    pub industries: IndustrySourceKind,
+    /// Local time the industries are read at, on the first trading day after the start and then
+    /// every `industries_days` days; after `deadline`
+    #[serde(with = "hhmm")]
+    pub industries_at: NaiveTime,
+    /// Days until the industries are read again
+    pub industries_days: u32,
     /// Eastmoney endpoints
     pub eastmoney: InstrumentsEastmoney,
     /// Sina endpoint
@@ -1696,6 +1742,9 @@ impl Default for InstrumentsConfig {
             suspended_codes: Vec::new(),
             rolled_cleared_pct: 90,
             files_dir: PathBuf::from("instruments_fixture"),
+            industries: IndustrySourceKind::None,
+            industries_at: t(16, 30),
+            industries_days: 7,
             eastmoney: InstrumentsEastmoney::default(),
             sina: InstrumentsSina::default(),
             limits: LimitCfg::default(),
@@ -1720,9 +1769,10 @@ impl InstrumentsConfig {
         self.source == InstrumentSourceKind::File
             || self.fallback == InstrumentSourceKind::File
             || self.exdiv == ExdivSourceKind::File
+            || self.industries == IndustrySourceKind::File
     }
 
-    /// Whether the sources of `source`, `fallback` and `exdiv` can be built in this build from
+    /// Whether the sources of `source`, `fallback`, `exdiv` and `industries` can be built in this build from
     /// these settings: a vendor source needs [`VENDOR_FEATURE`] and its endpoint; the error names
     /// what to set.
     pub fn require_sources(&self) -> Result<(), String> {
@@ -1753,6 +1803,16 @@ impl InstrumentsConfig {
             }
             if self.eastmoney.exdiv_url.trim().is_empty() {
                 return Err(format!("{s} exdiv \"eastmoney\" needs [markets.cna.instruments.eastmoney] exdiv_url: the source has no default endpoint"));
+            }
+        }
+        if self.industries.is_vendor() {
+            if !VENDOR_SOURCES {
+                return Err(vendor("industries", self.industries.as_str()));
+            }
+            for (key, url) in [("node_url", &self.sina.node_url), ("tree_url", &self.sina.tree_url)] {
+                if url.trim().is_empty() {
+                    return Err(format!("{s} industries \"sina\" needs [markets.cna.instruments.sina] {key}: the source has no default endpoint"));
+                }
             }
         }
         Ok(())
@@ -1806,6 +1866,12 @@ impl InstrumentsConfig {
                 "{s} max_change_pct and rolled_cleared_pct are percentages (at most 100)"
             ));
         }
+        if self.industries != IndustrySourceKind::None && self.industries_at < self.deadline {
+            return Err(format!("{s} industries_at must not be before deadline"));
+        }
+        if !(1..=MAX_INDUSTRIES_DAYS).contains(&self.industries_days) {
+            return Err(format!("{s} industries_days must be 1 to {MAX_INDUSTRIES_DAYS}"));
+        }
         if self.uses_files() && self.files_dir.as_os_str().is_empty() {
             return Err(format!("{s} files_dir must not be empty for a \"file\" source"));
         }
@@ -1819,6 +1885,7 @@ impl InstrumentsConfig {
                 &self.eastmoney.exdiv_url,
             ),
             ("[markets.cna.instruments.sina] node_url", &self.sina.node_url),
+            ("[markets.cna.instruments.sina] tree_url", &self.sina.tree_url),
         ] {
             if !url.is_empty() && !is_http_url(url) {
                 return Err(format!("{key} {url:?} must be an http(s) URL"));
@@ -2291,6 +2358,9 @@ max_change_pct = 5
 suspended_codes = []
 rolled_cleared_pct = 90
 files_dir = "instruments_fixture"
+industries = "none"
+industries_at = "16:30"
+industries_days = 7
 
 [markets.cna.instruments.eastmoney]
 clist_url = "https://example.invalid/clist"
@@ -2300,6 +2370,7 @@ exdiv_referer = ""
 
 [markets.cna.instruments.sina]
 node_url = "https://example.invalid/node"
+tree_url = "https://example.invalid/tree"
 referer = ""
 
 [markets.cna.instruments.limits]
@@ -2966,6 +3037,12 @@ ack_batch_interval_ms = 5
             ("[markets.cna.instruments]\nmin_interval_ms = 0\n", "min_interval_ms"),
             ("[markets.cna.instruments]\njitter_pct = 51\n", "jitter_pct"),
             ("[markets.cna.instruments]\nkeep_days = 0\n", "keep_days"),
+            (
+                "[markets.cna.instruments]\nindustries = \"file\"\nindustries_at = \"14:59\"\n",
+                "industries_at must not be before deadline",
+            ),
+            ("[markets.cna.instruments]\nindustries_days = 0\n", "industries_days"),
+            ("[markets.cna.instruments.sina]\ntree_url = \"example.invalid\"\n", "tree_url"),
             ("[markets.cna.instruments]\nmax_change_pct = 101\n", "max_change_pct"),
             ("[markets.cna.instruments]\nsource = \"file\"\nfiles_dir = \"\"\n", "files_dir"),
             ("[markets.cna.instruments.eastmoney]\nclist_url = \"example.invalid\"\n", "clist_url"),
@@ -3089,6 +3166,11 @@ ack_batch_interval_ms = 5
                 "[markets.cna.instruments]\nenabled = true\nexdiv = \"eastmoney\"\n",
                 "needs [markets.cna.instruments.eastmoney] exdiv_url",
             ),
+            (
+                "[markets.cna.instruments]\nenabled = true\nindustries = \"sina\"\n\
+                 [markets.cna.instruments.sina]\nnode_url = \"https://example.invalid/node\"\n",
+                "needs [markets.cna.instruments.sina] tree_url",
+            ),
         ] {
             if VENDOR_SOURCES {
                 refused(text, &[needle]);
@@ -3101,9 +3183,9 @@ ack_batch_interval_ms = 5
                 .validate()
                 .unwrap_or_else(|e| panic!("{off}: {e}"));
         }
-        let all = "[markets.cna.instruments]\nenabled = true\nsource = \"eastmoney\"\nfallback = \"sina\"\nexdiv = \"eastmoney\"\n\
+        let all = "[markets.cna.instruments]\nenabled = true\nsource = \"eastmoney\"\nfallback = \"sina\"\nexdiv = \"eastmoney\"\nindustries = \"sina\"\n\
                    [markets.cna.instruments.eastmoney]\nclist_url = \"https://example.invalid/clist\"\nexdiv_url = \"https://example.invalid/exdiv\"\n\
-                   [markets.cna.instruments.sina]\nnode_url = \"https://example.invalid/node\"\n";
+                   [markets.cna.instruments.sina]\nnode_url = \"https://example.invalid/node\"\ntree_url = \"https://example.invalid/tree\"\n";
         validate_vendor(&toml::from_str(all).unwrap(), all);
         // The exchange source needs no feature, only its endpoint.
         let cfg: QuoteConfig =

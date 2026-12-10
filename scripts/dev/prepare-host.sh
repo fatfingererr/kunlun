@@ -7,7 +7,7 @@
 #   gateway  gateway host (roles A and C): builds kunlun-gateway, kunlun-order and kunlun-quote
 #   proxy    proxy host (role B): builds kunlun-system, kunlun-data, kunlun-position, kunlun-account,
 #            kunlun-dispatch, kunlun-reply
-#   all      builds every server binary in the workspace (all but kunlun-trading-app)
+#   all      builds every server binary in the workspace (all but the desktop Apps)
 #
 #   --clean      remove logs/ and data/ before building (fresh journals, WALs and ranges; also
 #                kunlun-data's SQLite file, spool, and dead letters under data/data, and
@@ -98,7 +98,7 @@ if [ "$DO_BUILD" -eq 1 ]; then
         all) packages=() ;;
     esac
     if [ "${#packages[@]}" -eq 0 ]; then
-        build_args=(--workspace --bins --exclude kunlun-trading-app)
+        build_args=(--workspace --bins --exclude kunlun-trading-app --exclude kunlun-chan)
     else
         build_args=()
         for p in "${packages[@]}"; do build_args+=(-p "$p"); done

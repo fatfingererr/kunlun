@@ -557,6 +557,7 @@ where
                 primary: src.primary,
                 fallback: src.fallback,
                 exdiv: src.exdiv,
+                industries: src.industries,
                 jitter: Arc::new(crate::calendar::schedule::random_jitter),
             }))
         }
@@ -671,12 +672,13 @@ where
     let inst = &cfg.markets.cna.instruments;
     let instruments_banner = if inst.enabled {
         format!(
-            "\"fetch_at={} confirm_at={} source={} fallback={} boards={}\"",
+            "\"fetch_at={} confirm_at={} source={} fallback={} industries={} boards={}\"",
             inst.fetch_at.format("%H:%M"),
             inst.confirm_at
                 .map_or_else(|| "-".to_string(), |c| c.format("%H:%M").to_string()),
             inst.source.as_str(),
             inst.fallback.as_str(),
+            inst.industries.as_str(),
             inst.boards.iter().map(|b| b.as_str()).collect::<Vec<_>>().join(",")
         )
     } else {

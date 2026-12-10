@@ -377,7 +377,7 @@ pub fn instrument_line(r: &InstrumentItem, px_scale: u8) -> String {
         r.limit_pct.to_string()
     };
     format!(
-        "<< INSTRUMENT {} {:?} board={} status={} flags={} prev_close={} limit_up={} limit_down={} pct={pct} limits={} qty={}/{} listed={list_date}",
+        "<< INSTRUMENT {} {:?} board={} status={} flags={} prev_close={} limit_up={} limit_down={} pct={pct} limits={} qty={}/{} listed={list_date} industry={}",
         r.symbol,
         r.name,
         code_name(r.board, |c| Board::from_u8(c).map(Board::as_str)),
@@ -388,7 +388,8 @@ pub fn instrument_line(r: &InstrumentItem, px_scale: u8) -> String {
         price(r.limit_down_m),
         code_name(r.limit_source, |c| LimitSource::from_u8(c).map(LimitSource::as_str)),
         r.min_qty,
-        r.qty_step
+        r.qty_step,
+        r.industry.as_deref().unwrap_or("-")
     )
 }
 
@@ -2511,14 +2512,15 @@ mod tests {
             min_qty: 100,
             qty_step: 100,
             list_date,
+            industry: (list_date > 0).then(|| "房地产·房地产开发".to_string()),
         };
         assert_eq!(
             instrument_line(&row("000002", "万  科Ａ", Flags::NONE, Some((783, 641)), 19910129), 2),
-            "<< INSTRUMENT 000002 \"万  科Ａ\" board=szse_main status=normal flags=- prev_close=7.12 limit_up=7.83 limit_down=6.41 pct=10 limits=source qty=100/100 listed=19910129"
+            "<< INSTRUMENT 000002 \"万  科Ａ\" board=szse_main status=normal flags=- prev_close=7.12 limit_up=7.83 limit_down=6.41 pct=10 limits=source qty=100/100 listed=19910129 industry=房地产·房地产开发"
         );
         assert_eq!(
             instrument_line(&row("001400", "C江顺", Flags::NEW_LISTING.with(Flags::NO_LIMIT), None, 0), 2),
-            "<< INSTRUMENT 001400 \"C江顺\" board=szse_main status=normal flags=new_listing,no_limit prev_close=7.12 limit_up=- limit_down=- pct=- limits=computed qty=100/100 listed=-"
+            "<< INSTRUMENT 001400 \"C江顺\" board=szse_main status=normal flags=new_listing,no_limit prev_close=7.12 limit_up=- limit_down=- pct=- limits=computed qty=100/100 listed=- industry=-"
         );
         let mut set = InstrumentSet::from_items(
             Market::CnA,

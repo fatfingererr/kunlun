@@ -367,7 +367,7 @@ pub struct InstrumentRow {
     /// Shares in free float.
     #[serde(default)]
     pub float_shares: Option<i64>,
-    /// Industry (the source's classification).
+    /// Industry (the source's classification; `有色金属·工业金属` when it has two levels).
     #[serde(default)]
     pub industry: Option<String>,
 }

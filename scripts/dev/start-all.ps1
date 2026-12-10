@@ -38,9 +38,9 @@
     Uses release binaries (default: debug).
 
 .PARAMETER Build
-    Runs cargo build --workspace --bins --exclude kunlun-trading-app before startup, with
-    --features $env:KUNLUN_CARGO_FEATURES when it is set (comma- or space-separated, e.g.
-    kunlun-quote/cn-vendor-sources).
+    Runs cargo build --workspace --bins without the desktop Apps (--exclude kunlun-trading-app
+    --exclude kunlun-chan) before startup, with --features $env:KUNLUN_CARGO_FEATURES when it is set
+    (comma- or space-separated, e.g. kunlun-quote/cn-vendor-sources).
 
 .PARAMETER TargetDir
     Cargo target directory (defaults to $env:CARGO_TARGET_DIR, or repository target when unset).
@@ -173,7 +173,7 @@ $ProfileName = 'debug'
 if ($Release) { $ProfileName = 'release' }
 
 if ($Build) {
-    $cargoArgs = @('build', '--workspace', '--bins', '--exclude', 'kunlun-trading-app')
+    $cargoArgs = @('build', '--workspace', '--bins', '--exclude', 'kunlun-trading-app', '--exclude', 'kunlun-chan')
     if ($Release) { $cargoArgs += '--release' }
     $features = @()
     if (-not [string]::IsNullOrEmpty($env:KUNLUN_CARGO_FEATURES)) {

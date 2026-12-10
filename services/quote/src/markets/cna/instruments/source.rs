@@ -1,6 +1,7 @@
-//! Sources of the instrument master: the [`PageSource`] and [`ExdivSource`] interfaces, the raw
-//! rows they give, the pace of the requests, and the collection of every page of an attempt
-//! ([`collect`]) under the primary source's circuit breaker.
+//! Sources of the instrument master: the [`PageSource`], [`ExdivSource`] and [`IndustrySource`]
+//! interfaces, the raw rows they give, the pace of the requests, and the collection of every page of
+//! an attempt ([`collect`]) under the primary source's circuit breaker and of the industries
+//! ([`collect_industries`]) under one of their own.
 //!
 //! | Source | Pages | Gives |
 //! |---|---|---|
@@ -8,18 +9,20 @@
 //! | `sina::SinaNode` (vendor feature) | the whole `hs_a` node, 100 rows a page, until a short page | code, name, last and previous close (the board comes from the code) |
 //! | [`super::file::FileClist`] | per board, one recorded Eastmoney page each (`clist_{board}.json`) | as Eastmoney |
 //! | `exdiv::EastmoneyExdiv` (vendor feature), [`super::file::FileExdiv`] | the day's ex-dividend list | cash and shares per 10 shares |
+//! | `sina::SinaIndustries` (vendor feature), [`super::file::FileIndustries`] | the tree of the industries, then the shares of each, 100 rows a page, until a short page | the industry of each code |
 //!
 //! A page that fails (transport, HTTP status, unreadable answer, a page that ends before the
 //! announced total) counts on the breaker and is asked again after the pace; once the breaker
 //! opens (`trip_after` failures in a row, or a blocking status at once) the attempt stops using
 //! the source.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
-use kunlun_common::instrument::{board_of, Board};
+use kunlun_common::instrument::{board_of, Board, MAX_INDUSTRY_CHARS};
 use kunlun_common::market::Price;
 use tokio::time::Instant;
 
@@ -133,6 +136,49 @@ pub trait ExdivSource: Send + Sync {
 
     /// Every share with an ex-date on `day`; an error when the list cannot be read.
     async fn day(&self, day: NaiveDate) -> Result<Vec<ExdivRow>, String>;
+}
+
+/// One industry of an [`IndustrySource`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndustryNode {
+    /// What the source calls it in a request.
+    pub id: String,
+    /// Its name as the master stores it: `group·industry`, or one name alone.
+    pub name: String,
+}
+
+/// The answer to a request for the industries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodesOutcome {
+    /// The industries.
+    Nodes {
+        /// Every industry.
+        nodes: Vec<IndustryNode>,
+        /// Duration (milliseconds).
+        elapsed_ms: u32,
+    },
+    /// A failed request.
+    Anomaly {
+        /// What failed.
+        kind: AnomalyKind,
+        /// HTTP status; 0 without an answer.
+        http_status: u16,
+        /// Description.
+        detail: String,
+    },
+}
+
+/// A source of the industries of the shares.
+#[async_trait]
+pub trait IndustrySource: Send + Sync {
+    /// Name in the logs and the views.
+    fn name(&self) -> &'static str;
+
+    /// Every industry.
+    async fn nodes(&self) -> NodesOutcome;
+
+    /// Page `page` (from 1) of the shares of `node`; only their codes are read.
+    async fn page(&self, node: &IndustryNode, page: u32) -> PageOutcome;
 }
 
 /// Random jitter from -1 to 1 of the waits.
@@ -270,11 +316,23 @@ pub async fn collect(
     match src.paging() {
         Paging::PerBoard => {
             for board in boards {
-                out.extend(collect_list(src, Some(*board), breaker, pacer, rec).await?);
+                let list = List {
+                    source: src.name(),
+                    label: board.as_str(),
+                };
+                let rows = collect_list(&list, |p| src.page(Some(*board), p), breaker, pacer, rec).await?;
+                out.extend(rows.into_iter().map(|r| RawInstrument {
+                    board: Some(*board),
+                    ..r
+                }));
             }
         }
         Paging::Whole => {
-            let rows = collect_list(src, None, breaker, pacer, rec).await?;
+            let list = List {
+                source: src.name(),
+                label: src.name(),
+            };
+            let rows = collect_list(&list, |p| src.page(None, p), breaker, pacer, rec).await?;
             out.extend(rows.into_iter().filter_map(|mut r| {
                 let b = board_of(&r.symbol).filter(|b| boards.contains(b))?;
                 r.board = Some(b);
@@ -285,38 +343,109 @@ pub async fn collect(
     Ok(out)
 }
 
-async fn collect_list(
-    src: &dyn PageSource,
-    board: Option<Board>,
+/// The industry of every code of `src`: its industries, then the shares of each, at the pace of
+/// `pacer`, counting failed requests on `breaker`, which stops the collection once it opens. A code
+/// in two industries has the one that comes later; a name is cut to [`MAX_INDUSTRY_CHARS`].
+pub async fn collect_industries(
+    src: &dyn IndustrySource,
     breaker: &mut Breaker,
     pacer: &Pacer,
     rec: &Recorder,
-) -> Result<Vec<RawInstrument>, CollectError> {
-    let label = board.map_or("all", Board::as_str);
+) -> Result<BTreeMap<String, String>, CollectError> {
+    let nodes = loop {
+        gate(src.name(), breaker, rec)?;
+        pacer.wait().await;
+        let started = rec.clock.now_us();
+        match src.nodes().await {
+            NodesOutcome::Nodes { nodes, elapsed_ms } => {
+                rec.row(
+                    src.name(),
+                    "industries",
+                    started,
+                    "ok",
+                    200,
+                    elapsed_ms,
+                    nodes.len(),
+                    None,
+                );
+                breaker.success();
+                break nodes;
+            }
+            NodesOutcome::Anomaly {
+                kind,
+                http_status,
+                detail,
+            } => {
+                let outcome = PageOutcome::Anomaly {
+                    kind,
+                    http_status,
+                    detail: detail.clone(),
+                };
+                rec.request(src.name(), "industries", started, &outcome);
+                let reason = format!("{} industries: {} {detail}", src.name(), kind.as_str());
+                if breaker.anomaly(kind, &reason, rec.clock.now_us()).is_some() {
+                    return Err(CollectError::Tripped(reason));
+                }
+            }
+        }
+    };
+    let mut out = BTreeMap::new();
+    for node in &nodes {
+        let list = List {
+            source: src.name(),
+            label: &node.id,
+        };
+        let rows = collect_list(&list, |p| src.page(node, p), breaker, pacer, rec).await?;
+        let codes = rows.into_iter().map(|r| r.symbol);
+        let codes = codes.filter(|c| c.len() == 6 && c.bytes().all(|b| b.is_ascii_digit()));
+        let name: String = node.name.chars().take(MAX_INDUSTRY_CHARS).collect();
+        out.extend(codes.map(|c| (c, name.clone())));
+    }
+    Ok(out)
+}
+
+/// An error while `breaker` pauses the source `name`.
+fn gate(name: &str, breaker: &mut Breaker, rec: &Recorder) -> Result<(), CollectError> {
+    if let crate::markets::cna::breaker::Gate::Wait(until) = breaker.gate(rec.clock.now_us()) {
+        return Err(CollectError::Tripped(format!(
+            "{name} is paused until {until} ({})",
+            breaker.last_reason().unwrap_or("-")
+        )));
+    }
+    Ok(())
+}
+
+/// What a list is called in the fetch log (`{label}:p{page}`), the logs and the errors.
+struct List<'a> {
+    source: &'a str,
+    label: &'a str,
+}
+
+/// Every row of one list, its pages asked for with `ask`.
+async fn collect_list<Fut>(
+    list: &List<'_>,
+    ask: impl Fn(u32) -> Fut,
+    breaker: &mut Breaker,
+    pacer: &Pacer,
+    rec: &Recorder,
+) -> Result<Vec<RawInstrument>, CollectError>
+where
+    Fut: std::future::Future<Output = PageOutcome>,
+{
+    let List { source, label } = list;
     let mut out: Vec<RawInstrument> = Vec::new();
     let mut page = 1u32;
     loop {
         if page > MAX_PAGES {
             return Err(CollectError::TooManyPages(format!(
-                "{} {label}: more than {MAX_PAGES} pages",
-                src.name()
+                "{source} {label}: more than {MAX_PAGES} pages"
             )));
         }
-        let now = rec.clock.now_us();
-        if let crate::markets::cna::breaker::Gate::Wait(until) = breaker.gate(now) {
-            return Err(CollectError::Tripped(format!(
-                "{} is paused until {until} ({})",
-                src.name(),
-                breaker.last_reason().unwrap_or("-")
-            )));
-        }
+        gate(source, breaker, rec)?;
         pacer.wait().await;
         let started = rec.clock.now_us();
-        let mut outcome = src.page(board, page).await;
-        let what = match board {
-            Some(b) => format!("{}:p{page}", b.as_str()),
-            None => format!("{}:p{page}", src.name()),
-        };
+        let mut outcome = ask(page).await;
+        let what = format!("{label}:p{page}");
         if let PageOutcome::Rows {
             rows,
             total: Some(total),
@@ -333,17 +462,12 @@ async fn collect_list(
                 };
             }
         }
-        rec.request(src.name(), &what, started, &outcome);
+        rec.request(source, &what, started, &outcome);
         match outcome {
             PageOutcome::Rows { rows, total, .. } => {
                 breaker.success();
                 let n = rows.len();
-                out.extend(rows.into_iter().map(|mut r| {
-                    if board.is_some() {
-                        r.board = board;
-                    }
-                    r
-                }));
+                out.extend(rows);
                 let done = match total {
                     Some(t) => n == 0 || u32::try_from(out.len()).unwrap_or(u32::MAX) >= t,
                     None => n < PAGE_ROWS,
@@ -354,7 +478,7 @@ async fn collect_list(
                 page += 1;
             }
             PageOutcome::Anomaly { kind, detail, .. } => {
-                let reason = format!("{} {what}: {} {detail}", src.name(), kind.as_str());
+                let reason = format!("{source} {what}: {} {detail}", kind.as_str());
                 if breaker.anomaly(kind, &reason, rec.clock.now_us()).is_some() {
                     return Err(CollectError::Tripped(reason));
                 }
@@ -376,8 +500,6 @@ mod tests {
         pages: Mutex<BTreeMap<Option<Board>, VecDeque<PageOutcome>>>,
         asked: Mutex<Vec<(Option<Board>, u32)>>,
     }
-
-    use std::collections::BTreeMap;
 
     impl Scripted {
         fn new(paging: Paging, pages: Vec<(Option<Board>, Vec<PageOutcome>)>) -> Self {
@@ -587,6 +709,82 @@ mod tests {
         assert_eq!(out.len(), 70, "BSE codes are dropped");
         assert_eq!((out[0].board, out[69].board), (Some(Board::SseMain), Some(Board::Star)));
         assert_eq!(*src.asked.lock().unwrap(), [(None, 1), (None, 2)]);
+    }
+
+    /// Two industries, the first of them over two pages; the first request for them fails.
+    struct Industries {
+        asked: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl IndustrySource for Industries {
+        fn name(&self) -> &'static str {
+            "scripted"
+        }
+
+        async fn nodes(&self) -> NodesOutcome {
+            let mut asked = self.asked.lock().unwrap();
+            asked.push("tree".into());
+            if asked.len() == 1 {
+                return NodesOutcome::Anomaly {
+                    kind: AnomalyKind::Timeout,
+                    http_status: 0,
+                    detail: "slow".into(),
+                };
+            }
+            let node = |id: &str, name: &str| IndustryNode {
+                id: id.into(),
+                name: name.into(),
+            };
+            NodesOutcome::Nodes {
+                nodes: vec![node("n1", "银行·股份制银行"), node("n2", "综合")],
+                elapsed_ms: 1,
+            }
+        }
+
+        async fn page(&self, node: &IndustryNode, page: u32) -> PageOutcome {
+            self.asked.lock().unwrap().push(format!("{}:{page}", node.id));
+            let rows = match (node.id.as_str(), page) {
+                ("n1", 1) => rows("600", 100),
+                ("n1", _) => rows("601", 2),
+                // One code again, and one that is no share's.
+                _ => [rows("601", 1), rows("sh6", 1)].concat(),
+            };
+            PageOutcome::Rows {
+                rows,
+                total: None,
+                http_status: 200,
+                elapsed_ms: 1,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn every_code_gets_the_industry_it_is_listed_in() {
+        let src = Industries {
+            asked: Mutex::new(Vec::new()),
+        };
+        let r = rec();
+        let found = collect_industries(&src, &mut breaker(), &pacer(), &r).await.unwrap();
+        assert_eq!(found.len(), 102);
+        assert_eq!(found["600099"], "银行·股份制银行");
+        assert_eq!(found["601001"], "银行·股份制银行");
+        assert_eq!(found["601000"], "综合", "the later one");
+        assert_eq!(*src.asked.lock().unwrap(), ["tree", "tree", "n1:1", "n1:2", "n2:1"]);
+        assert_eq!(
+            r.metrics
+                .instrument_requests
+                .get(&[("source", "scripted"), ("outcome", "ok")]),
+            4
+        );
+        // A breaker that is open asks nothing.
+        let mut open = breaker();
+        let _ = open.anomaly(AnomalyKind::Blocked(456), "blocked", 1_794_441_600_000_000);
+        assert!(matches!(
+            collect_industries(&src, &mut open, &pacer(), &r).await,
+            Err(CollectError::Tripped(_))
+        ));
+        assert_eq!(src.asked.lock().unwrap().len(), 5);
     }
 
     #[tokio::test(start_paused = true)]

@@ -37,6 +37,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked --workspace --bins --exclude kunlun-trading-app \
+        --exclude kunlun-chan \
     && mkdir -p /out/bin \
     && for b in kunlun-gateway kunlun-dispatch kunlun-account kunlun-order kunlun-reply kunlun-system \
                 kunlun-data kunlun-position kunlun-quote kunlun-cli kunlun-secret risk-wal; do \

@@ -20,7 +20,7 @@ env:
   # Without debug information the test binaries, the cache and the disk use stay small.
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
-  # Linux build dependencies of the trading App (eframe: X11, Wayland, OpenGL).
+  # Linux build dependencies of the trading App and kunlun-chan (eframe: X11, Wayland, OpenGL).
   TRADING_APP_PACKAGES: >-
     pkg-config libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
     libwayland-dev libgl1-mesa-dev libegl1-mesa-dev
@@ -227,8 +227,8 @@ jobs:
           workspaces: |
             . -> target
             apps/kunlun-manager-app/src-tauri -> target
-      - name: Trading App and command-line tool
-        run: cargo build --locked -p kunlun-trading-app -p kunlun-cli
+      - name: Trading App, kunlun-chan and command-line tool
+        run: cargo build --locked -p kunlun-trading-app -p kunlun-chan -p kunlun-cli
       - name: Manager App shell
         # The shell embeds the web interface's build output; a placeholder page is enough to compile it.
         run: |

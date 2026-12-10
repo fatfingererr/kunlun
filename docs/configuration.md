@@ -30,7 +30,7 @@ This document covers every section and key in the configuration files for the ni
 | `configs/dev/clients.toml` | dispatch, account | Client records, accounts, and password hashes |
 | `configs/dev/instruments.toml` | account, position, quote | Instrument file (static trading settings, §10); order does not read this file. Not the daily instrument master (§14.17) |
 | `.env` (git-ignored; template `.env.example`) | every service | Host addresses, client secrets, the ClOrdID master key, the first manager-app admin's password hash, and the database settings that the files above reference as `${NAME}` (see §1.8) |
-| `connection.env` next to the executable of each desktop App (profiles `configs/app-connection/{dev,release}.env`) | `kunlun-trading-app`, `kunlun-manager-app` | The connection: gateway address, backup ports, where the CA certificate is (`certs/ca.pem`); the manager-app's direct address. Belongs to the App: packages and installers provide it, every trading-App update replaces it (§15) |
+| `connection.env` next to the executable of each desktop App (profiles `configs/app-connection/{dev,release}.env`) | `kunlun-trading-app`, `kunlun-chan`, `kunlun-manager-app` | The connection: gateway address, backup ports, where the CA certificate is (`certs/ca.pem`); the manager-app's direct address. Belongs to the App: packages and installers provide it, every trading-App update replaces it (§15) |
 | `.env` of the manager-app (template `apps/kunlun-manager-app/package/.env.example`) | `kunlun-manager-app` | Personal settings: sign-in user, language and time zone, retry limits of writes (§15) |
 
 ### 1.2 Format and Unknown Keys
@@ -639,7 +639,7 @@ bytes, file data included, are copied unchanged. Protocol: [update protocol](pro
 | `enabled` | Boolean | `false`; template `true` (`deploy/compose` template `false`) | Answer `InstrumentsRequest` (`0x23`) in the gateway with pages it asks kunlun-data for (`cna_instruments`), and, with `[market]` on, tell every logged-in connection of each published version. Off: `0x23` is rejected with `4004` (by the gateway when `[market]` is on, else by dispatch), and no other key is used |
 | `data_addr` | `host:port` | `"127.0.0.1:9110"`; template `"${KUNLUN_PROXY_HOST:-127.0.0.1}:9110"` | kunlun-data `[ingest] bind`; the `[bars]` channel is shared when the address is the same. Must not be empty when enabled |
 | `request_timeout_ms` | Integer (milliseconds) > 0 | `5000` | Time kunlun-data may take for one page; a page without an answer in time is `unavailable` |
-| `max_page_bytes` | Integer (bytes), 1024..=49152 | `49152` | Byte budget of the rows of a page (about 60–70 bytes a row), passed to kunlun-data as `max_bytes`; a page also stops at kunlun-data's `[instruments] max_rows` and holds at least one row |
+| `max_page_bytes` | Integer (bytes), 1024..=49152 | `49152` | Byte budget of the rows of a page (about 70–100 bytes a row), passed to kunlun-data as `max_bytes`; a page also stops at kunlun-data's `[instruments] max_rows` and holds at least one row |
 | `max_inflight_per_session` | Integer > 0 | `1` | Instrument requests one connection may have open at once |
 | `max_pages_per_sec` | Integer > 0 | `2` | Instrument requests per second and connection (also the burst) |
 
@@ -3307,6 +3307,7 @@ kunlun-quote bars-refetch [--source tencent|eastmoney|sina|sse] [--from YYYYMMDD
 kunlun-quote instruments status [--config <path>]                 stored days of the instrument master (§14.17)
 kunlun-quote instruments show <code> [--day YYYYMMDD] [--config <path>]   one row of the instrument master
 kunlun-quote instruments fetch [--phase preopen|confirm] [--force] [--config <path>]   fetch the instrument master now
+kunlun-quote instruments industries [--config <path>]                                   read the industries of the shares now
 ```
 
 - `--probe-only` sends one request for `--symbol` (else the first watchlist symbol, else the first A-share instrument,
@@ -4087,6 +4088,7 @@ order is refused because of it, and the instrument file (`instruments.toml`, §1
 | `confirm_at`, with a version that is not confirmed | The **confirmation**: the primary source alone, its own base prices and limits; `mismatch` counts the rows that differ from the version it replaces |
 | After a failed attempt | Again after `retry_minutes` (the last value repeats), until `deadline` |
 | `deadline` | No more attempts; a day without a version turns `failed` (the newest ready day stays in use), a confirmation that never succeeded leaves the pre-open version |
+| `industries_at`, with a source in `industries` | The **industries**: read when they were not read since the service started, or `industries_days` days ago; a reading that fails waits for the next trading day |
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -4108,11 +4110,24 @@ order is refused because of it, and the instrument file (`instruments.toml`, §1
 | `suspended_codes` | Array of integers | `[]` | Eastmoney trading status (`f292`) values that mark a share suspended |
 | `rolled_cleared_pct` | Integer 0..=100 | `90` | Share of normal rows without a last price from which a pre-open list counts as the source's list of the new day (its values are then taken); `0` never before the opening auction |
 | `files_dir` | Path | `"instruments_fixture"` | Directory of the `file` sources, relative to this file; read again at every attempt |
+| `industries` | `"file"`, `"sina"`, or `"none"` | `"none"` | Source of the industries of the shares. `none`: a share has the industry its list names (Eastmoney's does, Sina's does not), else the one it had in the newest ready day. `file`: `files_dir/industries.json`, `{"industries":{"银行·股份制银行":["000001","600000"]}}`. `sina`: the Shenwan classification in Sina's tree of nodes and the node list of each second-level industry, a vendor source (cargo feature `cn-vendor-sources`) |
+| `industries_at` | `HH:MM`, not before `deadline` | `"16:30"` | Local time the industries are read at on a trading day |
+| `industries_days` | Integer 1..=90 | `7` | Days until they are read again; the service also reads them on the first trading day after its start |
+
+With a source in `industries`, its classification counts for every share it knows, whatever the list says, and the
+list's own only for the others, so a master never mixes two. An industry is written in two levels joined by `·`
+(`有色金属·工业金属`), or as one name where both levels are the same. The reading runs apart from the attempts, at
+`min_interval_ms` (some 170 requests, three to five minutes), under a breaker of its own with the settings of
+`[markets.cna.instruments.breaker]`. When it covers at least 80% of the newest ready day and changes an industry of it,
+that day is published again as its next revision, all else as it was, and pushed; every later version starts with the
+industries. A reading that fails or covers less changes nothing. By hand: `POST /admin/instruments/industries` or
+`kunlun-quote instruments industries` (through the running service only; the answer names the codes, the day, its new
+revision and the rows changed; 409 with the master disabled, 502 when nothing was taken).
 
 `[markets.cna.instruments.eastmoney]` (`clist_url`, `exdiv_url`, `referer`, `exdiv_referer`) and
-`[markets.cna.instruments.sina]` (`node_url`, `referer`) hold the endpoints of the vendor sources: no defaults (the
-referers default to `""`, none sent); with `enabled = true` a source in use needs its URL, or kunlun-quote refuses to
-start naming the key, and the host must reach it ([deployment, Data sources](deployment.md#data-sources)). `[markets.cna.instruments.limits]` holds the price-limit
+`[markets.cna.instruments.sina]` (`node_url`, `tree_url`, `referer`) hold the endpoints of the vendor sources: no defaults (the
+referers default to `""`, none sent); with `enabled = true` a source in use needs its URL (`industries = "sina"` both `node_url`
+and `tree_url`), or kunlun-quote refuses to start naming the key, and the host must reach it ([deployment, Data sources](deployment.md#data-sources)). `[markets.cna.instruments.limits]` holds the price-limit
 percentages (`sse_main`, `szse_main` 10, `main_risk_warning` 10 for ST and \*ST shares of the main boards, `star`,
 `chinext` 20, `bse` 30) and the trading days without a limit after a listing (`ipo_free_days_main`, `_star`,
 `_chinext` 5, `_bse` 1); a rule change of the exchanges is a change there. `[markets.cna.instruments.breaker]`
@@ -4123,18 +4138,20 @@ A fetch by hand: `POST /admin/instruments/fetch?market=cna&phase=preopen|confirm
 is published, with the phase `manual`; `confirm` takes the primary's values alone; 409 on a day that does not trade
 without `force`, or with the master disabled; 502 when the attempt fails), or `kunlun-quote instruments fetch`
 (through the running service, which also tells its subscribers, else in this process). `GET /admin/instruments` shows
-the schedule, today's state (revision, phase, failures, next try), the breaker, the last attempt and the stored days;
+the schedule, today's state (revision, phase, failures, next try), the breaker, the last attempt, the last reading of
+the industries and the stored days;
 `kunlun-quote instruments status|show` print the stored days and one row. A process started with
 `KUNLUN_QUOTE_INSTRUMENTS_CLOCK_FILE` naming a file runs this schedule on the RFC 3339 instant held in the file (the
 end-to-end tests move it); everything else keeps the system clock.
 
-Each request writes a row of the fetch log (`symbol` = `<board>:p<n>`, `sina:p<n>`, or `exdiv`). Counters:
+Each request writes a row of the fetch log (`symbol` = `<board>:p<n>`, `sina:p<n>`, `exdiv`, or for the
+industries `industries` and `<node>:p<n>`). Counters:
 `instrument_fetch_total{source,result}`, `instrument_requests_total{source,outcome}`, `instrument_fallback_total{to}`,
-`instrument_gave_up_total{step}`, `instrument_row_change_total`; gauges (while enabled): `instrument_enabled`,
+`instrument_gave_up_total{step}`, `instrument_industries_total{source,result}`, `instrument_row_change_total`; gauges (while enabled): `instrument_enabled`,
 `instrument_breaker_open`, `instrument_day_status`, `instrument_attempts`, `instrument_rows{board}`,
 `instrument_computed_rows`, `instrument_mismatch`, `instrument_name_outside_gb2312`, `instrument_last_publish_us`.
 Log keys worth alerting on: `quote.instruments: failed`, `gave_up` (the day stays without a version), `fallback`,
-`mismatch`, `rows.changed`, `exdiv.failed`.
+`mismatch`, `rows.changed`, `exdiv.failed`, `industries.failed`.
 
 ### 14.18 `[markets.cna.revise]` (After-Close Revision by the Exchange)
 

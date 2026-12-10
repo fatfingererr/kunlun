@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Runs the trading App from source with the connection of a profile: stages connection.env and the CA next to the executable, then cargo run (Windows PowerShell 5.1+).
+    Runs the trading App, or kunlun-chan, from source with the connection of a profile: stages connection.env and the CA next to the executable, then cargo run (Windows PowerShell 5.1+).
 
 .DESCRIPTION
     The App reads its connection from connection.env next to its executable and the CA certificate from
@@ -12,7 +12,8 @@
 
     <exe dir> is $env:CARGO_TARGET_DIR (relative to the repository root), or target in the repository, followed
     by \debug, or \release with -Release. Both files are replaced at every run; once staged, a plain
-    cargo run -p kunlun-trading-app [--release] uses them too, until another profile is staged.
+    cargo run -p kunlun-trading-app [--release] (or -p kunlun-chan) uses them too, until another profile is
+    staged.
 
     Steps:
       1. The connection file: configs\app-connection\<profile>.env, or -ConnectionFile. It must have a valid
@@ -25,8 +26,8 @@
          left (unless -AllowExpiringCa).
       3. Stages the two files and logs the profile, the file, the address and the CA (subject, end of
          validity in UTC and UTC+08:00, days left, SHA-256 fingerprint).
-      4. Unless -NoRun: cargo run -p kunlun-trading-app [--release] -- <App arguments>, from the repository
-         root, and returns its exit code.
+      4. Unless -NoRun: cargo run -p kunlun-trading-app [--release] -- <App arguments>, or -p kunlun-chan
+         with -Chan, from the repository root, and returns its exit code.
 
     -Release with -Profile dev makes target\release\connection.env point at the local gateway: an App started
     later from target\release then connects there too. The script warns about it.
@@ -46,6 +47,9 @@
 
 .PARAMETER Release
     Builds and runs the release build (target\release) instead of the debug build.
+
+.PARAMETER Chan
+    Runs kunlun-chan, the AI trading partner, instead of the trading App.
 
 .PARAMETER Ca
     CA certificate (PEM) to stage instead of the profile's.
@@ -76,6 +80,9 @@
     .\scripts\dev\run-client.ps1 -Profile release -Ca <ca-dir>\ca.pem
 
 .EXAMPLE
+    .\scripts\dev\run-client.ps1 -Chan -Profile dev
+
+.EXAMPLE
     .\scripts\dev\run-client.ps1 -Profile dev -NoRun
 
 .EXAMPLE
@@ -85,6 +92,7 @@
 param(
     [string]$Profile = 'dev',
     [switch]$Release,
+    [switch]$Chan,
     [string]$Ca = '',
     [string]$ConnectionFile = '',
     [switch]$AllowExpiringCa,
@@ -176,7 +184,9 @@ if ($Release -and $Profile -ceq 'dev') {
 }
 
 # ---------------------------------------------------------------- run
-$cargoArgs = @('run', '-p', 'kunlun-trading-app')
+$package = 'kunlun-trading-app'
+if ($Chan) { $package = 'kunlun-chan' }
+$cargoArgs = @('run', '-p', $package)
 if ($Release) { $cargoArgs += '--release' }
 if ($appArgs.Count -gt 0) { $cargoArgs += @('--') + $appArgs }
 if ($NoRun) {

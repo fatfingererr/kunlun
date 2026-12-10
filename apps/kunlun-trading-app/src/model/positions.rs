@@ -1260,6 +1260,13 @@ pub struct PositionsState {
 }
 
 impl PositionsState {
+    /// The symbols the account holds or has a target for.
+    pub fn symbols(&self) -> std::collections::BTreeSet<String> {
+        let held = self.snapshots.iter().map(|p| p.symbol.clone());
+        let planned = self.targets.iter().filter(|t| t.has_target());
+        held.chain(planned.map(|t| t.symbol.clone())).collect()
+    }
+
     /// Every row ([`rows_with_parts`]) at `now_us` with the latest prices `live`;
     /// `last_disconnect_us` is when the connection last dropped (0: never).
     pub fn rows(&self, live: &LivePrices, now_us: u64, last_disconnect_us: u64) -> Vec<PositionRow> {

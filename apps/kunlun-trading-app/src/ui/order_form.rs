@@ -1,8 +1,7 @@
 //! New order form: symbol, side, decimal price (nothing under it while it is valid, only its
-//! errors), and quantity: in lots for an A-share symbol (labelled so, with
-//! the shares it is sent as and the whole-lot rule of buys as hints; a quantity typed for
-//! another market is cleared when an A-share symbol is recognised, and the other way round),
-//! in units otherwise. The market is always detected from the symbol
+//! errors) with the arrows that move it ([`super::price_field`]), and quantity: in lots for an A-share
+//! symbol (labelled so, with the shares it is sent as and the whole-lot rule of buys as hints), in
+//! units otherwise; it is cleared when another symbol is recognised. The market is always detected from the symbol
 //! (the request leaves it to the server), and every order is a limit order valid for the day
 //! (ROD, `TimeInForce::Day`), so the form has no market, order type or time in force choice. The server assigns the ClOrdID; the form shows the request's `client_ref`
 //! once the order is sent.
@@ -10,10 +9,12 @@
 //! # The instrument master
 //!
 //! With the daily instrument master held ([`crate::model::instruments`]) the symbol field, which
-//! keeps its label and takes a code, also searches: digits list the codes they start, Chinese text
-//! the names it is part of, at most 20, each as `贵州茅台 (600519) · 上证主板`
-//! ([`suggestion_text`]). Up and Down move the highlight, Enter or a click puts the code into the
-//! field, Escape or a click elsewhere closes the list. A name typed is no symbol, so the field's
+//! keeps its label and takes a code, also searches: from two digits on the codes they start, from one
+//! Chinese character on the names it is part of, at most 20, the account's positions and planned
+//! symbols first, each as `600519 贵州茅台` with its board. The list drops down over what is under the
+//! field. Up and Down move the highlight, Enter or a click puts the code into the field, Escape or a
+//! click elsewhere closes the list. `查询` beside the field opens the finder, which looks symbols up by
+//! industry and board ([`super::instrument_finder`]). A name typed is no symbol, so the field's
 //! charset error stays quiet while the list searches (`商品档中没有符合的名称` when nothing matches).
 //!
 //! The form keeps to the fields: the symbol's name, board and market, its latest price (the
@@ -41,11 +42,18 @@
 //! down ([`crate::model::qty_shortcuts`]); hovering names the base (`按今日计划的目标数量 18 手计算`).
 //! Without a plan for today, or without a mark, they are off and say why.
 
-use egui::{Button, Color32, Frame, Grid, Key, Margin, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+use std::collections::BTreeSet;
+
+use egui::text::LayoutJob;
+use egui::{
+    Align, Button, Color32, FontId, Frame, Grid, Key, Layout, Margin, Modifiers, Popup, PopupCloseBehavior, RichText,
+    ScrollArea, TextEdit, TextFormat, Ui,
+};
 use kunlun_client::i18n::instrument_flag_labels;
 use kunlun_client::{instrument_label, Board, Describe, Flags, InstrumentItem, InstrumentStatus, Lang, Market, Side};
 
-use super::{error, feedback, field_check, hint};
+use super::price_field::{price_field, Start};
+use super::{error, feedback, field_check, field_row, hint};
 use crate::app::TradingApp;
 use crate::i18n::Texts;
 use crate::model::input::{check_symbol, on_cna_tick, parse_price, symbol_hint, OrderForm};
@@ -63,7 +71,7 @@ fn name_query(text: &str) -> bool {
     !text.trim().is_ascii()
 }
 
-/// `贵州茅台 (600519) · 上证主板`: a suggestion of the symbol field.
+/// `贵州茅台 (600519) · 上证主板`: an instrument in a line of text.
 pub(crate) fn suggestion_text(lang: Lang, item: &InstrumentItem) -> String {
     let label = instrument_label(&item.symbol, Some(&item.name));
     match item.board() {
@@ -72,14 +80,43 @@ pub(crate) fn suggestion_text(lang: Lang, item: &InstrumentItem) -> String {
     }
 }
 
-/// What the symbol field suggests for its text: the instrument master's matches, none when the
-/// text is already the code of the only match.
-pub(crate) fn suggestions<'a>(book: &'a InstrumentBook, text: &str) -> Vec<&'a InstrumentItem> {
-    let found = book.search(text);
+/// Digits typed before the symbol field suggests codes.
+const MIN_DIGITS: usize = 2;
+
+/// What the symbol field suggests for its text: the instrument master's matches, `preferred` codes
+/// first; none for a single digit, and none when the text is already the code of the only match.
+pub(crate) fn suggestions<'a>(
+    book: &'a InstrumentBook,
+    text: &str,
+    preferred: &BTreeSet<String>,
+) -> Vec<&'a InstrumentItem> {
+    let typed = text.trim();
+    if typed.is_ascii() && typed.len() < MIN_DIGITS {
+        return Vec::new();
+    }
+    let found = book.search_preferring(text, &|code| preferred.contains(code));
     match found.as_slice() {
-        [only] if only.symbol == text.trim() => Vec::new(),
+        [only] if only.symbol == typed => Vec::new(),
         _ => found,
     }
+}
+
+/// `600519 贵州茅台  上证主板`: a line of the symbol field's list, the board in a weaker colour.
+fn suggestion_line(ui: &Ui, lang: Lang, item: &InstrumentItem) -> LayoutJob {
+    let ink = ui.visuals().text_color();
+    let mut line = LayoutJob::default();
+    let part = |font, color| TextFormat::simple(font, color);
+    let size = 13.0;
+    line.append(&item.symbol, 0.0, part(FontId::monospace(size), ink));
+    line.append(&item.name, 8.0, part(FontId::proportional(size), ink));
+    if let Some(board) = item.board() {
+        line.append(
+            board.describe(lang),
+            12.0,
+            part(FontId::proportional(11.0), theme::HINT),
+        );
+    }
+    line
 }
 
 /// One badge of a listed symbol: its text and whether it warns (risk, suspension, not traded here).
@@ -182,12 +219,28 @@ fn draw_symbol_line(ui: &mut Ui, line: &SymbolLine) {
     });
 }
 
-/// Draws the symbol field with its suggestions; returns the code picked from them.
-fn symbol_field(ui: &mut Ui, t: &Texts, lang: Lang, f: &mut OrderForm, book: &InstrumentBook) -> Option<String> {
+/// What was asked of the symbol field in a frame.
+#[derive(Debug, PartialEq, Eq)]
+enum SymbolAsk {
+    /// This code was picked from the list
+    Code(String),
+    /// The button of the finder was clicked
+    Find,
+}
+
+/// Draws the symbol field with the button of the finder at its right and its suggestions under it;
+/// `preferred` codes are suggested first.
+fn symbol_field(
+    ui: &mut Ui,
+    (t, lang): (&Texts, Lang),
+    f: &mut OrderForm,
+    book: &InstrumentBook,
+    preferred: &BTreeSet<String>,
+) -> Option<SymbolAsk> {
     let id = ui.make_persistent_id("order_symbol");
     let focused = ui.memory(|m| m.has_focus(id));
     let listed = if f.suggesting {
-        suggestions(book, &f.symbol).len()
+        suggestions(book, &f.symbol, preferred).len()
     } else {
         0
     };
@@ -202,23 +255,38 @@ fn symbol_field(ui: &mut Ui, t: &Texts, lang: Lang, f: &mut OrderForm, book: &In
             }
         });
     }
-    let mut edit = ui.add(
-        TextEdit::singleline(&mut f.symbol)
-            .id(id)
-            .char_limit(16)
-            .hint_text("EURUSD / 600519")
-            .desired_width(f32::INFINITY),
-    );
-    if book.set().is_some() {
-        edit = edit.on_hover_text(t.inst_search_hint);
+    let (find, edit) = field_row(ui, |ui| {
+        let find = ui
+            .add_enabled(book.set().is_some(), Button::new(t.find_button))
+            .on_hover_text(t.find_button_hint)
+            .on_disabled_hover_text(t.find_no_master)
+            .clicked();
+        let edit = ui.add(
+            TextEdit::singleline(&mut f.symbol)
+                .id(id)
+                .char_limit(16)
+                .hint_text("EURUSD / 600519")
+                .desired_width(ui.available_width()),
+        );
+        (find, edit)
+    });
+    if find {
+        f.close_suggestions();
+        return Some(SymbolAsk::Find);
     }
     if edit.changed() {
         f.suggesting = true;
         f.highlight = 0;
     }
+    // The hint would lie over the list.
+    let edit = if book.set().is_some() && !f.suggesting {
+        edit.on_hover_text(t.inst_search_hint)
+    } else {
+        edit
+    };
     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let list = if f.suggesting {
-        suggestions(book, &f.symbol)
+        suggestions(book, &f.symbol, preferred)
     } else {
         Vec::new()
     };
@@ -231,25 +299,31 @@ fn symbol_field(ui: &mut Ui, t: &Texts, lang: Lang, f: &mut OrderForm, book: &In
     }
     let highlight = f.highlight.min(list.len() - 1);
     if enter {
-        return list.get(highlight).map(|r| r.symbol.clone());
+        return list.get(highlight).map(|r| SymbolAsk::Code(r.symbol.clone()));
     }
     let mut picked = None;
-    let shown = Frame::group(ui.style()).show(ui, |ui| {
-        ScrollArea::vertical()
-            .id_salt("order_symbol_list")
-            .max_height(SUGGESTIONS_HEIGHT)
-            .show(ui, |ui| {
-                for (i, item) in list.iter().enumerate() {
-                    if ui
-                        .selectable_label(i == highlight, suggestion_text(lang, item))
-                        .clicked()
-                    {
-                        picked = Some(item.symbol.clone());
-                    }
-                }
-            });
-    });
-    f.list_hovered = shown.response.contains_pointer();
+    let shown = Popup::from_response(&edit)
+        .open(true)
+        .close_behavior(PopupCloseBehavior::IgnoreClicks)
+        .width(edit.rect.width())
+        .show(|ui| {
+            // As wide as the field, whatever the names take.
+            ui.set_min_width(ui.available_width());
+            ScrollArea::vertical()
+                .id_salt("order_symbol_list")
+                .max_height(SUGGESTIONS_HEIGHT)
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
+                        for (i, item) in list.iter().enumerate() {
+                            let line = suggestion_line(ui, lang, item);
+                            if ui.selectable_label(i == highlight, line).clicked() {
+                                picked = Some(SymbolAsk::Code(item.symbol.clone()));
+                            }
+                        }
+                    });
+                });
+        });
+    f.list_hovered = shown.is_some_and(|s| s.response.contains_pointer());
     picked
 }
 
@@ -263,7 +337,7 @@ pub(crate) fn base_off_text(t: &Texts, off: BaseOff) -> &'static str {
 
 /// Draws the quantity shortcuts over the base `base` (lots, or why there is none); returns the
 /// lots of the one clicked.
-fn qty_shortcuts(ui: &mut Ui, t: &Texts, base: Result<u64, BaseOff>) -> Option<u64> {
+pub(super) fn qty_shortcuts(ui: &mut Ui, t: &Texts, base: Result<u64, BaseOff>) -> Option<u64> {
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -303,21 +377,33 @@ fn body(app: &mut TradingApp, ui: &mut Ui) {
     // The base of the quantity shortcuts: today's plan of the symbol.
     let qty_base = market_symbol(&app.order_form.symbol).map(|code| app.qty_base(&code, now));
     let today = kunlun_client::shanghai_day_number(i64::try_from(now).unwrap_or(i64::MAX));
+    // The symbols the account deals with are suggested first.
+    let preferred = if app.order_form.suggesting {
+        app.positions.symbols()
+    } else {
+        BTreeSet::new()
+    };
+    let latest = market_symbol(&app.order_form.symbol)
+        .and_then(|code| app.live.get(Market::CnA, &code))
+        .map(|p| Start::At(p.close));
     let book = &app.instruments;
     let f = &mut app.order_form;
-    f.follow_unit();
+    f.follow_symbol();
     let mut detected = symbol_hint(&f.symbol);
+    let mut find = false;
     Grid::new("new_order")
         .num_columns(2)
         .spacing([8.0, 6.0])
         .show(ui, |ui| {
             ui.label(t.order_symbol);
             ui.vertical(|ui| {
-                if let Some(code) = symbol_field(ui, t, lang, f, book) {
-                    f.set_symbol(code);
+                match symbol_field(ui, (t, lang), f, book, &preferred) {
+                    Some(SymbolAsk::Code(code)) => f.set_symbol(code),
+                    Some(SymbolAsk::Find) => find = true,
+                    None => {}
                 }
                 detected = symbol_hint(&f.symbol);
-                f.follow_unit();
+                f.follow_symbol();
                 // A name being searched is no symbol: its charset is not an error.
                 if !(book.set().is_some() && name_query(&f.symbol)) {
                     field_check(ui, t, &f.symbol, &check_symbol(&f.symbol));
@@ -346,14 +432,9 @@ fn body(app: &mut TradingApp, ui: &mut Ui) {
             let market = detected.market();
             ui.label(t.order_price);
             ui.vertical(|ui| {
-                if ui
-                    .add(
-                        TextEdit::singleline(&mut f.price)
-                            .hint_text("1.08345")
-                            .desired_width(f32::INFINITY),
-                    )
-                    .lost_focus()
-                {
+                let steps = (&mut app.price_steps, &mut app.order_step);
+                let field = price_field(ui, t, (&mut f.price, "1.08345"), steps, (&f.symbol, latest));
+                if field.lost_focus() {
                     f.tidy_price();
                 }
                 // A valid price shows nothing under it; only errors do.
@@ -393,6 +474,9 @@ fn body(app: &mut TradingApp, ui: &mut Ui) {
             ui.end_row();
         });
 
+    if find {
+        app.finder.open();
+    }
     let request = app.order_form.build();
     ui.add_space(4.0);
     if ui
@@ -418,26 +502,28 @@ mod tests {
     use crate::model::instruments::tests::{book, item, items, DAY};
 
     #[test]
-    fn suggestions_read_name_code_and_board() {
+    fn two_digits_or_one_character_list_the_matches_the_accounts_own_first() {
         let b = book(DAY, 1, (DAY, DayStatus::Ready), items());
-        let texts = |q: &str| {
-            suggestions(&b, q)
+        let mine = BTreeSet::from(["600519".to_string()]);
+        let codes = |q: &str, preferred: &BTreeSet<String>| {
+            suggestions(&b, q, preferred)
                 .into_iter()
-                .map(|r| suggestion_text(Lang::ZhCn, r))
+                .map(|r| r.symbol.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(texts("6005"), ["贵州茅台 (600519) · 上证主板"]);
-        assert_eq!(
-            texts("银行"),
-            ["平安银行 (000001) · 上证主板", "浦发银行 (600000) · 上证主板"]
-        );
+        let none = BTreeSet::new();
+        assert!(codes("6", &none).is_empty(), "one digit is no search yet");
+        assert_eq!(codes("60", &none), ["600000", "600001", "600519"]);
+        assert_eq!(codes("60", &mine), ["600519", "600000", "600001"]);
+        assert_eq!(codes("银", &none), ["000001", "600000"], "one Chinese character is one");
         assert!(
-            texts("600519").is_empty(),
+            codes("600519", &none).is_empty(),
             "the code of the only match is already typed"
         );
+        assert_eq!(codes(" 60000", &none), ["600000", "600001"]);
         assert_eq!(
-            texts("60000"),
-            ["浦发银行 (600000) · 上证主板", "*ST美丽 (600001) · 上证主板"]
+            suggestion_text(Lang::ZhCn, b.get("600519").unwrap()),
+            "贵州茅台 (600519) · 上证主板"
         );
         let mut star = item("688981", "中芯国际");
         star.board = Board::Star.as_u8();
@@ -447,7 +533,7 @@ mod tests {
             format!("中芯国际 (688981) · {}", Board::Star.describe(Lang::En))
         );
         assert!(
-            suggestions(&InstrumentBook::default(), "600").is_empty(),
+            suggestions(&InstrumentBook::default(), "600", &none).is_empty(),
             "no master, no search"
         );
     }

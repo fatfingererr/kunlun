@@ -129,6 +129,7 @@ async fn run_store_command(cfg: &QuoteConfig, cmd: CliCommand) -> i32 {
             InstrumentsAction::Status => instruments::status(cfg).await,
             InstrumentsAction::Show { symbol, day } => instruments::show(cfg, &symbol, day).await,
             InstrumentsAction::Fetch { confirm, force } => instruments::fetch(cfg, confirm, force).await,
+            InstrumentsAction::Industries => instruments::industries(cfg).await,
         },
         _ => Ok(cli::Outcome {
             lines: Vec::new(),

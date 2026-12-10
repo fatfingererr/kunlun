@@ -243,13 +243,18 @@ use crate::logging::SharedLog;
 use crate::model::amend::{amend_terms, AmendStage, AmendStep, ClientAmend};
 use crate::model::announcements::{ms_of, Announcements, Change};
 use crate::model::bar_cache::{combine, fetch_request, load_days, BarCache, CachePlan};
+use crate::model::brand::Brand;
 use crate::model::chart::{cna_today, warmup_days, ChartLoad, ChartState, LoadRequest};
 use crate::model::chart_clicks::{RightClick, RightClicks};
+use crate::model::chart_objects::ChartObjects;
 use crate::model::column_store::{self, Saved as ColumnsSaved};
 use crate::model::columns::HiddenColumns;
 use crate::model::cost_line::DayCosts;
+use crate::model::extra_layer::ExtraLayer;
 use crate::model::fill_marks::{history_start, FillMarks, HistoryOutcome};
+use crate::model::host_tab::HostTab;
 use crate::model::input::{cna_price, parse_account, CancelForm, ChangeKind as ReplaceKind, OrderForm, ReplaceForm};
+use crate::model::instrument_finder::InstrumentFinder;
 use crate::model::instrument_store::{self, SavedMaster};
 use crate::model::instruments::{InstrumentBook, InstrumentFetch, InstrumentSchedule, Next};
 use crate::model::log::LogLevel;
@@ -262,9 +267,11 @@ use crate::model::positions::{
     cny_cash, equity, orders_requery_due, rows, shanghai_day, symbol_row, LivePrices, PositionRow, PositionsState,
     RefreshKind, RefreshSchedule,
 };
+use crate::model::price_step::{self, PriceSteps};
 use crate::model::qty_shortcuts::{plan_lots, BaseOff};
 use crate::model::reports::{ReportFilter, ReportLog};
 use crate::model::risk::ticket_risk;
+use crate::model::row_marks::RowMarks;
 use crate::model::subscriptions::{limit_refusals, position_candidates, MarketSubs, SubsDiff};
 use crate::model::target_dialog::{ChangeKind, DialogInputs, TargetDialog};
 use crate::model::targets::Legs;
@@ -305,7 +312,7 @@ pub(crate) enum Conn {
 /// lives here only until it is handed to the login thread; a password from `.env` is put back after
 /// a failed login, a cancelled one, or a logout.
 #[derive(Default)]
-pub(crate) struct LoginForm {
+pub struct LoginForm {
     pub account: String,
     pub password: String,
     /// "Remember account and password": a successful login saves its account and password in
@@ -380,6 +387,8 @@ pub(crate) enum Tab {
     Reports,
     Notices,
     Log,
+    /// The tab a host program adds and draws itself; in the bar only while `host_tab` is set
+    Host,
 }
 
 /// Tabs of the left panel while logged in.
@@ -414,7 +423,7 @@ pub(crate) enum InstallFlow {
 /// loaded in front of the shown ones. Built from the settings; the chart's header switches the
 /// profile and "stick right" and changes the profile's parameters at run time.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ChartView {
+pub struct ChartView {
     /// Trading days viewed at first and after a double click on the chart
     pub days: u8,
     /// Whether a viewport moved back from the newest bar goes back to it once it stayed unmoved
@@ -480,7 +489,7 @@ pub(crate) const SIDE_PANEL_WIDTH: f32 = 440.0;
 
 /// Size of the window at start, in points: wide enough for the summary of the positions and plan
 /// tabs in Chinese beside the left panel at [`SIDE_PANEL_WIDTH`].
-pub(crate) const WINDOW_SIZE: [f32; 2] = [1888.0, 860.0];
+pub const WINDOW_SIZE: [f32; 2] = [1888.0, 860.0];
 
 /// One part of a chart load read from the server.
 enum FetchPart {
@@ -535,24 +544,34 @@ impl ChartFetch {
 
 /// The whole application.
 pub struct TradingApp {
-    pub(crate) cfg: AppConfig,
+    pub cfg: AppConfig,
     pub(crate) lang: Lang,
     pub(crate) log: SharedLog,
     pub(crate) log_file: Option<PathBuf>,
     pub(crate) waker: EventWaker,
     pub(crate) conn: Conn,
-    pub(crate) orders: OrderBook,
+    pub orders: OrderBook,
     pub(crate) reports: ReportLog,
-    pub(crate) notices: Notices,
+    pub notices: Notices,
     /// System announcements: the banners, the status bar's word on maintenance and the login
     /// screen's maintenance notice, in memory only
     pub(crate) announcements: Announcements,
-    pub(crate) login: LoginForm,
+    pub login: LoginForm,
     /// What the running login does with the saved account and password when it succeeds
     credentials_save: Option<CredentialsSave>,
-    pub(crate) order_form: OrderForm,
+    pub order_form: OrderForm,
     pub(crate) order_feedback: Option<Feedback>,
     pub(crate) replace_form: ReplaceForm,
+    /// The step of the price fields' arrows, one per market
+    pub(crate) price_steps: PriceSteps,
+    /// The text of the step's field of the new order form and of the replace form
+    pub(crate) order_step: String,
+    pub(crate) replace_step: String,
+    /// Where the steps are kept (`cache/price_steps.json` next to the executable, [`price_step`]);
+    /// `None` keeps them until the App closes
+    price_step_file: Option<PathBuf>,
+    /// The instrument finder beside the new order form's symbol
+    pub(crate) finder: InstrumentFinder,
     pub(crate) replace_feedback: Option<Feedback>,
     /// The A-share replace done as a cancel and a new order, running or the last one
     pub(crate) amend: Option<ClientAmend>,
@@ -565,7 +584,7 @@ pub struct TradingApp {
     /// dot until it is opened
     pub(crate) trade_hint: bool,
     /// The account's tasks
-    pub(crate) tasks: TaskState,
+    pub tasks: TaskState,
     pub(crate) show_closed: bool,
     /// The orders tab's side, symbol, market and keyword filters
     pub(crate) order_filter: OrderFilter,
@@ -582,11 +601,11 @@ pub struct TradingApp {
     /// The file the columns each account hides are kept in (`cache/columns.json` next to the
     /// executable, [`column_store`]); `None` keeps them until the App closes
     pub(crate) column_file: Option<PathBuf>,
-    /// The file the codes and names of the last instrument master read are kept in
+    /// The file the codes, names and industries of the last instrument master read are kept in
     /// (`cache/instruments.json` next to the executable, [`instrument_store`]); `None` keeps them
     /// until the App closes
     pub(crate) instrument_file: Option<PathBuf>,
-    pub(crate) orders_query: Option<u32>,
+    pub orders_query: Option<u32>,
     /// When the `Query Orders` in flight was sent
     pub(crate) orders_query_sent_us: Option<u64>,
     /// Request IDs of the `Query Order` requests not answered yet
@@ -594,13 +613,13 @@ pub struct TradingApp {
     /// Subscription and latest value of the order form's A-share symbol
     pub(crate) market: MarketWatch,
     /// The daily A-share instrument master, in memory only
-    pub(crate) instruments: InstrumentBook,
+    pub instruments: InstrumentBook,
     /// When the instrument master is read
     pub(crate) instrument_schedule: InstrumentSchedule,
     /// The reading of the instrument master running on its own thread
     pub(crate) instrument_load: Option<PendingInstruments>,
     /// Positions, targets, cash and the risk plan of the positions and plan tabs
-    pub(crate) positions: PositionsState,
+    pub positions: PositionsState,
     /// The chart's 1dEC lines, taken from every positions answer and kept past the day's end
     pub(crate) day_costs: DayCosts,
     /// The account's A-share fills of the session, drawn on the chart as arrows
@@ -610,11 +629,11 @@ pub struct TradingApp {
     /// When the positions and plan tabs ask for positions, targets, cash and the risk plan
     pub(crate) refresh: RefreshSchedule,
     /// Latest bar of every A-share symbol a value arrived for
-    pub(crate) live: LivePrices,
+    pub live: LivePrices,
     /// Market-data subscriptions of the order form and the positions
-    pub(crate) subs: MarketSubs,
+    pub subs: MarketSubs,
     /// When the connection last dropped (unix microseconds; 0: not since the login)
-    pub(crate) last_disconnect_us: u64,
+    pub last_disconnect_us: u64,
     /// Height of the bottom tabs as last dragged ([`TABS_HEIGHT`] at start); drawn within what the
     /// window leaves them ([`crate::ui::tabs::height_in`]), kept when the window is too low for it
     pub(crate) tabs_height: f32,
@@ -625,7 +644,7 @@ pub struct TradingApp {
     /// The open or close order window, while open
     pub(crate) ticket: Option<Ticket>,
     /// What the chart shows
-    pub(crate) chart_view: ChartView,
+    pub chart_view: ChartView,
     /// Bars of the subscribed symbol
     pub(crate) chart: ChartState,
     /// The chart's load running: kept bars and the parts read on their own threads
@@ -642,6 +661,17 @@ pub struct TradingApp {
     /// Where the chart drew its plot in the last frame and the prices it showed; `None` without
     /// drawn bars
     pub(crate) chart_plot: Option<ui::chart::PlotScale>,
+    /// Lines a host asks the chart to draw besides its own; empty unless a host fills it
+    pub chart_extra: ExtraLayer,
+    /// Lines, rectangles and texts a host asks the chart to draw and lets the player edit with the
+    /// pointer; empty unless a host fills it
+    pub chart_objects: ChartObjects,
+    /// Marks a host asks the positions table to show; empty unless a host fills them
+    pub row_marks: RowMarks,
+    /// A tab a host adds in front of the tab bar's own; `None` unless a host sets it
+    pub host_tab: Option<HostTab>,
+    /// The logo and name a host shows on the login screen; `None` unless a host sets it
+    pub brand: Option<Brand>,
     /// The screenshots of the status bar's menu: the one under way, where the chart was drawn and
     /// what became of the last
     pub(crate) screenshots: ui::screenshot::Screenshots,
@@ -715,6 +745,11 @@ impl TradingApp {
             order_form: OrderForm::default(),
             order_feedback: None,
             replace_form: ReplaceForm::default(),
+            price_steps: PriceSteps::default(),
+            order_step: String::new(),
+            replace_step: String::new(),
+            price_step_file: None,
+            finder: InstrumentFinder::default(),
             replace_feedback: None,
             amend: None,
             cancel_form: CancelForm::default(),
@@ -753,6 +788,11 @@ impl TradingApp {
             target_changes: HashSet::new(),
             ticket: None,
             chart_plot: None,
+            chart_extra: ExtraLayer::default(),
+            chart_objects: ChartObjects::default(),
+            row_marks: RowMarks::default(),
+            host_tab: None,
+            brand: None,
             chart_view,
             chart,
             chart_load: None,
@@ -816,6 +856,40 @@ impl TradingApp {
     pub fn with_instrument_file(mut self, file: Option<PathBuf>) -> Self {
         self.instrument_file = file;
         self
+    }
+
+    /// The application keeping the steps of the price fields in `file` (`cache/price_steps.json` next
+    /// to the executable, [`price_step::file_in`]), starting with the ones kept there; without it, as
+    /// at the start, they are kept until the App closes.
+    pub fn with_price_step_file(mut self, file: Option<PathBuf>) -> Self {
+        if let Some(path) = &file {
+            match price_step::load(path) {
+                Ok(steps) => self.price_steps = steps,
+                Err(e) => tracing::warn!(
+                    "gui.app: price_steps.load file=\"{}\" err=\"the file {e}\"",
+                    path.display()
+                ),
+            }
+        }
+        self.price_step_file = file;
+        self
+    }
+
+    /// Keeps the steps of the price fields for the next run once one was set.
+    fn keep_price_steps(&mut self) {
+        if !self.price_steps.take_changed() {
+            return;
+        }
+        let Some(path) = &self.price_step_file else {
+            return;
+        };
+        match price_step::save(path, &self.price_steps) {
+            Ok(()) => tracing::info!("gui.app: price_steps.saved file=\"{}\"", path.display()),
+            Err(e) => tracing::warn!(
+                "gui.app: price_steps.saved=false file=\"{}\" err=\"{e}\"",
+                path.display()
+            ),
+        }
     }
 
     /// The application starting processes with `launcher`.
@@ -933,7 +1007,7 @@ impl TradingApp {
         texts(self.lang)
     }
 
-    pub(crate) fn session(&self) -> Option<&Session> {
+    pub fn session(&self) -> Option<&Session> {
         match &self.conn {
             Conn::Active(s) => Some(s),
             _ => None,
@@ -981,7 +1055,7 @@ impl TradingApp {
     /// Starts logging in with the form's account and password and the connection settings. Nothing
     /// connects while logins pause, while the settings cannot be used, or when the CA certificate,
     /// checked again first, cannot be used: the login card then says why.
-    pub(crate) fn start_login(&mut self) {
+    pub fn start_login(&mut self) {
         let account = match parse_account(&self.login.account) {
             Ok(a) => a,
             Err(_) => {
@@ -1194,7 +1268,7 @@ impl TradingApp {
     /// login form keeps the account and gets the `.env` password back. The system log is kept. The
     /// columns hidden are already in their file for the account's next login
     /// ([`TradingApp::save_columns`]); until then every column shows.
-    pub(crate) fn logout(&mut self) {
+    pub fn logout(&mut self) {
         if let Conn::Active(session) = std::mem::replace(&mut self.conn, Conn::Idle) {
             tracing::info!("gui.app: logout");
             session.close_in_background();
@@ -1226,10 +1300,16 @@ impl TradingApp {
         self.order_feedback = None;
         self.replace_form = ReplaceForm::default();
         self.replace_feedback = None;
+        self.finder = InstrumentFinder::default();
         self.amend = None;
         self.cancel_form = CancelForm::default();
         self.cancel_feedback = None;
-        self.tab = Tab::Orders;
+        // A host's tab, when there is one, is the tab a session starts in.
+        self.tab = if self.host_tab.is_some() {
+            Tab::Host
+        } else {
+            Tab::Orders
+        };
         self.side_tab = SideTab::Trade;
         self.trade_hint = false;
         self.tasks = TaskState::default();
@@ -2232,7 +2312,7 @@ impl TradingApp {
     /// Brings the subscriptions to the target dialog: its symbol is subscribed while the dialog
     /// names one, and released once the dialog closes or names another, unless the form or a
     /// position keeps it. Does nothing while not logged in.
-    pub(crate) fn sync_dialog_market(&mut self) {
+    pub fn sync_dialog_market(&mut self) {
         if !matches!(self.conn, Conn::Active(_)) {
             return;
         }
@@ -2469,7 +2549,7 @@ impl TradingApp {
 
     /// Sends the new order form. The order is listed at once as a pending row keyed by its
     /// `client_ref`; the server's `OrderStatus` adds the `order_id` and ClOrdID.
-    pub(crate) fn send_order(&mut self, req: NewOrderRequest) {
+    pub fn send_order(&mut self, req: NewOrderRequest) {
         if self.session().is_none() {
             return;
         }
@@ -3055,7 +3135,7 @@ impl TradingApp {
         }
     }
 
-    /// The instrument master the book starts with: the codes and names kept in
+    /// The instrument master the book starts with: the codes, names and industries kept in
     /// [`TradingApp::instrument_file`] ([`instrument_store::load`]); none without the file, or
     /// when it cannot be used (the log says why).
     fn saved_instruments(&self) -> InstrumentBook {
@@ -3094,8 +3174,8 @@ impl TradingApp {
         }
     }
 
-    /// Keeps the codes and names of the master just read in [`TradingApp::instrument_file`] for the
-    /// next run, at `now_us`, on a thread of its own ([`instrument_store::save`]); the log says how
+    /// Keeps the codes, names and industries of the master just read in
+    /// [`TradingApp::instrument_file`] for the next run, at `now_us`, on a thread of its own ([`instrument_store::save`]); the log says how
     /// it went.
     fn save_instruments(&self, now_us: u64) {
         let (Some(path), Some(set)) = (self.instrument_file.clone(), self.instruments.set()) else {
@@ -3355,8 +3435,10 @@ impl TradingApp {
         ui::tabs::resize_edge(self, ctx, tabs.response.rect, tabs_height, room);
     }
 
-    /// One frame: take results and events, then draw every panel.
-    pub(crate) fn frame(&mut self, ctx: &egui::Context) {
+    /// The first half of a frame: takes the results of the background work and the connection's
+    /// events, starts the check for a newer version (once, unless it is turned off in the settings),
+    /// and settles what the keys, screenshots, exports and a running replace ask for. Draws nothing.
+    pub fn pump(&mut self, ctx: &egui::Context) {
         self.poll_login();
         self.poll_chart();
         self.poll_instruments();
@@ -3371,6 +3453,10 @@ impl TradingApp {
         self.poll_update();
         self.poll_install(ctx);
         self.take_side_keys(ctx);
+        // A step is kept once its field is left, not at every key.
+        if !ctx.wants_keyboard_input() {
+            self.keep_price_steps();
+        }
         // The window's pixels asked for in the last frame become the screenshot.
         ui::screenshot::begin_frame(self, ctx);
         // An export drawn on its thread is copied, or its file noted.
@@ -3383,26 +3469,18 @@ impl TradingApp {
             self.title_lang = self.lang;
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.t().app_title.to_string()));
         }
+    }
 
-        egui::TopBottomPanel::top("status").show(ctx, |ui| ui::status_bar::show(self, ui));
-        // The banners of the announcements in effect, under the status bar.
-        ui::announce_banner::show(self, ctx);
-        // The chart says where it is drawn in this frame, if it is.
+    /// Called before the panels of the body are drawn: the chart says where it is drawn in this
+    /// frame, if it is.
+    pub fn begin_body(&mut self) {
         self.screenshots.chart_rect = None;
-        if matches!(self.conn, Conn::Active(_)) {
-            self.trading_panels(ctx);
-        } else {
-            // Logged out or logging in: the login block alone, in the middle of the window.
-            egui::CentralPanel::default().show(ctx, |ui| ui::login::screen(self, ui));
-        }
-        ui::reports::detail_window(self, ctx);
-        ui::about::window(self, ctx);
-        ui::install::dialog(self, ctx);
-        ui::target_dialog::window(self, ctx);
-        ui::trade_ticket::window(self, ctx);
-        // The target dialog opened, closed or changed its symbol in this frame or in the events.
-        self.sync_dialog_market();
+    }
 
+    /// The second half of a frame, after every panel was drawn: confirms an update that started
+    /// this version, asks for the repaints the schedules need, then lets a screenshot picked be
+    /// taken.
+    pub fn settle(&mut self, ctx: &egui::Context) {
         // An update that started this version is confirmed once a whole frame was drawn.
         if self.update_confirm.is_some() {
             if ctx.cumulative_frame_nr() == 0 {
@@ -3454,6 +3532,66 @@ impl TradingApp {
         // A screenshot picked is taken of a frame drawn once the menu closed.
         ui::screenshot::end_frame(self, ctx);
     }
+
+    /// Whether the host's tab is the one selected; the host then draws its content below the bar.
+    pub fn host_tab_selected(&self) -> bool {
+        self.tab == Tab::Host && self.host_tab.is_some()
+    }
+
+    /// Selects the host's tab, when a host set one.
+    pub fn select_host_tab(&mut self) {
+        if self.host_tab.is_some() {
+            self.tab = Tab::Host;
+        }
+    }
+
+    /// Whether the connection is up, which decides between the login block and the trading panels.
+    pub fn is_logged_in(&self) -> bool {
+        matches!(self.conn, Conn::Active(_))
+    }
+
+    /// The symbol the chart shows, if it shows one.
+    pub fn chart_symbol(&self) -> Option<&str> {
+        self.chart.symbol.as_deref()
+    }
+
+    /// The time axis of the chart as it stands: where a time falls among the days shown, which a
+    /// host uses to tell whether a drawing lies within the history the chart holds.
+    pub fn chart_axis(&self) -> crate::model::chart::DaysAxis {
+        self.chart.axis()
+    }
+
+    /// The language of the interface.
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// One frame: take results and events, then draw every panel.
+    pub(crate) fn frame(&mut self, ctx: &egui::Context) {
+        self.pump(ctx);
+
+        egui::TopBottomPanel::top("status").show(ctx, |ui| ui::status_bar::show(self, ui));
+        // The banners of the announcements in effect, under the status bar.
+        ui::announce_banner::show(self, ctx);
+        // The chart says where it is drawn in this frame, if it is.
+        self.begin_body();
+        if matches!(self.conn, Conn::Active(_)) {
+            self.trading_panels(ctx);
+        } else {
+            // Logged out or logging in: the login block alone, in the middle of the window.
+            egui::CentralPanel::default().show(ctx, |ui| ui::login::screen(self, ui));
+        }
+        ui::reports::detail_window(self, ctx);
+        ui::about::window(self, ctx);
+        ui::install::dialog(self, ctx);
+        ui::target_dialog::window(self, ctx);
+        ui::trade_ticket::window(self, ctx);
+        ui::instrument_finder::window(self, ctx);
+        // The target dialog opened, closed or changed its symbol in this frame or in the events.
+        self.sync_dialog_market();
+
+        self.settle(ctx);
+    }
 }
 
 impl eframe::App for TradingApp {
@@ -3462,6 +3600,7 @@ impl eframe::App for TradingApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.keep_price_steps();
         if let Conn::Active(session) = std::mem::replace(&mut self.conn, Conn::Idle) {
             tracing::info!("gui.app: exit.closing_session");
             session.close_now();

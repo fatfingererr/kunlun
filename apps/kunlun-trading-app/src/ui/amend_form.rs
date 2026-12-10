@@ -10,7 +10,10 @@
 //! The replace panel changes either the price (the default) or the total quantity; the value
 //! field is labelled "new price" or "new quantity" (a whole number of lots for an A-share order),
 //! and the change is previewed as `old → new` with its currency or unit. A new quantity typed
-//! for an order of one unit is cleared when an order of the other unit is targeted. A double
+//! for an order of one unit is cleared when an order of the other unit is targeted. A new price has the
+//! arrows of the new order form ([`super::price_field`]), which start from the order's own price; a new
+//! quantity of an A-share order has its shortcuts, `100%` to `10%` of the target quantity of the
+//! symbol's plan for today, as the new total quantity. A double
 //! right click on the chart puts its price into the panel as a new price, whatever order it names.
 //!
 //! An FX order is replaced with a replace request. An A-share order, which its market cannot
@@ -26,7 +29,9 @@
 use egui::{Align, Button, Color32, Grid, Layout, RichText, TextEdit, Ui};
 use kunlun_client::{Describe, Lang, ReplaceChange};
 
+use super::order_form::qty_shortcuts;
 use super::order_summary::{amount, terms, units, with_unit};
+use super::price_field::{price_field, Start};
 use super::{error, feedback, field_check, hint, price_in, side};
 use crate::app::TradingApp;
 use crate::i18n::Texts;
@@ -35,6 +40,7 @@ use crate::model::input::{cna_price, ChangeKind};
 use crate::model::instruments::InstrumentBook;
 use crate::model::lots::{format_lots, is_cna};
 use crate::model::orders::{OrderBook, OrderRow};
+use crate::model::timefmt::now_us;
 use crate::theme;
 
 /// Draws the summary line of `row`, aligned to the right edge of the panel; the side in its
@@ -123,12 +129,17 @@ pub fn show_replace(app: &mut TradingApp, ui: &mut Ui) {
     let t = app.t();
     let lang = app.lang;
     ui.heading(t.replace_heading);
-    let target_cna = app
+    // Of the target: whether it is an A-share order, its symbol and its price.
+    let target = app
         .replace_form
         .target_client_order_id()
         .ok()
         .and_then(|cl| app.orders.find_by_client_order_id(cl))
-        .map(|r| is_cna(r.market, &r.symbol));
+        .map(|r| (is_cna(r.market, &r.symbol), r.symbol.clone(), r.price));
+    let target_cna = target.as_ref().map(|(cna, ..)| *cna);
+    let symbol = target.as_ref().map_or("", |(_, s, _)| s.as_str());
+    let start = target.as_ref().and_then(|(.., price)| price.map(Start::From));
+    let qty_base = (target_cna == Some(true)).then(|| app.qty_base(symbol, now_us()));
     let f = &mut app.replace_form;
     f.follow_unit(target_cna);
     Grid::new("replace").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
@@ -151,12 +162,20 @@ pub fn show_replace(app: &mut TradingApp, ui: &mut Ui) {
             ChangeKind::Price => t.replace_value_price,
             ChangeKind::Qty => t.replace_value_qty,
         });
-        if ui
-            .add(TextEdit::singleline(&mut f.value).desired_width(f32::INFINITY))
-            .lost_focus()
-        {
-            f.tidy_price(target_cna == Some(true));
-        }
+        ui.vertical(|ui| match f.change {
+            ChangeKind::Price => {
+                let steps = (&mut app.price_steps, &mut app.replace_step);
+                if price_field(ui, t, (&mut f.value, ""), steps, (symbol, start)).lost_focus() {
+                    f.tidy_price(target_cna == Some(true));
+                }
+            }
+            ChangeKind::Qty => {
+                ui.add(TextEdit::singleline(&mut f.value).desired_width(f32::INFINITY));
+                if let Some(lots) = qty_base.and_then(|base| qty_shortcuts(ui, t, base)) {
+                    f.value = lots.to_string();
+                }
+            }
+        });
         ui.end_row();
     });
 

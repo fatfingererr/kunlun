@@ -11,6 +11,7 @@
 //! | `confirm_at` with a version that is not confirmed | the confirmation with the primary source's values (never the fallback) |
 //! | `deadline` | no more attempts: a day without a version turns `failed` (the newest ready day stays in use), a confirmation that never succeeded leaves the pre-open version |
 //! | a day that does not trade | nothing until the next day |
+//! | `industries_at` on a trading day, with a source of the industries | the industries are read when they were not read since the service started or `industries_days` days ago; a reading that fails waits for the next trading day |
 //!
 //! # One attempt
 //!
@@ -21,12 +22,27 @@
 //! 4. Normalize ([`super::normalize`]) and check: at least `min_rows` rows, every board, limits
 //!    around their base; a failed check fails the attempt. A row count far from the previous
 //!    ready day's (`max_change_pct`) is logged and counted only.
-//! 5. Count the differences against the day's current version (`mismatch`), publish in one
+//! 5. Give every row its industry (below).
+//! 6. Count the differences against the day's current version (`mismatch`), publish in one
 //!    transaction, delete what is older than the newest `keep_days` ready days, push
 //!    `MarketEvent::Instruments` to the subscribers that declared `instruments`.
 //!
 //! A failed attempt records its error on the header. One attempt runs at a time; a manual fetch
 //! waits for a scheduled one in progress.
+//!
+//! # Industries
+//!
+//! The lists of the master name an industry or not, depending on the source that answered, so a
+//! version never loses what an earlier one knew: a row without an industry takes the one of the
+//! newest ready version. With a source of the industries ([`IndustrySource`]) its classification is
+//! the one that counts, whatever the list says, so that one master never mixes two; the list's own
+//! stands in only for a code the classification does not have.
+//!
+//! The industries are read apart from the attempts, after `deadline`: some 170 requests at the pace
+//! of `min_interval_ms`, which would delay a pre-open version by minutes. A reading that covers less
+//! than [`MIN_COVER_PCT`] percent of the newest ready version is not taken. One that changes an
+//! industry of that version publishes it again as its next revision, all else as it was, and every
+//! later version has the industries from the start.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -42,16 +58,20 @@ use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
 use super::normalize::{self, Context, Skipped};
-use super::source::{collect, ExdivRow, ExdivSource, JitterFn, Pacer, PageSource, Recorder};
+use super::source::{
+    collect, collect_industries, ExdivRow, ExdivSource, IndustrySource, JitterFn, Pacer, PageSource, Recorder,
+};
 use crate::calendar::schedule::{local_time, utc_us};
 use crate::config::InstrumentsConfig;
 use crate::core::clock::Clock;
 use crate::markets::cna::breaker::{Breaker, BreakerState};
 use crate::markets::cna::calendar::CnaCalendar;
 use crate::metrics::{Gauge, QuoteMetrics};
-use crate::store::instruments::{DayRow, Publication};
+use crate::store::instruments::{DayRow, InstrumentRecord, Publication};
 use crate::store::Store;
 
+/// Least share (percent) of the newest ready version's rows a reading of the industries covers.
+pub const MIN_COVER_PCT: usize = 80;
 /// Headers shown by the administration view besides the kept days.
 const VIEW_EXTRA_DAYS: usize = 7;
 
@@ -146,6 +166,56 @@ pub fn next(st: &DayState, now: NaiveDateTime, cfg: &InstrumentsConfig) -> Next 
     }
 }
 
+/// When the industries are read on the day `st`: at `industries_at` of a trading day, unless they
+/// were `read` less than `industries_days` days ago or the day was `tried` already. `None` when not
+/// on this day.
+pub fn industries_due(
+    st: &DayState,
+    read: Option<NaiveDate>,
+    tried: Option<NaiveDate>,
+    cfg: &InstrumentsConfig,
+) -> Option<NaiveDateTime> {
+    let fresh = read.is_some_and(|d| (st.day - d).num_days() < i64::from(cfg.industries_days));
+    if !st.trading || fresh || tried == Some(st.day) {
+        return None;
+    }
+    Some(st.day.and_time(cfg.industries_at))
+}
+
+/// Gives every row of `records` its industry: the one `known` has for its code or its own, whichever
+/// counts first (`known_first`), and the other when there is none. Returns how many rows changed.
+pub fn put_industries(records: &mut [InstrumentRecord], known: &BTreeMap<String, String>, known_first: bool) -> usize {
+    let mut changed = 0;
+    for r in records {
+        let row = &mut r.row;
+        let found = known.get(&row.symbol);
+        let next = match (&row.industry, found) {
+            (Some(own), Some(_)) if !known_first => Some(own.clone()),
+            (own, found) => found.cloned().or_else(|| own.clone()),
+        };
+        if next != row.industry {
+            row.industry = next;
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// What a reading of the industries brought.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IndustriesReport {
+    /// Source.
+    pub source: String,
+    /// Codes with an industry.
+    pub codes: usize,
+    /// The day whose version they were put into; `None` without a ready day.
+    pub trading_day: Option<u32>,
+    /// The revision published for it; `None` when nothing changed.
+    pub rev: Option<u32>,
+    /// Rows whose industry changed.
+    pub changed: usize,
+}
+
 /// What an attempt published.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Published {
@@ -227,6 +297,8 @@ pub struct JobParts {
     pub fallback: Option<Arc<dyn PageSource>>,
     /// Ex-dividend list.
     pub exdiv: Option<Arc<dyn ExdivSource>>,
+    /// Industries of the shares.
+    pub industries: Option<Arc<dyn IndustrySource>>,
     /// Jitter of the request pace.
     pub jitter: JitterFn,
 }
@@ -237,6 +309,11 @@ struct JobState {
     last: Option<AttemptReport>,
     next_us: Option<i64>,
     last_error: Option<String>,
+    /// The industries read last; `None` before the first reading of this run
+    industries: Option<Arc<BTreeMap<String, String>>>,
+    industries_read: Option<NaiveDate>,
+    industries_tried: Option<NaiveDate>,
+    industries_last: Option<Result<IndustriesReport, String>>,
 }
 
 /// The daily instrument master of A-shares.
@@ -252,6 +329,7 @@ pub struct InstrumentJob {
     primary: Arc<dyn PageSource>,
     fallback: Option<Arc<dyn PageSource>>,
     exdiv: Option<Arc<dyn ExdivSource>>,
+    industries: Option<Arc<dyn IndustrySource>>,
     pacer: Pacer,
     breaker: Mutex<Breaker>,
     state: Mutex<JobState>,
@@ -276,6 +354,7 @@ impl InstrumentJob {
             primary: parts.primary,
             fallback: parts.fallback,
             exdiv: parts.exdiv,
+            industries: parts.industries,
             breaker: Mutex::new(breaker),
             state: Mutex::new(JobState {
                 day: None,
@@ -283,6 +362,10 @@ impl InstrumentJob {
                 last: None,
                 next_us: None,
                 last_error: None,
+                industries: None,
+                industries_read: None,
+                industries_tried: None,
+                industries_last: None,
             }),
             run: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
@@ -369,7 +452,7 @@ impl InstrumentJob {
     }
 
     /// Do what is due now and return when to look again (UTC microseconds): the day start, an
-    /// attempt, or giving up at the deadline.
+    /// attempt, giving up at the deadline, or reading the industries.
     pub async fn poll(&self) -> i64 {
         let now = self.clock.now_us();
         let local = self.local(now);
@@ -377,11 +460,25 @@ impl InstrumentJob {
         if current != Some(local.date()) {
             self.start_day(local.date()).await;
         }
-        let Some(st) = self.lock().day.clone() else {
-            return now;
+        let (st, due) = {
+            let g = self.lock();
+            let Some(st) = g.day.clone() else {
+                return now;
+            };
+            let due = self
+                .industries
+                .as_ref()
+                .and_then(|_| industries_due(&st, g.industries_read, g.industries_tried, &self.cfg));
+            (st, due)
         };
         match next(&st, local, &self.cfg) {
+            Next::Sleep(_) if due.is_some_and(|t| local >= t) => {
+                self.lock().industries_tried = Some(st.day);
+                let _ = self.read_industries().await;
+                self.clock.now_us()
+            }
             Next::Sleep(at) => {
+                let at = due.map_or(at, |t| t.min(at));
                 let at_us = utc_us(&self.tz, at);
                 self.lock().next_us = Some(at_us);
                 at_us
@@ -490,6 +587,145 @@ impl InstrumentJob {
         }
         self.wake.notify_one();
         result.map_err(FetchRefused::Failed)
+    }
+
+    /// Reads the industries now and puts them into the newest ready version (see the module
+    /// documentation). An error names why nothing was taken; the log says the same.
+    pub async fn read_industries(&self) -> Result<IndustriesReport, String> {
+        let Some(src) = self.industries.clone() else {
+            return Err("industries = \"none\": there is no source of the industries".into());
+        };
+        let started = self.clock.now_us();
+        info!("quote.instruments: industries.start source={}", src.name());
+        let result = self.read_industries_from(&*src).await;
+        let ms = (self.clock.now_us() - started) / 1_000;
+        match &result {
+            Ok(r) => info!(
+                "quote.instruments: industries.read source={} codes={} day={} rev={} changed={} e.ms={ms}",
+                r.source,
+                r.codes,
+                r.trading_day.map_or_else(|| "-".to_string(), |d| d.to_string()),
+                r.rev.map_or_else(|| "-".to_string(), |v| v.to_string()),
+                r.changed
+            ),
+            Err(e) => warn!(
+                "quote.instruments: industries.failed source={} err=\"{}\" e.ms={ms} hint=\"the industries known stay in use\"",
+                src.name(),
+                e.replace('"', "'")
+            ),
+        }
+        let name = if result.is_ok() { "read" } else { "failed" };
+        self.metrics
+            .instrument_industries
+            .inc(&[("source", src.name()), ("result", name)]);
+        self.lock().industries_last = Some(result.clone());
+        result
+    }
+
+    async fn read_industries_from(&self, src: &dyn IndustrySource) -> Result<IndustriesReport, String> {
+        let rec = Recorder {
+            store: Some(self.store.clone()),
+            metrics: self.metrics.clone(),
+            clock: self.clock.clone(),
+        };
+        let mut breaker = Breaker::new(&self.cfg.breaker.breaker_config());
+        let found = collect_industries(src, &mut breaker, &self.pacer, &rec)
+            .await
+            .map_err(|e| e.reason().to_string())?;
+        // From here on no attempt publishes in between.
+        let _one = self.run.lock().await;
+        let mut report = IndustriesReport {
+            source: src.name().to_string(),
+            codes: found.len(),
+            trading_day: None,
+            rev: None,
+            changed: 0,
+        };
+        let head = self.newest_ready().await?;
+        let mut rows = match &head {
+            Some(h) => {
+                self.store
+                    .instrument_rows(h.trading_day, Some(h.rev), "", usize::MAX)
+                    .await?
+            }
+            None => Vec::new(),
+        };
+        let covered = rows.iter().filter(|r| found.contains_key(&r.row.symbol)).count();
+        if found.is_empty() || covered * 100 < rows.len() * MIN_COVER_PCT {
+            return Err(format!(
+                "{} codes cover {covered} of {} rows; at least {MIN_COVER_PCT} % are required",
+                found.len(),
+                rows.len()
+            ));
+        }
+        report.changed = put_industries(&mut rows, &found, true);
+        {
+            let mut g = self.lock();
+            g.industries = Some(Arc::new(found));
+            g.industries_read = Some(self.today());
+        }
+        let Some(head) = head else {
+            return Ok(report);
+        };
+        report.trading_day = Some(head.trading_day);
+        let (Some(phase), true) = (head.phase, report.changed > 0) else {
+            return Ok(report);
+        };
+        let publication = Publication {
+            market: INSTRUMENT_MARKET,
+            trading_day: head.trading_day,
+            phase,
+            source: head.source.clone().unwrap_or_default(),
+            rows,
+            mismatch: head.mismatch_count,
+            at_us: self.clock.now_us(),
+        };
+        let header = self.store.instrument_publish(&publication).await?;
+        report.rev = Some(header.rev);
+        {
+            let mut g = self.lock();
+            if let Some(st) = g
+                .day
+                .as_mut()
+                .filter(|s| day_number(s.day) == header.trading_day && s.ready.is_some())
+            {
+                st.ready = Some((header.rev, phase));
+                g.head = Some(header.clone());
+            }
+        }
+        self.push(&header);
+        Ok(report)
+    }
+
+    /// The header of the newest ready day.
+    async fn newest_ready(&self) -> Result<Option<DayRow>, String> {
+        let heads = self.heads().await?;
+        Ok(heads.into_iter().find(|h| h.status == DayStatus::Ready))
+    }
+
+    /// The newest headers, newest first.
+    async fn heads(&self) -> Result<Vec<DayRow>, String> {
+        let kept = usize::try_from(self.cfg.keep_days).unwrap_or(3);
+        self.store
+            .instrument_days(INSTRUMENT_MARKET, kept + VIEW_EXTRA_DAYS)
+            .await
+    }
+
+    /// The industries known before a version is published: those read last, else those of the
+    /// newest ready version among `heads`.
+    async fn known_industries(&self, heads: &[DayRow]) -> Result<Arc<BTreeMap<String, String>>, String> {
+        if let Some(known) = self.lock().industries.clone() {
+            return Ok(known);
+        }
+        let Some(h) = heads.iter().find(|h| h.status == DayStatus::Ready) else {
+            return Ok(Arc::default());
+        };
+        let rows = self
+            .store
+            .instrument_rows(h.trading_day, Some(h.rev), "", usize::MAX)
+            .await?;
+        let named = rows.into_iter().filter_map(|r| Some((r.row.symbol, r.row.industry?)));
+        Ok(Arc::new(named.collect()))
     }
 
     async fn exdiv_of(&self, day: NaiveDate, rec: &Recorder) -> Option<BTreeMap<String, ExdivRow>> {
@@ -639,7 +875,7 @@ impl InstrumentJob {
         let empty = BTreeMap::new();
         let rolled = !confirm && !after_open && normalize::rolled(&raw, self.cfg.rolled_cleared_pct);
         let use_source = confirm || after_open || rolled;
-        let normalized = {
+        let mut normalized = {
             let calendar = self.calendar.clone();
             let is_trading = move |x: NaiveDate| calendar.is_trading_day(x);
             let ctx = Context {
@@ -656,13 +892,9 @@ impl InstrumentJob {
         log_skipped(d, &normalized.skipped);
         normalize::validate(&normalized.records, &self.cfg.boards, self.cfg.min_rows)?;
         let n = u32::try_from(normalized.records.len()).unwrap_or(u32::MAX);
-        let heads = self
-            .store
-            .instrument_days(
-                INSTRUMENT_MARKET,
-                usize::try_from(self.cfg.keep_days).unwrap_or(3) + VIEW_EXTRA_DAYS,
-            )
-            .await?;
+        let heads = self.heads().await?;
+        let known = self.known_industries(&heads).await?;
+        put_industries(&mut normalized.records, &known, self.industries.is_some());
         if let Some(prev) = heads.iter().find(|h| h.status == DayStatus::Ready && h.trading_day < d) {
             let diff = u64::from(n.abs_diff(prev.row_count));
             if diff * 100 > u64::from(self.cfg.max_change_pct) * u64::from(prev.row_count.max(1)) {
@@ -764,7 +996,7 @@ impl InstrumentJob {
     /// Run the schedule until `stop` turns `true`.
     pub fn spawn(self: Arc<Self>, mut stop: watch::Receiver<bool>) -> JoinHandle<()> {
         info!(
-            "quote.instruments: started fetch_at={} confirm_at={} deadline={} boards={} source={} fallback={} exdiv={} keep_days={}",
+            "quote.instruments: started fetch_at={} confirm_at={} deadline={} boards={} source={} fallback={} exdiv={} industries={} keep_days={}",
             self.cfg.fetch_at.format("%H:%M"),
             self.cfg.confirm_at.map_or_else(|| "-".to_string(), |c| c.format("%H:%M").to_string()),
             self.cfg.deadline.format("%H:%M"),
@@ -772,6 +1004,10 @@ impl InstrumentJob {
             self.primary.name(),
             self.fallback.as_ref().map_or("-", |f| f.name()),
             self.exdiv.as_ref().map_or("-", |e| e.name()),
+            self.industries.as_ref().map_or_else(
+                || "-".to_string(),
+                |i| format!("{}@{}", i.name(), self.cfg.industries_at.format("%H:%M"))
+            ),
             self.cfg.keep_days
         );
         tokio::spawn(async move {
@@ -828,20 +1064,32 @@ impl InstrumentJob {
     /// stored days.
     pub async fn view(&self) -> Value {
         let now = self.clock.now_us();
-        let days = match self
-            .store
-            .instrument_days(
-                INSTRUMENT_MARKET,
-                usize::try_from(self.cfg.keep_days).unwrap_or(3) + VIEW_EXTRA_DAYS,
-            )
-            .await
-        {
+        let days = match self.heads().await {
             Ok(rows) => json!(rows.iter().map(DayRow::view).collect::<Vec<_>>()),
             Err(e) => json!({ "error": e }),
         };
-        let (st, last, next_us, last_error) = {
+        let (st, last, next_us, last_error, industries) = {
             let g = self.lock();
-            (g.day.clone(), g.last.clone(), g.next_us, g.last_error.clone())
+            let industries = self.industries.as_ref().map(|src| {
+                json!({
+                    "source": src.name(),
+                    "at": self.cfg.industries_at.format("%H:%M").to_string(),
+                    "days": self.cfg.industries_days,
+                    "read_on": g.industries_read.map(day_number),
+                    "codes": g.industries.as_ref().map(|i| i.len()),
+                    "last": g.industries_last.as_ref().map(|r| match r {
+                        Ok(report) => json!(report),
+                        Err(e) => json!({ "error": e }),
+                    }),
+                })
+            });
+            (
+                g.day.clone(),
+                g.last.clone(),
+                g.next_us,
+                g.last_error.clone(),
+                industries,
+            )
         };
         let b = self.breaker().clone();
         let breaker = match b.state() {
@@ -866,6 +1114,7 @@ impl InstrumentJob {
             "source": self.primary.name(),
             "fallback": self.fallback.as_ref().map(|f| f.name()),
             "exdiv": self.exdiv.as_ref().map(|e| e.name()),
+            "industries": industries,
             "keep_days": self.cfg.keep_days,
             "today": st.as_ref().map(|s| json!({
                 "trading_day": day_number(s.day),
@@ -998,6 +1247,76 @@ mod tests {
             ..cfg()
         };
         assert_eq!(next(&st, at(9, 30), &no_confirm), Next::Sleep(midnight()));
+    }
+
+    #[test]
+    fn the_industries_are_read_after_the_close_and_again_after_their_days() {
+        let st = DayState::new(d(), true);
+        let before = |days: i64| Some(d() - chrono::Duration::days(days));
+        assert_eq!(industries_due(&st, None, None, &cfg()), Some(at(16, 30)), "first run");
+        assert_eq!(industries_due(&st, before(6), None, &cfg()), None);
+        assert_eq!(industries_due(&st, before(7), None, &cfg()), Some(at(16, 30)));
+        assert_eq!(industries_due(&st, None, Some(d()), &cfg()), None, "once a day");
+        assert_eq!(industries_due(&st, None, before(1), &cfg()), Some(at(16, 30)));
+        assert_eq!(industries_due(&DayState::new(d(), false), None, None, &cfg()), None);
+    }
+
+    #[test]
+    fn a_row_takes_the_industry_known_for_its_code() {
+        let record = |symbol: &str, industry: Option<&str>| InstrumentRecord {
+            row: kunlun_common::instrument::InstrumentRow {
+                symbol: symbol.into(),
+                exchange: 1,
+                board: 1,
+                name: "x".into(),
+                status: 1,
+                flags: kunlun_common::instrument::Flags::NONE,
+                prev_close_m: None,
+                limit_up_m: None,
+                limit_down_m: None,
+                limit_source: 1,
+                limit_pct: None,
+                min_qty: 100,
+                qty_step: 100,
+                list_date: None,
+                total_shares: None,
+                float_shares: None,
+                industry: industry.map(str::to_string),
+            },
+            px_scale: 2,
+            source: "sina".into(),
+        };
+        let rows = || {
+            vec![
+                record("000001", None),
+                record("600000", Some("银行Ⅱ")),
+                record("600519", Some("白酒Ⅱ")),
+                record("688981", None),
+            ]
+        };
+        let known = BTreeMap::from([
+            ("000001".to_string(), "银行·股份制银行".to_string()),
+            ("600000".to_string(), "银行·股份制银行".to_string()),
+        ]);
+        let industries = |rows: &[InstrumentRecord]| -> Vec<Option<String>> {
+            rows.iter().map(|r| r.row.industry.clone()).collect()
+        };
+        let some = |s: &str| Some(s.to_string());
+        // A classification of its own counts first; the list's own stands in where it has none.
+        let mut with = rows();
+        assert_eq!(put_industries(&mut with, &known, true), 2);
+        assert_eq!(
+            industries(&with),
+            [some("银行·股份制银行"), some("银行·股份制银行"), some("白酒Ⅱ"), None]
+        );
+        assert_eq!(put_industries(&mut with, &known, true), 0, "nothing left to change");
+        // Without one, what an earlier version knew only fills what the list leaves out.
+        let mut without = rows();
+        assert_eq!(put_industries(&mut without, &known, false), 1);
+        assert_eq!(
+            industries(&without),
+            [some("银行·股份制银行"), some("银行Ⅱ"), some("白酒Ⅱ"), None]
+        );
     }
 
     #[test]

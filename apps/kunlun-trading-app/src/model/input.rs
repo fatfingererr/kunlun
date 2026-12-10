@@ -6,11 +6,11 @@
 //! market conventions such as price decimals and whole lots for buys are only hints, never
 //! blocking. The server assigns every ClOrdID, so no form asks for one.
 //!
-//! A-share quantities are typed in lots and sent in shares ([`super::lots`]); the quantity
-//! field follows the market of the symbol (the replace form: of the target order). When that
-//! market changes from A-shares to another recognised market or back, the quantity typed so far
-//! is cleared, since its unit changed; a symbol that is still being typed (not recognised yet)
-//! keeps it.
+//! A-share quantities are typed in lots and sent in shares ([`super::lots`]). The new order form's
+//! quantity belongs to the symbol it was typed for: once another symbol is recognised it is cleared,
+//! so that no quantity meant for one instrument is sent for the next; a symbol that is still being
+//! typed (not recognised yet) keeps it. The replace form's new quantity is cleared when the target
+//! order counts in the other unit.
 
 use std::str::FromStr;
 
@@ -169,8 +169,8 @@ pub struct OrderForm {
     pub price: String,
     /// Quantity text: lots for an A-share symbol, units otherwise
     pub qty: String,
-    /// Recognised market the quantity was typed for
-    pub qty_market: Option<Market>,
+    /// Recognised symbol the quantity was typed for
+    pub qty_symbol: Option<String>,
     /// The symbol field's suggestions from the instrument master are open: text was typed into the
     /// field and nothing was picked, left or escaped since
     pub suggesting: bool,
@@ -190,7 +190,7 @@ impl Default for OrderForm {
             tif: TimeInForce::Day,
             price: String::new(),
             qty: String::new(),
-            qty_market: None,
+            qty_symbol: None,
             suggesting: false,
             highlight: 0,
             list_hovered: false,
@@ -241,16 +241,20 @@ impl OrderForm {
         symbol_hint(&self.symbol).market() == Some(Market::CnA)
     }
 
-    /// Clears the quantity when the symbol's recognised market differs from the one it was
-    /// typed for (see the module documentation).
-    pub fn follow_unit(&mut self) {
-        let Some(market) = symbol_hint(&self.symbol).market() else {
+    /// Clears the quantity when the symbol recognised differs from the one it was typed for (see
+    /// the module documentation).
+    pub fn follow_symbol(&mut self) {
+        if symbol_hint(&self.symbol).market().is_none() {
             return;
-        };
-        if self.qty_market.is_some_and(|m| m != market) {
+        }
+        let symbol = self.symbol.trim();
+        if self.qty_symbol.as_deref() == Some(symbol) {
+            return;
+        }
+        if self.qty_symbol.is_some() {
             self.qty.clear();
         }
-        self.qty_market = Some(market);
+        self.qty_symbol = Some(symbol.to_string());
     }
 
     /// Parsed quantity in shares.
@@ -553,31 +557,35 @@ mod tests {
             Some(FieldError::Qty)
         );
 
-        // The quantity follows the recognised market: kept while the symbol is being typed,
-        // cleared when the market changes.
+        // The quantity belongs to the symbol recognised: kept while it is being typed, cleared when
+        // it is another one.
         let mut f = OrderForm {
             qty: "5".into(),
             ..OrderForm::default()
         };
         for typed in ["6", "6005", "600519"] {
             f.symbol = typed.into();
-            f.follow_unit();
+            f.follow_symbol();
             assert_eq!(f.qty, "5", "{typed}");
         }
-        assert_eq!(f.qty_market, Some(Market::CnA));
+        assert_eq!(f.qty_symbol.as_deref(), Some("600519"));
+        f.symbol = " 600519 ".into();
+        f.follow_symbol();
+        assert_eq!(f.qty, "5", "the same symbol");
         f.symbol = "000001".into();
-        f.follow_unit();
-        assert_eq!(f.qty, "5", "another A-share symbol keeps the lots");
+        f.follow_symbol();
+        assert_eq!(f.qty, "", "another symbol starts without a quantity");
+        f.qty = "3".into();
         f.symbol = "EURUSD".into();
-        f.follow_unit();
-        assert_eq!((f.qty.as_str(), f.qty_market), ("", Some(Market::Fx)));
+        f.follow_symbol();
+        assert_eq!((f.qty.as_str(), f.qty_symbol.as_deref()), ("", Some("EURUSD")));
+        // Typed back to the symbol it was: what is in between is no symbol.
         f.qty = "100000".into();
-        f.symbol = "60".into();
-        f.follow_unit();
+        f.symbol = "EURU".into();
+        f.follow_symbol();
+        f.symbol = "EURUSD".into();
+        f.follow_symbol();
         assert_eq!(f.qty, "100000");
-        f.symbol = "600519".into();
-        f.follow_unit();
-        assert_eq!(f.qty, "", "units of a currency are not lots");
     }
 
     #[test]

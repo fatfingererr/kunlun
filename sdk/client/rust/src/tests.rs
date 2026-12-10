@@ -2028,6 +2028,7 @@ fn master_items() -> Vec<kunlun_common::instrument::wire::InstrumentItem> {
             min_qty: 100,
             qty_step: 100,
             list_date: 19_991_110,
+            industry: (i == 0).then(|| "银行·股份制银行".to_string()),
         })
         .collect()
 }

@@ -1,4 +1,4 @@
-<!-- translation-of: README.md sha256:75f5a2c01f02 -->
+<!-- translation-of: README.md sha256:7b634db30d53 -->
 [English](README.md) | [简体中文](README.zh-CN.md) | **繁體中文**
 
 <a name="top"></a>
@@ -202,6 +202,7 @@ flowchart LR
 |---|---|---|
 | 昆侖交易終端 | 桌面交易 App（egui）：委託、部位、計畫、任務、含成交的 5 分鐘走勢圖、已簽章的線上更新 | [使用說明](apps/kunlun-trading-app/package/README.md)（英文） |
 | 昆侖經理人 | 桌面經理人 App（Tauri 與 React）：基金、經理人、帳戶、銀行、風控、任務、系統公告 | [使用說明](apps/kunlun-manager-app/package/README.md)（英文；[简体中文](apps/kunlun-manager-app/package/README.zh-CN.md)） |
+| 昆侖醬 | AI 交易夥伴（egui）：以交易 App 的走勢圖、委託表單與表格為底，加上一位會聊天、畫圖、在圖上講解，並用你接上的模型操作同一個帳戶的角色；從原始碼執行 | [README](apps/kunlun-chan/README.md)（英文） |
 | `kunlun-cli`、`kunlun-secret` | 命令列用戶端；密碼、憑證與更新簽章 | [docs/development.md](docs/development.md)（英文） |
 | SDK | `kunlun-client`（交易）、`kunlun-manager-client`（經理人） | [交易](sdk/client/rust/README.md)、[經理人](sdk/manager/rust/README.md)（英文；交易 SDK 另有 [简体中文](sdk/client/rust/README.zh-CN.md)） |
 
@@ -222,10 +223,11 @@ flowchart LR
 | `kunlun-order` | 交易主機 | 委託外殼：依市場分派到外匯與 A 股模擬撮合引擎，產生 FIX 4.4 回報；A 股委託立即成交（`instant`），或依 kunlun-quote 的 5 分鐘 K 線成交（`quote_bar`：觸價規則，按限價或更優的 K 線開盤價成交，數量不超過該 K 線的成交量） |
 | `kunlun-quote` | 交易主機 | 行情：依排程從錄製檔案（預設）或你設定的 HTTP 來源讀取訂閱方（order、position、gateway）宣告的商品的 A 股 5 分鐘 K 線，並把每根新的或有變化的 K 線推送給它們；維護 A 股交易日曆；在交易日 08:00 產生每日 A 股商品檔（名稱、狀態、昨收、漲跌停），09:20 確認；有自己的儲存（MySQL 資料庫 `kunlun_quote` 或 SQLite） |
 
-此外還有模擬撮合引擎函式庫（`kunlun-sim-core`，市場規則在 `kunlun-sim-fx` 與 `kunlun-sim-cna`，以及 A 股委託的 K 線撮合）、kunlun-data 與 kunlun-quote 共用的資料庫函式庫 `kunlun-db`、風控引擎函式庫 `kunlun-risk`（供 kunlun-account 使用，附日誌工具 `risk-wal`）、kunlun-system 資料庫的表結構 `kunlun-system-schema`、兩個桌面 App、兩個 Rust SDK 與兩個命令列工具：
+此外還有模擬撮合引擎函式庫（`kunlun-sim-core`，市場規則在 `kunlun-sim-fx` 與 `kunlun-sim-cna`，以及 A 股委託的 K 線撮合）、kunlun-data 與 kunlun-quote 共用的資料庫函式庫 `kunlun-db`、風控引擎函式庫 `kunlun-risk`（供 kunlun-account 使用，附日誌工具 `risk-wal`）、kunlun-system 資料庫的表結構 `kunlun-system-schema`、三個桌面 App、兩個 Rust SDK 與兩個命令列工具：
 
 - **昆侖交易終端**（`kunlun-trading-app`，egui）：委託、部位及其損益、含目標與當日風控額度的計畫、帳戶的任務、委託商品的 5 分鐘走勢圖與帳戶成交、來自商品檔的商品名稱、已簽章的線上更新。
 - **昆侖經理人**（`kunlun-manager-app`，Tauri 與 React）：基金、經理人、帳戶、銀行、調撥、帳本、損益、風控、任務、商品檔、系統公告；經由 gateway 連線 kunlun-system。
+- **昆侖醬**（`kunlun-chan`，egui）：以交易 App 的走勢圖、委託表單與表格組成的 AI 交易夥伴；模型可以是支援 Agent Client Protocol 的代理，或你自己的 OpenAI 相容 API。
 - **SDK**：`kunlun-client`（交易用戶端協定）與 `kunlun-manager-client`（經理人協定）。
 - **工具**：`kunlun-cli`（網際網路用戶端，包括 `kunlun-cli manager`）與 `kunlun-secret`（為 `.env` 產生密碼雜湊、資料庫密碼與 ClOrdID 金鑰，gateway 的私有 CA 與 TLS 憑證，更新簽章）。
 
@@ -241,7 +243,8 @@ services/               gateway, dispatch, account, order, reply, system, data, 
 libs/                   simulated matching engines (kunlun-sim-core, kunlun-sim-fx, kunlun-sim-cna), database
                         library (kunlun-db), risk engine (kunlun-risk), kunlun-system's database schema
                         (kunlun-system-schema)
-apps/                   kunlun-trading-app (desktop trading App), kunlun-manager-app (desktop manager App)
+apps/                   kunlun-trading-app (desktop trading App), kunlun-manager-app (desktop manager App),
+                        kunlun-chan (AI trading partner)
 tools/                  kunlun-cli (command-line client), kunlun-secret (secrets, certificates, signing keys)
 sdk/                    kunlun-client (trading SDK), kunlun-manager-client (manager SDK)
 tests/e2e/              kunlun-e2e: end-to-end tests that start the real service binaries
@@ -303,10 +306,11 @@ docker-compose.dev.yml  three-machine simulation
 | [docs/protocols/internal.md](docs/protocols/internal.md) | 內部協定 K2、K4–K19、K22–K28、K30、K31 |
 | [services/system/PROTOCOL.md](services/system/PROTOCOL.md) | kunlun-system：號段、控制、每日發佈、啟動器、緊急通道、管理介面 |
 | [docs/error-codes.md](docs/error-codes.md) | 拒絕碼與錯誤目錄 |
-| [docs/glossary.md](docs/glossary.md) | 術語表，含兩個 App 的中文用語 |
+| [docs/glossary.md](docs/glossary.md) | 術語表，含各 App 的中文用語 |
 | [configs/README.md](configs/README.md) | 設定檔案與查找規則 |
 | [apps/kunlun-trading-app/package/README.md](apps/kunlun-trading-app/package/README.md) | 昆侖交易終端使用說明（簡體中文版籌備中） |
 | [apps/kunlun-manager-app/package/README.md](apps/kunlun-manager-app/package/README.md) | 昆侖經理人使用說明（[简体中文](apps/kunlun-manager-app/package/README.zh-CN.md)） |
+| [apps/kunlun-chan/README.md](apps/kunlun-chan/README.md) | 昆侖醬：執行方式、接上模型、檔案與原始碼結構 |
 | [sdk/client/rust/README.md](sdk/client/rust/README.md) | 交易用戶端 SDK `kunlun-client`（[简体中文](sdk/client/rust/README.zh-CN.md)，部分翻譯） |
 | [sdk/manager/rust/README.md](sdk/manager/rust/README.md) | 經理人 SDK `kunlun-manager-client` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 建置、測試、提交與簽署規則、翻譯（[简体中文](CONTRIBUTING.zh-CN.md)） |

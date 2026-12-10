@@ -9,7 +9,7 @@
 //!
 //! # Kept on this computer
 //!
-//! The codes and names of every complete master read are also saved, for the next run
+//! The codes, names and industries of every complete master read are also saved, for the next run
 //! ([`super::instrument_store`]). The first login of a run, and a login to another server, start
 //! with them ([`InstrumentBook::from_saved`]), so names show and the code field's search works
 //! during the seconds until the server's master is read, or while it cannot be read. What is
@@ -26,6 +26,12 @@
 //!
 //! The server's master takes its place once read; a failed reading keeps it; `4004` forgets it
 //! with everything else.
+//!
+//! # Industries
+//!
+//! Each row names the industry of its share, which the finder sorts by ([`super::instrument_finder`]).
+//! A row that names none (a server that does not send them, a share the server has not classified
+//! yet) keeps the one the master held before had for its code, also one kept on this computer.
 //!
 //! # Reading
 //!
@@ -61,7 +67,8 @@
 //! [`InstrumentBook::search`] finds what the new order form's code field suggests: digits match
 //! code prefixes; text with a character outside ASCII matches inside names (spaces ignored,
 //! full-width letters and digits as their ASCII ones, upper and lower case alike), names that start
-//! with the text first. At most [`MAX_SUGGESTIONS`], each group in code order. Other ASCII text (an
+//! with the text first. At most [`MAX_SUGGESTIONS`], each group in code order, and before them the
+//! matches the caller prefers ([`InstrumentBook::search_preferring`]). Other ASCII text (an
 //! FX pair, say) suggests nothing; names are not searched by pinyin.
 
 use kunlun_client::{
@@ -167,8 +174,14 @@ impl InstrumentBook {
         book
     }
 
-    /// Holds `set`, with the names the search compares.
-    fn hold(&mut self, set: InstrumentSet) {
+    /// Holds `set`, with the names the search compares; its rows without an industry take the one of
+    /// the master held before.
+    fn hold(&mut self, mut set: InstrumentSet) {
+        if let Some(before) = &self.set {
+            for row in set.items.iter_mut().filter(|r| r.industry.is_none()) {
+                row.industry = before.get(&row.symbol).and_then(|r| r.industry.clone());
+            }
+        }
         self.keys = set.items.iter().map(|r| search_key(&r.name)).collect();
         self.set = Some(set);
     }
@@ -264,6 +277,11 @@ impl InstrumentBook {
 
     /// The instruments the code field suggests for `query` (see the module documentation).
     pub fn search(&self, query: &str) -> Vec<&InstrumentItem> {
+        self.search_preferring(query, &|_| false)
+    }
+
+    /// [`InstrumentBook::search`] with the matches whose code is `preferred` before the others.
+    pub fn search_preferring(&self, query: &str, preferred: &dyn Fn(&str) -> bool) -> Vec<&InstrumentItem> {
         let Some(set) = &self.set else {
             return Vec::new();
         };
@@ -271,36 +289,38 @@ impl InstrumentBook {
         if q.is_empty() {
             return Vec::new();
         }
+        // The matches by rank: preferred, then those that start with the text, then the rest.
+        let mut ranks: [Vec<&InstrumentItem>; 3] = Default::default();
+        let mut take = |rank: usize, item| {
+            if ranks[rank].len() < MAX_SUGGESTIONS {
+                ranks[rank].push(item);
+            }
+        };
         if q.bytes().all(|b| b.is_ascii_digit()) {
             // The rows are in code order: the codes with the prefix follow each other.
             let start = set.items.partition_point(|r| r.symbol.as_str() < q);
-            return set.items[start..]
-                .iter()
-                .take_while(|r| r.symbol.starts_with(q))
-                .take(MAX_SUGGESTIONS)
-                .collect();
-        }
-        if q.is_ascii() {
-            return Vec::new();
-        }
-        let key = search_key(q);
-        if key.is_empty() {
-            return Vec::new();
-        }
-        let (mut first, mut inside) = (Vec::new(), Vec::new());
-        for (item, name) in set.items.iter().zip(&self.keys) {
-            if name.starts_with(&key) {
-                first.push(item);
-                if first.len() == MAX_SUGGESTIONS {
-                    break;
-                }
-            } else if inside.len() < MAX_SUGGESTIONS && name.contains(&key) {
-                inside.push(item);
+            for item in set.items[start..].iter().take_while(|r| r.symbol.starts_with(q)) {
+                take(usize::from(!preferred(&item.symbol)), item);
+            }
+        } else {
+            let key = search_key(q);
+            if q.is_ascii() || key.is_empty() {
+                return Vec::new();
+            }
+            for (item, name) in set.items.iter().zip(&self.keys).filter(|(_, n)| n.contains(&key)) {
+                let rank = if preferred(&item.symbol) {
+                    0
+                } else if name.starts_with(&key) {
+                    1
+                } else {
+                    2
+                };
+                take(rank, item);
             }
         }
-        first.extend(inside);
-        first.truncate(MAX_SUGGESTIONS);
-        first
+        let mut found = ranks.concat();
+        found.truncate(MAX_SUGGESTIONS);
+        found
     }
 
     /// Takes a reading's `result` on `today` (`YYYYMMDD`, Shanghai) and says what the schedule does
@@ -594,6 +614,7 @@ pub(crate) mod tests {
             min_qty: 100,
             qty_step: 100,
             list_date: 20_010_827,
+            industry: None,
         }
     }
 
@@ -629,6 +650,45 @@ pub(crate) mod tests {
             next_for(latest.1)
         );
         b
+    }
+
+    /// `items` with the industries of four of them: two banks of two industries, a distillery, and
+    /// a battery maker whose industry is in no group.
+    pub(crate) fn classified(mut items: Vec<InstrumentItem>) -> Vec<InstrumentItem> {
+        for item in &mut items {
+            item.industry = match item.symbol.as_str() {
+                "600519" => Some("食品饮料·白酒".into()),
+                "000001" => Some("银行·国有大型银行".into()),
+                "600000" => Some("银行·股份制银行".into()),
+                "300750" => Some("电池".into()),
+                _ => None,
+            };
+        }
+        items
+    }
+
+    #[test]
+    fn a_row_without_an_industry_keeps_the_one_held_before() {
+        let latest = (DAY, DayStatus::Ready);
+        let mut b = book(DAY, 1, latest, classified(items()));
+        let of = |b: &InstrumentBook, code: &str| b.set().unwrap().get(code).unwrap().industry.clone();
+        let mut next = items();
+        next.iter_mut()
+            .filter(|i| i.symbol == "600000")
+            .for_each(|i| i.industry = Some("银行·城商行".into()));
+        let mut set = InstrumentSet::from_items(Market::CnA, DAY, 2, next);
+        (set.latest_day, set.latest_status) = (latest.0, Some(latest.1));
+        b.apply(
+            Ok(InstrumentFetch {
+                head: head(DAY, 2, latest),
+                set: Some(set),
+            }),
+            DAY,
+        );
+        assert_eq!(b.held(), Some((DAY, 2)));
+        assert_eq!(of(&b, "600519").as_deref(), Some("食品饮料·白酒"), "kept");
+        assert_eq!(of(&b, "600000").as_deref(), Some("银行·城商行"), "the row's own");
+        assert_eq!(of(&b, "688981"), None, "never known");
     }
 
     fn next_for(status: DayStatus) -> Next {
@@ -995,6 +1055,11 @@ pub(crate) mod tests {
         assert!(b.search("EUR").is_empty() && b.search("").is_empty() && b.search("  ").is_empty());
         assert!(InstrumentBook::default().search("600").is_empty());
         assert!(b.search("拼音").is_empty());
+        // What the caller prefers comes first, among what matches only.
+        let mine = |code: &str| ["600519", "000001", "300750"].contains(&code);
+        assert_eq!(codes(&b.search_preferring("60", &mine)), ["600519", "600000", "600001"]);
+        assert_eq!(codes(&b.search_preferring("浦发", &mine)), ["600000"]);
+        assert_eq!(codes(&b.search_preferring("银行", &mine)), ["000001", "600000"]);
     }
 
     #[test]

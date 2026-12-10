@@ -29,7 +29,7 @@ configs/
     ├── position/quote_watchlist.toml  symbols always on position's quote list
     ├── quote/quote.toml        market data (order host): listener, subscriber allowlist, store, A-share fetch schedule, the file source, trading calendar (imported, not crawled), admin queries, daily instrument master from recorded lists ([markets.cna.instruments])
     ├── quote/bars_fixture/     recorded 5-minute bars of the file source ({symbol}.json)
-    ├── quote/instruments_fixture/  recorded instrument lists of the file sources (clist_{board}.json, exdiv_{YYYYMMDD}.json)
+    ├── quote/instruments_fixture/  recorded instrument lists of the file sources (clist_{board}.json, exdiv_{YYYYMMDD}.json, industries.json)
     ├── quote/cna_holidays.txt  A-share exchange holidays, shared by quote, order, and account's off-hours queue: imported once per year by quote's trading calendar, the fallback for the years the calendar does not cover
     └── system/system.toml
 ```

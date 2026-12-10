@@ -1298,7 +1298,7 @@ transaction). Two kinds read it; the gateway sends `cna_instruments` over K23, k
   "rows": [ { "symbol": "000001", "exchange": 2, "board": 3, "name": "平安银行", "status": 1, "flags": 0,
               "prev_close_m": 1171, "limit_up_m": 1288, "limit_down_m": 1054, "limit_source": 2, "limit_pct": 10,
               "min_qty": 100, "qty_step": 100, "list_date": 19910403, "total_shares": 19405918198,
-              "float_shares": 19405684991, "industry": "银行Ⅱ" } ],
+              "float_shares": 19405684991, "industry": "银行·股份制银行" } ],
   "next_cursor": "000001", "has_more": true }
 ```
 
@@ -1308,7 +1308,7 @@ transaction). Two kinds read it; the gateway sends `cna_instruments` over K23, k
 | `latest_day`, `latest_status` | The newest header of the market (kunlun-quote writes it at the day start: `pending` or `non_trading`), on every answer including `not_found`, so a client can tell whether today's master is ready |
 | `days` | The newest 31 headers, newest first: status, revision, phase, rows, rows per board, digest of the rows, source, rows with computed limits, differences from the replaced revision, names outside GB2312, attempts, the last error, times |
 | `trading_day`, `rev`, `phase`, `total`, `px_scale`, `published_us` | The head of the day the rows belong to (with `changed`, the current revision; no rows) |
-| `rows` | Ascending code; prices are mantissas at `px_scale` (2), `null` without a value; `total_shares`, `float_shares` and `industry` are not on the client wire |
+| `rows` | Ascending code; prices are mantissas at `px_scale` (2), `null` without a value; `total_shares` and `float_shares` are not on the client wire |
 | `next_cursor`, `has_more` | Code of the page's last row (the query's cursor when empty); whether more rows of the revision follow |
 | `detail` | Why the result is not `ok` (omitted when empty) |
 

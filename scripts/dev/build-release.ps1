@@ -125,7 +125,7 @@ else {
     if ([string]::IsNullOrEmpty($Target)) { $Target = $hostTriple }
     $targetDir = $env:CARGO_TARGET_DIR
     if ([string]::IsNullOrEmpty($targetDir)) { $targetDir = Join-Path $RepoRoot 'target' }
-    $cargoArgs = @('build', '--release', '--locked', '--workspace', '--bins', '--exclude', 'kunlun-trading-app')
+    $cargoArgs = @('build', '--release', '--locked', '--workspace', '--bins', '--exclude', 'kunlun-trading-app', '--exclude', 'kunlun-chan')
     if ($Target -ne $hostTriple) {
         $cargoArgs += @('--target', $Target)
         $StageBin = Join-Path $targetDir (Join-Path $Target 'release')

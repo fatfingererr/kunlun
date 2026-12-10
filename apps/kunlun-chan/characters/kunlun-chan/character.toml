@@ -1,0 +1,112 @@
+# The data of the character pack. Every key is optional: a key that is missing keeps the value
+# built into the program, and a file that cannot be read gives the built-in values as a whole.
+
+id = "kunlun-chan"
+display_name = "昆仑酱"
+
+# kind "loop" plays round and round; "once" plays one time, then fades back to the base clip.
+# file is the name below clips/: <file>@1x.webp and <file>@2x.webp.
+[clips.idle_calm]
+kind = "loop"
+file = "idle_calm"
+
+[clips.idle_tense]
+kind = "loop"
+file = "idle_tense"
+
+[clips.thinking]
+kind = "loop"
+file = "thinking"
+
+[clips.talking]
+kind = "loop"
+file = "talking"
+
+[clips.frustrated]
+kind = "loop"
+file = "frustrated"
+
+[clips.happy]
+kind = "once"
+file = "happy"
+
+[clips.excited]
+kind = "once"
+file = "excited"
+
+[clips.sad]
+kind = "once"
+file = "sad"
+
+[clips.surprised]
+kind = "once"
+file = "surprised"
+
+[playback]
+fade_ms = 200            # cross-fade between two clips
+tolerance_ms = 4         # timer jitter a frame boundary tolerates
+resident_1x = 9          # clips kept decoded at 1x, idle_calm and the one playing not counted
+resident_2x = 2          # the same at 2x
+scale_2x_from_ppp = 1.5  # the 2x files are used from this pixels_per_point
+
+# What an event adds to the parameters (0 to 100 each).
+[deltas.profit_exit]     # a trade she decided closed in profit: confidence per R up to r_cap
+confidence_per_r = 3.0
+r_cap = 3.0
+calm = 2.0
+
+[deltas.stop_out]        # a lot of hers closed at a loss; calm drops again for each loss in a row beyond the first
+confidence = -4.0
+calm = -5.0
+calm_per_extra_loss = -2.0
+
+[deltas.player_followed_and_won]        # the player followed within three bars and won
+trust = 4.0
+confidence = 1.0
+
+[deltas.player_ignored_warning_and_lost]
+trust = -3.0
+calm = -2.0
+
+[deltas.player_took_advice]
+trust = 2.0
+
+[deltas.player_chased_and_lost]
+trust = -2.0
+calm = -1.0
+
+[deltas.order_cancelled_by_other]       # the player or another terminal cancelled her order
+trust = -1.0
+calm = -2.0
+
+[deltas.position_sold_by_other]         # the position she just opened was sold by someone else
+trust = -2.0
+calm = -3.0
+
+[deltas.watch_paid_off]                 # a symbol she put on the watch list paid off within 5 trading days
+confidence = 2.0
+
+[deltas.order_rejected]                 # the server rejected her order
+confidence = -1.0
+calm = -1.0
+
+[deltas.gap_or_breakout]                # a gap or a breakout on volume; the drop is given back later
+calm = -3.0
+recover_minutes = 30
+
+# With every 5-minute bar each parameter moves this share of the way to its resting value.
+[drift]
+trust_to = 50.0
+trust_rate = 0.005
+confidence_to = 50.0
+confidence_rate = 0.005
+calm_to = 60.0
+calm_rate = 0.01
+
+[day_start]
+calm_bonus = 10.0        # calm added at the open of a trading day
+
+[emotion]
+frustrated_below = 30.0       # calm below this shows the frustrated clip
+tense_loss_r = 1.0            # a holding floating below minus this many R is tense
+tense_stop_fraction = 0.3333  # or within this fraction of its risk above the reference level

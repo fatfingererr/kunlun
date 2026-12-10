@@ -1,4 +1,4 @@
-<!-- translation-of: CONTRIBUTING.md sha256:d25a7cc9d9a6 -->
+<!-- translation-of: CONTRIBUTING.md sha256:6725f3f67442 -->
 [English](CONTRIBUTING.md) | **简体中文**
 
 # 参与贡献
@@ -78,7 +78,7 @@ cargo test -p kunlun-data --test mysql -- --include-ignored
 提交遵循 [Conventional Commits](https://www.conventionalcommits.org/)：`type(scope): subject`。
 
 - **类型**：`feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`style`，以及用于版本提交的 `release`。不兼容的变更在 scope 后加 `!`，并加上 `BREAKING CHANGE:` 脚注。
-- **范围**（scope）指仓库的某个部分：服务（`gateway`、`dispatch`、`account`、`order`、`reply`、`system`、`data`、`position`、`quote`）、库（`common`、`risk`、`sim-core`、`db`）、工具或 App（`cli`、`secret`、`trading-app`、`manager-app`）、`sdk`、`e2e`、`configs`、`scripts`、`docs`、`deps`。
+- **范围**（scope）指仓库的某个部分：服务（`gateway`、`dispatch`、`account`、`order`、`reply`、`system`、`data`、`position`、`quote`）、库（`common`、`risk`、`sim-core`、`db`）、工具或 App（`cli`、`secret`、`trading-app`、`manager-app`、`chan`）、`sdk`、`e2e`、`configs`、`scripts`、`docs`、`deps`。
 - **主题**：英文祈使句、小写开头、结尾不加句号，长度约 72 个字符以内，例如 `fix(quote): keep the breaker open after a 429 answer`。正文说明为什么需要这项变更。
 
 ## 开发者原创证明（DCO）

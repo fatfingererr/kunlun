@@ -11,7 +11,8 @@
 //!     kunlun-system;
 //! (2) at 09:20 the confirmation publishes revision 2 with the source's values: the logged-in
 //!     connection gets the notice, a page held to revision 1 is answered `changed`, a day without
-//!     a version `not_found`, and both clients read the new values;
+//!     a version `not_found`, and both clients read the new values; at 16:30 revision 3 brings the
+//!     industries of their own source (`industries = "file"`), which the later days keep;
 //! (3) the next trading days' versions leave the newest three ready days and delete the older
 //!     one;
 //! (4) with `[instruments]` off the gateway rejects the client's request with 4004 and declares no
@@ -405,6 +406,27 @@ async fn the_instrument_master_flows_from_quote_to_both_clients() {
             "{days:?}"
         );
 
+        // 16:30: the industries, read from their own source, as the day's next revision; until then a
+        // row has the one its list names.
+        ensure!(moutai.industry.as_deref() == Some("酿酒行业"), "{moutai:?}");
+        let from = trader.events().len();
+        cluster.set_instruments_clock("2026-11-12T16:30:00+08:00")?;
+        let notice = wait_notice(&trader, from, DAY, 3).await?;
+        ensure!(notice.phase == InstrumentPhase::Confirmed, "{notice:?}");
+        let (set, _) = read_all(&sdk, DAY, 3).await?;
+        let industry = |code: &str| set.get(code).and_then(|r| r.industry.clone());
+        ensure!(
+            industry("600519").as_deref() == Some("食品饮料·白酒")
+                && industry("000001").as_deref() == Some("银行·股份制银行")
+                && set.items.iter().all(|r| r.industry.is_some()),
+            "{set:?}"
+        );
+        ensure!(
+            set.get("600519")
+                .is_some_and(|r| (r.prev_close_m, r.limit_up_m) == (moutai.prev_close_m, moutai.limit_up_m)),
+            "everything else as it was"
+        );
+
         // (3) The next trading days: each version is announced, and the newest three ready days
         // stay.
         for (at, day) in [
@@ -434,10 +456,13 @@ async fn the_instrument_master_flows_from_quote_to_both_clients() {
             "{old:?}"
         );
         let (set, _) = read_all(&sdk, 20261117, 1).await?;
-        ensure!(set.len() == ROWS, "{set:?}");
+        ensure!(
+            set.len() == ROWS && set.get("600519").and_then(|r| r.industry.as_deref()) == Some("食品饮料·白酒"),
+            "the industries stay in every later version: {set:?}"
+        );
         let seen: Vec<(u32, u32)> = notices(&trader, 0).iter().map(|h| (h.trading_day, h.rev)).collect();
         ensure!(
-            seen == [(DAY, 2), (20261113, 1), (20261116, 1), (20261117, 1)],
+            seen == [(DAY, 2), (DAY, 3), (20261113, 1), (20261116, 1), (20261117, 1)],
             "one notice per version since the login: {seen:?}"
         );
         manager.close().await;
@@ -486,6 +511,7 @@ fn the_documented_instrument_frames_match_the_encoders() {
         min_qty: 100,
         qty_step: 100,
         list_date: 19910403,
+        industry: Some("银行·股份制银行".into()),
     };
     let response = Downstream::InstrumentsResponse(InstrumentsResponse {
         request_id: 7,
@@ -504,13 +530,13 @@ fn the_documented_instrument_frames_match_the_encoders() {
         has_more: true,
     });
     let page = concat!(
-        "0000006da40000000700020135",
+        "00000085a40000000700020135",
         "28f80000000202000014be013528f8020006600a1c3d900002",
-        "0001003f063030303030310203010000020a0ce5b9b3e5ae89e993b6e8a18c",
+        "00010057063030303030310203010000020a0ce5b9b3e5ae89e993b6e8a18c",
         "0000000000000493000000000000050800000000000004",
         "1e000000640000006401",
-        "2fcf03063030303030",
-        "3101"
+        "2fcf0317e993b6e8a18cc2b7e882a1e4bbbde588b6e993b6e8a18c",
+        "0630303030303101"
     );
     assert_eq!(hex::encode(response.to_frame().expect("encode")), page);
 }

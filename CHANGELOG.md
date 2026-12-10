@@ -7,6 +7,28 @@ repository: the services, the SDKs, the tools and both desktop Apps.
 
 ## [Unreleased]
 
+### Added
+
+- Kunlun-chan (昆仑酱), a third desktop App (`apps/kunlun-chan`): an AI trading partner built from the trading App's
+  chart, order forms and tables. She chats, watches the symbols you hold and follow, trades the account in rounds by the
+  rules of her persona, draws on the chart and explains her replies there one sentence at a time. The model is an agent
+  of the Agent Client Protocol or an OpenAI-compatible API. It is run from source (`run-client -Chan`) and is in no
+  release package; the character's art is not in the repository.
+- Trading App: the symbol field lists matching instruments in a drop-down, `查询` opens a window to find one by code,
+  name, board or industry, and arrows beside a price move it by a step kept for each market.
+- `kunlun-trading-app` is a library as well as an executable, so that another App can be built from its parts.
+- The instrument master carries the industry of every share to the clients: each row of `InstrumentsResponse` (`0xA4`)
+  ends with `industry`, which earlier clients skip. kunlun-quote reads the industries from a source of their own
+  (`[markets.cna.instruments] industries`, off by default; `industries_at`, `industries_days`), puts them into the
+  newest ready day and carries them into every later version. They can be read by hand with
+  `POST /admin/instruments/industries` or `kunlun-quote instruments industries`.
+
+### Changed
+
+- Trading App: the quantity is cleared whenever another symbol is recognised in the order form, and the percentage
+  buttons also stand under the new quantity of the Replace Order panel for A-share orders.
+- `kunlun-cli manager` prints the fields of an object in the order of their names in every build.
+
 ## [0.2.2] - 2026-12-04
 
 ### Added

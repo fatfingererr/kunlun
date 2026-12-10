@@ -546,7 +546,9 @@ if let Event::MarketNotice(n) = &event {
   held to the first page's revision. A page answered `changed` (a new revision meanwhile), or a
   reading whose row count differs from the revision's `total`, starts again from the first page
   once; `rate_limited` pages are asked for again after 500 ms. `end` says why the reading stopped
-  (`Complete`, `Failed`, `Cancelled`, `PageLimit`); use the set only when `is_complete()`.
+  (`Complete`, `Failed`, `Cancelled`, `PageLimit`); use the set only when `is_complete()`. A row's
+  `industry` is `None` while the server does not know it, and from a server that does not send
+  industries.
 - Every way of not getting rows is an `InstrumentsResult`: `ok`, `unavailable` (the server has no
   readable master), `not_found` (no ready day matches; `latest_*` still say how the newest day
   stands), `changed`, `invalid`, `rate_limited`. A request the gateway rejects ends at once as

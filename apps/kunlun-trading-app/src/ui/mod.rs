@@ -13,10 +13,12 @@ pub mod about;
 pub mod amend_form;
 pub mod announce_banner;
 pub mod chart;
+pub mod chart_objects;
 pub mod columns;
 pub mod export;
 pub mod funds;
 pub mod install;
+pub mod instrument_finder;
 pub mod log_view;
 pub mod login;
 pub mod logo;
@@ -26,6 +28,7 @@ pub mod order_summary;
 pub mod orders;
 pub mod plan;
 pub mod positions;
+pub mod price_field;
 pub mod reports;
 pub mod screenshot;
 pub mod side_tabs;
@@ -37,13 +40,34 @@ pub mod trade_ticket;
 
 use std::path::Path;
 
-use egui::{Align, InnerResponse, Layout, RichText, TextWrapMode, Ui};
+use egui::{Align, Color32, InnerResponse, Layout, RichText, TextStyle, TextWrapMode, Ui};
 use kunlun_client::{ClientError, Describe, Lang, Price, RejectCode, Side};
 
 use crate::app::Feedback;
 use crate::i18n::Texts;
 use crate::model::input::FieldError;
+use crate::model::row_marks::RowMark;
 use crate::theme;
+
+/// Draws the mark a host asked for beside a symbol: its glyph, small, in its colour, with its text
+/// on hover.
+pub(crate) fn row_mark(ui: &mut Ui, mark: &RowMark) {
+    let [r, g, b] = mark.rgb;
+    ui.label(RichText::new(mark.glyph).color(Color32::from_rgb(r, g, b)).small())
+        .on_hover_text(&mark.hover);
+}
+
+/// What a text field leaves above and below its text, together.
+const FIELD_MARGIN: f32 = 4.0;
+
+/// Draws `add` from the right to the left over the width left, in a row as high as a text field, so
+/// that buttons beside a field stand at its middle.
+pub(crate) fn field_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let height = ui.text_style_height(&TextStyle::Body) + FIELD_MARGIN;
+    let size = egui::vec2(ui.available_width(), height.max(ui.spacing().interact_size.y));
+    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), add)
+        .inner
+}
 
 /// Draws `add` right-aligned in the current cell of a grid, within the column's width (that of
 /// its widest cell).

@@ -153,6 +153,9 @@ max_change_pct = 5
 suspended_codes = []
 rolled_cleared_pct = 90
 files_dir = "instruments_fixture"
+industries = "file"
+industries_at = "16:30"
+industries_days = 7
 
 [markets.cna.instruments.limits]
 sse_main = 10

@@ -21,9 +21,10 @@
 #
 # Usage: scripts/dev/start-all.sh [options]
 #   --release            Use release binaries (default: debug)
-#   --build              Run cargo build --workspace --bins --exclude kunlun-trading-app before startup,
-#                        with --features $KUNLUN_CARGO_FEATURES when it is set (comma- or
-#                        space-separated, e.g. kunlun-quote/cn-vendor-sources)
+#   --build              Run cargo build --workspace --bins without the desktop Apps (--exclude
+#                        kunlun-trading-app --exclude kunlun-chan) before startup, with --features
+#                        $KUNLUN_CARGO_FEATURES when it is set (comma- or space-separated, e.g.
+#                        kunlun-quote/cn-vendor-sources)
 #   --target-dir <dir>   Cargo target directory (default: $CARGO_TARGET_DIR, or ./target when unset)
 #   --config-dir <dir>   Configuration directory (default: $KUNLUN_CONFIG_DIR, else configs/dev)
 #   --log-dir <dir>      Log directory (default: logs)
@@ -108,7 +109,7 @@ fi
 export KUNLUN_CONFIG_DIR="$CONFIG_DIR"
 
 if [ "$DO_BUILD" -eq 1 ]; then
-    build_args=(build --workspace --bins --exclude kunlun-trading-app)
+    build_args=(build --workspace --bins --exclude kunlun-trading-app --exclude kunlun-chan)
     [ "$PROFILE" = "release" ] && build_args+=(--release)
     features="$(printf '%s' "${KUNLUN_CARGO_FEATURES:-}" | tr ' ' ',' | tr -s ',' | sed 's/^,//; s/,$//')"
     [ -n "$features" ] && build_args+=(--features "$features")

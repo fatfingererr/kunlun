@@ -62,7 +62,7 @@ traffic must use the appropriate network address, so these overrides leave `conf
 | | `[quote] instruments`, `[markets.cna] holidays_file` | the dev files, `../../dev/...` |
 | | `[listener] allowed_peers` | `["127.0.0.1", "203.0.113.20", "203.0.113.10"]` (position, account, and system on the Middle Office host, the gateway on the Gateway host) |
 | | `[calendar] crawl` | `false`: the Trading Platform host has no internet access, so the trading calendar imports the dev holiday file and serves it without fetching; a year is added with `POST /admin/calendar/import` |
-| | `[markets.cna.instruments]` | `enabled = false`; switched on it reads the recorded lists in `quote/instruments_fixture/` (`source = "file"`, `fallback = "none"`, `exdiv = "file"`, `min_rows = 10` for their 16 shares), because the Trading Platform host has no internet access |
+| | `[markets.cna.instruments]` | `enabled = false`; switched on it reads the recorded lists in `quote/instruments_fixture/` (`source = "file"`, `fallback = "none"`, `exdiv = "file"`, `industries = "file"`, `min_rows = 10` for their 16 shares), because the Trading Platform host has no internet access |
 
 Otherwise `data/data.toml` is the dev file without comments: data, account, and dispatch share the `kunlun-b`
 container, so they reach the listener (`0.0.0.0:9110`) on loopback, and account and dispatch report to it with

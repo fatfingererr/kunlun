@@ -1256,6 +1256,12 @@ curl -s http://127.0.0.1:9131/metrics | grep -E 'kunlun_quote_instrument_'
   on the Trading Platform host's admin port, or `kunlun-quote instruments fetch [--phase confirm] [--force]`; it answers once the version
   is published (phase `manual`) and the gateway tells its clients. `force` fetches on a day that does not trade. The
   manager-app has no fetch button: its `重新读取` only reads again.
+- **The industries** of the shares (the trading App's `查询` finds shares by them) come from a source of their own:
+  `industries = "sina"` with `node_url` and `tree_url` of `[markets.cna.instruments.sina]`, read at 16:30 on the first
+  trading day after a start and then every 7 days; `"none"` (the default) leaves them to the list, and Sina's list has
+  none. To have them at once: `POST /admin/instruments/industries`, or `kunlun-quote instruments industries` (some 170
+  requests, three to five minutes); the newest ready day gets its next revision and the gateway tells its clients. An
+  App before this release skips the field; an App against an older gateway keeps the industries it has.
 - **A failed day.** Every attempt failed until 15:00 (`quote.instruments: gave_up`, `last_error` on the day): clients
   keep the newest ready day and hide its previous close and limits; fetch by hand once the source answers.
 - **The sources block.** Three failed pages or a blocking status (`403`, `429`, `456`) open the primary's breaker and

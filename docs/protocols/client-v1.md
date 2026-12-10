@@ -1178,7 +1178,7 @@ Each `row` starts with its own length, so a reader skips fields a later version 
 
 | Offset    | Length | Type   | Field          | Description                                                                                                   |
 |-----------|--------|--------|----------------|---------------------------------------------------------------------------------------------------------------|
-| 0         | 2      | `u16`  | `row_len`      | Bytes of the row after this field (`45 + S + M` in this version)                                              |
+| 0         | 2      | `u16`  | `row_len`      | Bytes of the row after this field (`46 + S + M + I` in this version)                                          |
 | 2         | 1      | `u8`   | `symbol_len` (S) |                                                                                                             |
 | 3         | S      | ASCII  | `symbol`       | Code, for example `600519`                                                                                    |
 | 3+S       | 1      | `u8`   | `exchange`     | `1` SSE, `2` SZSE, `3` BSE                                                                                    |
@@ -1195,6 +1195,8 @@ Each `row` starts with its own length, so a reader skips fields a later version 
 | 35+S+M    | 4      | `u32`  | `min_qty`      | Smallest order quantity (shares)                                                                              |
 | 39+S+M    | 4      | `u32`  | `qty_step`     | Quantity step above `min_qty`                                                                                 |
 | 43+S+M    | 4      | `u32`  | `list_date`    | `YYYYMMDD`; `0` when unknown                                                                                  |
+| 47+S+M    | 1      | `u8`   | `industry_len` (I) | Bytes of the industry; a row of an older gateway ends before this field (no industry)                     |
+| 48+S+M    | I      | UTF-8  | `industry`     | Industry, at most 32 characters, as the source classifies it: two levels joined by `·` (`有色金属·工业金属`) or one name; empty when unknown |
 
 | `result` | Name           | Meaning                                                                                                                                   |
 |----------|----------------|-------------------------------------------------------------------------------------------------------------------------------------------|
@@ -2485,20 +2487,21 @@ The answer's first page with one row: `result = 0`, day 2026-11-12, `rev = 2`, `
 follow:
 
 ```text
-00 00 00 6D A4 00 00 00 07 00 02 01 35 28 F8 00
+00 00 00 85 A4 00 00 00 07 00 02 01 35 28 F8 00
 00 00 02 02 00 00 14 BE 01 35 28 F8 02 00 06 60
-0A 1C 3D 90 00 02 00 01 00 3F 06 30 30 30 30 30
+0A 1C 3D 90 00 02 00 01 00 57 06 30 30 30 30 30
 31 02 03 01 00 00 02 0A 0C E5 B9 B3 E5 AE 89 E9
 93 B6 E8 A1 8C 00 00 00 00 00 00 04 93 00 00 00
 00 00 00 05 08 00 00 00 00 00 00 04 1E 00 00 00
-64 00 00 00 64 01 2F CF 03 06 30 30 30 30 30 31
-01
+64 00 00 00 64 01 2F CF 03 17 E9 93 B6 E8 A1 8C
+C2 B7 E8 82 A1 E4 BB BD E5 88 B6 E9 93 B6 E8 A1
+8C 06 30 30 30 30 30 31 01
 ```
 
-(113 bytes)
+(137 bytes)
 
 ```text
-00 00 00 6D                          len = 109
+00 00 00 85                          len = 133
 A4                                   msg_type = InstrumentsResponse
 00 00 00 07                          request_id = 7
 00                                   result = 0 (ok)
@@ -2512,7 +2515,7 @@ A4                                   msg_type = InstrumentsResponse
 00 06 60 0A 1C 3D 90 00              published_us = 1794446400000000
 02                                   px_scale = 2
 00 01                                count = 1
-00 3F                                row_len = 63
+00 57                                row_len = 87
 06 30 30 30 30 30 31                 symbol = "000001"
 02 03 01                             exchange = 2 (SZSE), board = 3 (SZSE main board), status = 1 (normal)
 00 00                                flags = 0
@@ -2524,6 +2527,8 @@ A4                                   msg_type = InstrumentsResponse
 00 00 00 00 00 00 04 1E              limit_down_m = 1054 (10.54)
 00 00 00 64 00 00 00 64              min_qty = 100, qty_step = 100
 01 2F CF 03                          list_date = 19910403
+17 E9 93 B6 E8 A1 8C C2 B7 E8 82 A1  industry = "银行·股份制银行"
+E4 BB BD E5 88 B6 E9 93 B6 E8 A1 8C
 06 30 30 30 30 30 31                 next_cursor = "000001"
 01                                   flags = 1 (has_more)
 ```

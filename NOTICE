@@ -33,14 +33,23 @@ shadcn/ui
   License: MIT License, Copyright (c) 2023 shadcn
   Notice:  apps/kunlun-manager-app/LICENSE-shadcn-ui
 
+Agent Client Protocol registry (a snapshot)
+  Files:   apps/kunlun-chan/assets/acp-registry-snapshot.json
+  License: Apache License 2.0
+  Source:  https://github.com/agentclientprotocol/registry
+           The file lists agents of other projects with their own licenses;
+           none of them is part of the repository.
+
 The manager App's packages carry both MIT notices in licenses/.
 
-The icons of both Apps are original artwork of this project and are licensed under the MIT License: the manager
+The icons of the trading App and the manager App are original artwork of this project and are licensed under the MIT License: the manager
 App's apps/kunlun-manager-app/app-icon.svg with the icons derived from it
 (apps/kunlun-manager-app/public/images/favicon.svg and apps/kunlun-manager-app/src-tauri/icons/), and the trading
 App's apps/kunlun-trading-app/assets/icon.png and icon.ico, which apps/kunlun-trading-app/assets/make_icon.py
 draws. The project
-logo on the README and on the documentation site is the manager App's icon.
+logo on the README and on the documentation site is the manager App's icon. Kunlun-chan's icon
+(apps/kunlun-chan/assets/icon.png and icon.ico) and the licence of her character folder are described in
+apps/kunlun-chan/characters/kunlun-chan/CREDITS.md; the character's art is not part of the repository.
 
 
 2. Dependencies

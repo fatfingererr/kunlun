@@ -5,20 +5,25 @@
 //! |---|---|---|
 //! | `clist_{board}.json` (`clist_sse_main.json`, `clist_star.json`, …) | one answer of Eastmoney's list endpoint holding every row of the board ([`super::eastmoney`]) | [`FileClist`] |
 //! | `exdiv_{YYYYMMDD}.json` | one answer of the ex-dividend list of that day ([`super::exdiv`]); absent: no ex-date that day | [`FileExdiv`] |
+//! | `industries.json` | `{"industries":{"银行·股份制银行":["000001","600000"]}}`: the codes of each industry, named `group·industry` or by one name | [`FileIndustries`] |
 //!
 //! The files are read again at every attempt, so replacing them changes the next version. A
 //! board's file is its only page: page 1 holds every row of the file and its row count is the
 //! total; a missing or unreadable file is a failed page.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use kunlun_common::instrument::Board;
+use serde::Deserialize;
 
 use super::eastmoney::parse_page;
-use super::source::{ExdivRow, ExdivSource, PageOutcome, PageSource, Paging};
+use super::source::{
+    ExdivRow, ExdivSource, IndustryNode, IndustrySource, NodesOutcome, PageOutcome, PageSource, Paging, RawInstrument,
+};
 use crate::markets::cna::source::AnomalyKind;
 
 /// The file of `board` in `dir`.
@@ -116,9 +121,114 @@ impl ExdivSource for FileExdiv {
     }
 }
 
+/// Name of the file of the industries.
+pub const INDUSTRIES_FILE: &str = "industries.json";
+
+/// The contents of the file of the industries.
+#[derive(Debug, Deserialize)]
+struct IndustriesFile {
+    industries: BTreeMap<String, Vec<String>>,
+}
+
+/// Recorded industries, one file: every industry is one page.
+pub struct FileIndustries {
+    dir: PathBuf,
+}
+
+impl FileIndustries {
+    /// The source of the file in `dir`.
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    async fn read(&self) -> Result<IndustriesFile, String> {
+        let path = self.dir.join(INDUSTRIES_FILE);
+        let body = tokio::fs::read(&path)
+            .await
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        serde_json::from_slice(&body).map_err(|e| format!("{}: {e}", path.display()))
+    }
+}
+
+#[async_trait]
+impl IndustrySource for FileIndustries {
+    fn name(&self) -> &'static str {
+        "file"
+    }
+
+    async fn nodes(&self) -> NodesOutcome {
+        let started = Instant::now();
+        match self.read().await {
+            Ok(file) => NodesOutcome::Nodes {
+                nodes: file
+                    .industries
+                    .into_keys()
+                    .enumerate()
+                    .map(|(n, name)| IndustryNode {
+                        id: format!("industry_{n}"),
+                        name,
+                    })
+                    .collect(),
+                elapsed_ms: u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX),
+            },
+            Err(detail) => NodesOutcome::Anomaly {
+                kind: AnomalyKind::Body,
+                http_status: 0,
+                detail,
+            },
+        }
+    }
+
+    async fn page(&self, node: &IndustryNode, _page: u32) -> PageOutcome {
+        match self.read().await {
+            Ok(file) => {
+                let codes = file.industries.get(&node.name).cloned().unwrap_or_default();
+                PageOutcome::Rows {
+                    total: u32::try_from(codes.len()).ok(),
+                    rows: codes
+                        .into_iter()
+                        .map(|symbol| RawInstrument {
+                            symbol,
+                            ..RawInstrument::default()
+                        })
+                        .collect(),
+                    http_status: 200,
+                    elapsed_ms: 0,
+                }
+            }
+            Err(detail) => PageOutcome::Anomaly {
+                kind: AnomalyKind::Body,
+                http_status: 0,
+                detail,
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_file_of_the_industries_is_one_page_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = FileIndustries::new(dir.path().to_path_buf());
+        assert!(matches!(src.nodes().await, NodesOutcome::Anomaly { .. }), "no file");
+        std::fs::write(
+            dir.path().join(INDUSTRIES_FILE),
+            r#"{"as_of":"2026-11-12","industries":{"银行·股份制银行":["000001","600000"],"综合":["600051"]}}"#,
+        )
+        .unwrap();
+        let NodesOutcome::Nodes { nodes, .. } = src.nodes().await else {
+            panic!("no industries")
+        };
+        let names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(names, ["综合", "银行·股份制银行"]);
+        let PageOutcome::Rows { rows, total, .. } = src.page(&nodes[1], 1).await else {
+            panic!("not rows")
+        };
+        assert_eq!((rows.len(), total, rows[0].symbol.as_str()), (2, Some(2), "000001"));
+    }
 
     #[tokio::test]
     async fn files_are_pages() {

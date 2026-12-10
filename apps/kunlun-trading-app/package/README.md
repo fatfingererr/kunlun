@@ -24,7 +24,8 @@ investment advice. **Settings** > **About…** shows the whole disclaimer.
 | `update-manifest.json` | In a release package: list of the App's files with their sizes and SHA-256 checksums; an update uses it to know which files belong to the App. After an update `update-manifest.json.minisig`, its signature, is there too |
 | `.update/` | Created by the App: downloads, the backup and the state of [updates](#updates) |
 | `cache/columns.json` | Created by the App: the columns each account hides in the tabs (see [Columns](#columns)) |
-| `cache/instruments.json` | Created by the App: the codes and names of the last instrument master read, for the first seconds of the next run (see [Instrument master](#instrument-master)) |
+| `cache/instruments.json` | Created by the App: the codes, names and industries of the last instrument master read, for the first seconds of the next run (see [Instrument master](#instrument-master)) |
+| `cache/price_steps.json` | Created by the App: the step of the arrows beside a price, one per market (see [Orders](#orders)) |
 | `exports/` | Created by the App: the tables you save from a tab's **Export** menu, as PNG or PDF (see [Export](#export)) |
 | `LICENSE`, `NOTICE`, `licenses/` | License of the App (MIT) and the third-party notices; `licenses/OFL.txt` is the license of the embedded fonts (SIL Open Font License 1.1), `licenses/THIRD_PARTY_LICENSES.html` the license texts of the Rust crates the App is built from |
 
@@ -135,20 +136,29 @@ xattr -dr com.apple.quarantine <folder>
   bright red and bright blue. Press **L** for buy and **S** for sell (long / sell) whenever no text
   field has the cursor; the key also opens the **Trade** tab. Typed into a field, the letters are
   just text, and with Ctrl or Alt held they do nothing.
+- **Price arrows**: right of the price stand `▲ 0.01 ▼`. The arrows move the price by the number
+  between them; with the field empty the first click puts the latest price into it. Type another
+  number to change the step. It is a whole number of price ticks: a smaller one becomes one tick
+  (0.01 for A-shares; for FX 0.00001, or 0.001 for JPY pairs) and a larger one 1,000 ticks (10.00 for
+  A-shares). A-shares and FX keep a step each, which the field shows when the market of the symbol
+  changes, and both are there again after a restart (`cache/price_steps.json`). The **Replace Order**
+  panel has the same arrows on its new price; they start from the price of the order.
 - **Quantity shortcuts**: under the quantity of an A-share symbol, **100%**, **50%**, **30%**,
   **25%**, **20%** and **10%** put that share of the symbol's target quantity for today (the
   **Plan** tab's `目标数量`, the target amount over the value of a lot at the previous close, see
   [Plan](#plan)) into the field, in whole lots cut down: with a target of 18 lots, 30% gives 5
   lots. Hovering a button names the base (`按今日计划的目标数量 18 手计算，无条件舍去`). Without a
   plan for today (none, or one for tomorrow), or without any price, the buttons are greyed out and
-  say why.
+  say why. The **Replace Order** panel has them too under the new quantity of an A-share order, where
+  they give the new total quantity.
 - A-share quantities are shown and entered in lots (1 lot = 100 shares), as bare numbers
   without a unit. The quantity field of an A-share symbol takes a positive whole number of lots
   (`5` sends 500 shares). The order list (quantity), the **Replace Order** and
   **Cancel Order** panels (also a new quantity, a whole number of lots) and the chart's volume
   use lots too, written as a whole number when the shares are a multiple of 100 and as the exact
-  decimal otherwise (`2`, `1.5`, `0.01`). FX quantities stay in units of the base currency. When the symbol changes between an A-share and an FX pair, the quantity typed so far
-  is cleared, because its unit changed. The server, kunlun-cli and the System tab's log keep
+  decimal otherwise (`2`, `1.5`, `0.01`). FX quantities stay in units of the base currency. When another symbol is recognised in the
+  symbol field, the quantity typed so far is cleared, so that a quantity meant for one instrument is
+  never sent for the next. The server, kunlun-cli and the System tab's log keep
   counting in shares (the log adds the lots of A-share orders).
 - The server assigns every order its client order ID (ClOrdID, FIX tag 11: `N` followed by 11
   letters and digits), the ID the order list shows. After **Send order** the order is listed at once
@@ -231,8 +241,8 @@ Logging out keeps it for the next login to the same server, whichever account, s
 once while the App reads it again.
 
 - **Kept on this computer**: every time the App has read a complete master, it also saves the part
-  that seldom changes, the code, short name, exchange, board, trading unit and listing date of
-  every share, to `cache/instruments.json` next to the App. When you start the App and log in, and
+  that seldom changes, the code, short name, exchange, board, trading unit, listing date and
+  industry of every share, to `cache/instruments.json` next to the App. When you start the App and log in, and
   when you log in to another server, it starts with those, so names show and the symbol field's
   search works at once, during the few seconds until the server's master is read, or while it
   cannot be read. The status bar then says `5223 个商品 (更新中)` in grey; hover it for the trading
@@ -271,9 +281,10 @@ once while the App reads it again.
   failed, it is asked for again every 2 minutes between 08:10 and 15:00. A new day reads nothing by
   itself: the master held becomes the previous day's until 08:10 brings today's.
 - **New order form**: the symbol field still takes a code and keeps its label; with the master it also
-  searches. Digits list the codes they start, Chinese text the names it is part of (spaces and
-  full-width letters do not matter; there is no pinyin search), at most 20, each as
-  `贵州茅台 (600519) · 上证主板`. Up and Down move the highlight, Enter or a click puts the code into
+  searches. From two digits on it lists the codes they start, from one Chinese character on the names
+  it is part of (spaces and full-width letters do not matter; there is no pinyin search), at most 20,
+  each as `600519 贵州茅台` with its board; the symbols you hold or have a target for come first. The
+  list drops down over the fields below. Up and Down move the highlight, Enter or a click puts the code into
   the field, Escape or a click elsewhere closes the list; `商品档中没有符合的名称` says nothing
   matches. The form does not write the symbol's name, board or market under the field, nor its
   previous close and price limits under the price (the chart's title names the symbol). Only
@@ -282,6 +293,13 @@ once while the App reads it again.
   under the price, `超出涨跌停，交易所将拒单` for a limit price outside today's limits (not while the
   master held is not today's on a trading day). They are warnings only: no order is blocked by
   them.
+- **Find** (`查询`), the button beside the symbol field, opens a window with every instrument of the
+  master: type a code or a part of a name, pick a board, or pick a group of industries at the left,
+  each with the number of instruments in it; a picked group opens to its industries. Click a row to
+  put its code into the form; Enter takes the first one, Escape closes the window. The industries
+  come from the server with the master and are kept with the codes and names in
+  `cache/instruments.json`; with a server that sends none the list says so
+  (`服务器未提供产业资料`), and the window works by code, name and board.
 - **A server without the instrument master**: the status bar says `服务器未提供商品档` in grey,
   every place shows codes alone, no notification is added, and everything else works as before. The
   App asks again after the next login or reconnect, or when you click the status bar.
@@ -1291,7 +1309,7 @@ Things to know:
   Apart from `.env`, the App writes only its log files (`logs/`), the screenshots you save
   (`screenshots/`), the tables you export (`exports/`, see [Export](#export)), the columns each
   account hides (`cache/columns.json`, see
-  [Columns](#columns)), the codes and names of the last instrument master read
+  [Columns](#columns)), the codes, names and industries of the last instrument master read
   (`cache/instruments.json`, see [Instrument master](#instrument-master)) and the update's folder
   `.update/`.
 - The account and password typed in the login panel are not saved; edit `.env` with any text editor

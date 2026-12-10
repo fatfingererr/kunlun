@@ -39,6 +39,7 @@ body:
         - quote
         - Kunlun Trading Terminal (trading App) / 昆仑交易终端
         - Kunlun Manager (manager App) / 昆仑经理人
+        - Kunlun-chan (AI trading partner) / 昆仑酱
         - kunlun-client SDK
         - kunlun-manager-client SDK
         - kunlun-cli / kunlun-secret

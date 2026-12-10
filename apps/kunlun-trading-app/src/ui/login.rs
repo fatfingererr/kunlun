@@ -214,8 +214,8 @@ fn notice(ui: &mut Ui, t: &Texts, notice: &Notice, log: &LogLine) -> bool {
     clicked
 }
 
-/// Draws the login screen in `ui` (the central panel): the logo, the App's name and the card with
-/// the form, the block centred both ways. egui places a block by its top, so the block is placed by
+/// Draws the login screen in `ui` (the central panel): the logo, the App's name (a host's brand in
+/// their place when it set one) and the card with the form, the block centred both ways. egui places a block by its top, so the block is placed by
 /// its height in the last frame: drawn for the first time it is invisible for that frame, and one
 /// whose height changed (an error shown or gone) is centred again in the next frame, which is asked
 /// for. A window too low for the block scrolls it.
@@ -239,9 +239,18 @@ pub fn screen(app: &mut TradingApp, ui: &mut Ui) {
                     if last.is_none() {
                         ui.set_invisible();
                     }
-                    logo::show(ui, LOGO_SIZE);
+                    let name = match &app.brand {
+                        Some(brand) => {
+                            logo::show_png(ui, LOGO_SIZE, "host_logo", brand.logo_png);
+                            brand.name.clone()
+                        }
+                        None => {
+                            logo::show(ui, LOGO_SIZE);
+                            app.t().app_title.to_string()
+                        }
+                    };
                     ui.add_space(4.0);
-                    ui.label(RichText::new(app.t().app_title).size(NAME_SIZE).strong());
+                    ui.label(RichText::new(name).size(NAME_SIZE).strong());
                     ui.add_space(12.0);
                     card.show(ui, |ui| {
                         ui.set_width(CARD_WIDTH);

@@ -44,6 +44,7 @@
 //! | `instrument_requests_total{source,outcome}` | Requests of the instrument master's sources (pages and the ex-dividend list): `ok`, `anomaly`, `blocked` |
 //! | `instrument_fallback_total{to}` | Attempts the fallback source took over |
 //! | `instrument_gave_up_total{step}` | Days whose `preopen` version or `confirm`ation gave up at the deadline |
+//! | `instrument_industries_total{source,result}` | Readings of the industries: `read` or `failed` |
 //! | `instrument_row_change_total` | Versions whose row count is further from the previous ready day's than `max_change_pct` |
 //!
 //! Gauges (sampled): `ready`, `active_symbols{market}`, `effective_cycle_s{market}`,
@@ -234,6 +235,8 @@ pub struct QuoteMetrics {
     pub instrument_fallback: Labeled,
     /// Steps of the instrument master given up at the deadline.
     pub instrument_gave_up: Labeled,
+    /// Readings of the industries by source and result.
+    pub instrument_industries: Labeled,
     /// Versions whose row count changed more than `max_change_pct`.
     pub instrument_row_change: AtomicU64,
 }
@@ -305,7 +308,7 @@ impl QuoteMetrics {
         ]
     }
 
-    fn labeled(&self) -> [(&'static str, &Labeled); 22] {
+    fn labeled(&self) -> [(&'static str, &Labeled); 23] {
         [
             ("fetch_total", &self.fetch),
             ("source_fetch_total", &self.source_fetch),
@@ -329,6 +332,7 @@ impl QuoteMetrics {
             ("instrument_requests_total", &self.instrument_requests),
             ("instrument_fallback_total", &self.instrument_fallback),
             ("instrument_gave_up_total", &self.instrument_gave_up),
+            ("instrument_industries_total", &self.instrument_industries),
         ]
     }
 

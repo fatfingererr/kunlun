@@ -23,7 +23,7 @@
 //!   "rows": [ { "symbol": "000001", "exchange": 2, "board": 3, "name": "平安银行", "status": 1, "flags": 0,
 //!               "prev_close_m": 1171, "limit_up_m": 1288, "limit_down_m": 1054, "limit_source": 2,
 //!               "limit_pct": 10, "min_qty": 100, "qty_step": 100, "list_date": 19910403,
-//!               "total_shares": 19405918198, "float_shares": 19405684991, "industry": "银行Ⅱ" } ],
+//!               "total_shares": 19405918198, "float_shares": 19405684991, "industry": "银行·股份制银行" } ],
 //!   "next_cursor": "000001", "has_more": true }
 //! ```
 //!

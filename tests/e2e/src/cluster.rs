@@ -415,7 +415,7 @@ pub struct ClusterOptions {
 ///
 /// kunlun-quote (`[markets.cna.instruments]`) builds it from a copy of the recorded lists in
 /// `services/quote/tests/fixtures/instruments/` ([`Cluster::instruments_dir`]: `source = "file"`,
-/// `exdiv = "file"`, no fallback; 16 shares of the four default boards, so `min_rows = 10`)
+/// `exdiv = "file"`, `industries = "file"`, no fallback; 16 shares of the four default boards, so `min_rows = 10`)
 /// without spacing its reads, on its default schedule (pre-open version at 08:00, confirmation at
 /// 09:20, deadline 15:00 Shanghai time, three ready days kept) and the development holiday file.
 /// The schedule reads its time from a clock file only the test moves
@@ -949,7 +949,7 @@ impl Cluster {
     }
 
     /// The recorded lists kunlun-quote's instrument master reads (with
-    /// [`ClusterOptions::instruments`]): `clist_{board}.json` and `exdiv_{YYYYMMDD}.json`, read
+    /// [`ClusterOptions::instruments`]): `clist_{board}.json`, `exdiv_{YYYYMMDD}.json` and `industries.json`, read
     /// again at every attempt.
     pub fn instruments_dir(&self) -> PathBuf {
         self.root.as_path().join("config").join("instruments")
@@ -962,7 +962,7 @@ impl Cluster {
             return String::new();
         }
         format!(
-            "\n[markets.cna.instruments]\nenabled = true\nsource = \"file\"\nfallback = \"none\"\nexdiv = \"file\"\nfiles_dir = {dir}\n\
+            "\n[markets.cna.instruments]\nenabled = true\nsource = \"file\"\nfallback = \"none\"\nexdiv = \"file\"\nindustries = \"file\"\nfiles_dir = {dir}\n\
              min_interval_ms = 1\njitter_pct = 0\nmin_rows = 10\n",
             dir = toml_path(&self.instruments_dir())
         )

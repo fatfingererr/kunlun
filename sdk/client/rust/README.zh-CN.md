@@ -1,4 +1,4 @@
-<!-- translation-of: sdk/client/rust/README.md sha256:0e7733655302 -->
+<!-- translation-of: sdk/client/rust/README.md sha256:d15e64d2453b -->
 [English](README.md) | **简体中文**
 
 # kunlun-client
@@ -489,7 +489,7 @@ if let Event::MarketNotice(n) = &event {
 ```
 
 - **一页。** `instruments_page(&InstrumentsRequest)` 请求一页并等待；`InstrumentsRequest::cna()` 搭配 `with_day`（0：最新的就绪日）、`with_rev`（第一页的版本）、`with_cursor`、`with_limit`（0：由服务器决定；一页一定放得进一个帧）。`instruments_head(market)` 只请求第一页的一行：最新就绪日的 `trading_day`、`rev`、`phase`、`total`，以及最新一天与其状态（`latest_day`、`latest_status`）。与手上的 `(trading_day, rev)` 比较后再决定是否重新读取。
-- **整份。** `instruments_all(market, trading_day, max_pages, cancel, on_page)` 把一天的商品档读入 `InstrumentSet`（按代码排序；`get`、`name`、`label`、`with_prefix`、`price`），每页都固定在第一页的版本。某页回答 `changed`（期间发布了新版本），或读完的行数与该版本的 `total` 不同时，从第一页重新读取一次；`rate_limited` 的页在 500 毫秒后重问。`end` 说明停止的原因（`Complete`、`Failed`、`Cancelled`、`PageLimit`）；只在 `is_complete()` 时使用。
+- **整份。** `instruments_all(market, trading_day, max_pages, cancel, on_page)` 把一天的商品档读入 `InstrumentSet`（按代码排序；`get`、`name`、`label`、`with_prefix`、`price`），每页都固定在第一页的版本。某页回答 `changed`（期间发布了新版本），或读完的行数与该版本的 `total` 不同时，从第一页重新读取一次；`rate_limited` 的页在 500 毫秒后重问。`end` 说明停止的原因（`Complete`、`Failed`、`Cancelled`、`PageLimit`）；只在 `is_complete()` 时使用。每行的 `industry`（产业）在服务器不知道或不传送时为 `None`。
 - **结果。** 拿不到行的原因都是 `InstrumentsResult`：`ok`、`unavailable`（服务器没有可读的商品档）、`not_found`（没有符合的就绪日；`latest_*` 仍说明最新一天的状态）、`changed`、`invalid`、`rate_limited`。被网关拒绝的请求立即以 `unavailable` 结束，拒绝码在 `reject_code`；`4004` 表示服务器未提供商品档（`not_served()`）：只显示代码。
 - **今天的商品档好了没。** `today_status(latest_day, latest_status, today)`，`today` 为上海日期（`shanghai_day_number`）：`Ready`；`NotStarted`（服务器今天还没开始）与 `Pending`（更新中）：沿用最新的就绪日并再问（每 2 分钟，到 15:00）；`Failed`：沿用，不再自动重试；`NonTrading`：最新的就绪日就是有效的。交易日手上的商品档不是今天的时候，名称、板块、标记仍有效，基准价与涨跌停则无效（`prices_current(today)` 为 false）。
 - **新版本。** 每次发布后，每个已登录的连接都会收到行情通知 `InstrumentsUpdated`（kind 6，文字 `instruments day=20261112 rev=2 phase=confirmed rows=5310`）；`is_instruments_updated` 与 `instruments_notice` 用来识别。

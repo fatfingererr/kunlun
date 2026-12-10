@@ -4,9 +4,9 @@ Terms are grouped by topic. See [protocols/](protocols/) for protocol details an
 
 ## Chinese Terms
 
-The Simplified Chinese texts of both Apps, the client SDK, and the `*.zh-CN.md` documents use mainland
-terminology and the product words of the 简体中文 column below. The tests of the trading App (`src/i18n.rs`), the
-client SDK (`sdk/client/rust/src/i18n.rs`), and the manager App (`src/i18n/translate.test.ts`) refuse one shared
+The Simplified Chinese texts of the Apps, the client SDK, and the `*.zh-CN.md` documents use mainland
+terminology and the product words of the 简体中文 column below. The tests of the trading App and of kunlun-chan
+(`src/i18n.rs`), the client SDK (`sdk/client/rust/src/i18n.rs`), and the manager App (`src/i18n/translate.test.ts`) refuse one shared
 list of words in the Simplified Chinese texts: 设定, 汇出, 档案, 连线, 载入, 备援, 讯息, 栏位, 回传, 点选 (the
 Traditional-script words; the texts say 设置, 导出, 文件, 连接, 加载, 备用, 消息, 列, 返回, 点击), 部位 (a position is
 持仓), and 钱包 and 分行 (a bank is 银行, a fund 基金). These avoided words apply to the 简体中文 column only: the
@@ -19,6 +19,7 @@ Traditional Chinese texts; the 繁體中文 column serves the documents and the 
 | Kunlun | 昆仑 | 昆侖 | The project; `kunlun` in names and identifiers; the Chinese texts write 昆仑 / 昆侖 without the Latin name |
 | Kunlun Trading Terminal | 昆仑交易终端 | 昆侖交易終端 | The trading App, `kunlun-trading-app` |
 | Kunlun Manager | 昆仑经理人 | 昆侖經理人 | The manager App, `kunlun-manager-app` |
+| Kunlun-chan | 昆仑酱 | 昆侖醬 | The AI trading partner, `kunlun-chan`; the player can give her another name |
 | Bank of Kunlun | 昆仑银行 | 昆侖銀行（Bank of Kunlun） | An organization of a similar name that the project is not affiliated with ([DISCLAIMER.md](../DISCLAIMER.md)) |
 | Community | 社群 | 社群 | |
 | Fund | 基金 | 基金 | |
@@ -250,6 +251,7 @@ a document in Traditional text, so a translation never carries the word over unc
 | Pre-open version (盘前版) | The day's first version, fetched at `fetch_at` (08:00 Shanghai time). Before the opening auction the sources still show the previous day, so kunlun-quote computes the limits itself from the previous close (`limit_source` computed) unless the source already serves the new day. |
 | Confirmed version (确认版) | The version published at `confirm_at` (09:20) with the primary source's own base prices and limits (`limit_source` source); `mismatch` counts its differences from the version it replaced. A version fetched by hand (`POST /admin/instruments/fetch`, `kunlun-quote instruments fetch`) has the phase `manual`. |
 | Instrument master revision (rev) | Version number of one trading day's master, from 1, raised by every publication of that day; a publication replaces the day's rows and header in one transaction. Pages are read against one `(trading_day, rev)`: a page asked with an older `rev` is answered `changed`. |
+| Industry (产业) | Classification of a share in the daily master, two levels joined by `·` (`有色金属·工业金属`) or one name. Read by kunlun-quote from its own source (`industries`) after the close and carried into every version; on the client wire the last field of a row. The trading App's order form finds shares by it. |
 | Day status | State of one trading day's master: `pending` (being fetched, written at the day start), `ready` (a revision is published), `failed` (no version by `deadline`, 15:00), `non_trading`. The newest three ready days are kept; a failed day never deletes older ones. |
 | Instrument flags | Bits of a row: `risk_warning` (ST), `delisting_risk` (\*ST), `delisting_period` (退市整理), `new_listing`, `ex_dividend`, `ex_rights`, `unprofitable` (`-U`), `weighted_voting` (`-W`), `no_limit`; mostly derived from the exchange's short name. |
 | InstrumentsUpdated (market notice kind 6) | Market notice the gateway sends to every logged-in client connection when kunlun-quote publishes a version (`instruments day=… rev=… phase=… rows=…`); a signal to read the master again, not a message for the user. |

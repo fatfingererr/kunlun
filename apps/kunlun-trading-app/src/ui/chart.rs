@@ -96,6 +96,26 @@
 //! chart has bars (read once per symbol and stretch of days, [`TradingApp::sync_fills`]), so loading
 //! earlier days brings their fills too.
 //!
+//! **Lines of a host** ([`crate::model::extra_layer`]): a host that embeds the chart can ask for
+//! more lines of a symbol, each with a price, a label and a colour, solid or dashed, over the order
+//! lines. A line crosses the whole plot; its label sits in a box of its colour at the plot's left end
+//! (a label that would cover another moves right of it), and a price outside the plot's range has
+//! no line, its label sits at the left of the top or bottom edge with a triangle pointing towards
+//! it. The lines never change the price range. Without any, nothing more is drawn.
+//!
+//! **Objects of a host** ([`crate::model::chart_objects`], drawn by [`super::chart_objects`]): a host
+//! can also ask for lines, rectangles, texts and arrows (drawn as a fill's, in any colour and pointing
+//! any way) of a symbol, placed by time and price. Objects that
+//! lie under the candles (`background`, mostly filled rectangles) are drawn after the volume profile's
+//! backgrounds and before the previous close; the others over the candles and the fills and under the
+//! order and cost lines, so that trading information stays over the player's marks; the labels of the
+//! objects, the price boxes of horizontal lines and the handles of the selected object lie over all
+//! lines, under the crosshair. They never change the price range. Without any, nothing more is drawn.
+//! The pointer works on them too: with a drawing tool picked it draws, without one it picks an
+//! object, moves it by its body and reshapes it by its handles. What it uses is kept from the
+//! viewport (no panning, zooming, reset by a double click, nor a right click's price into the order
+//! form), and the viewport behaves as it always did everywhere else.
+//!
 //! **Volume tone** (always drawn unless `KUNLUN_GUI_VOL_TONE=0`): a final bar with heavy volume
 //! against its average is drawn in a brighter, more saturated red or green, one with light volume
 //! in a pale tint of its usual colour; other bars keep their colour. The header switches the
@@ -184,13 +204,16 @@ use egui::{
 };
 use kunlun_client::{BarItem, Lang, Market, Price, Side};
 
+use super::chart_objects::{self, Claim, Layer};
 use crate::app::{ChartView, TradingApp};
 use crate::i18n::{weekdays, Texts};
 use crate::model::chart::{
     bar_day, day_closed, tick_price, value_at, visible_bars, weekday_index, Anchor, AxisLabel, BarPeriod,
     ChartIndicators, ChartLoad, ChartState, ChartViewport, LoadFailure, BAR_MINUTES, BAR_PERIOD,
 };
+use crate::model::chart_objects::ArrowDir;
 use crate::model::cost_line::{cost_lines, label_top, CostLine, Edge};
+use crate::model::extra_layer::ExtraLine;
 use crate::model::input::{cna_price, CNA_PRICE_SCALE};
 use crate::model::instruments::InstrumentBook;
 use crate::model::lots::format_lots;
@@ -314,7 +337,7 @@ const DEVELOPING_FADE: f32 = 0.6;
 const PIVOT_GAP: f32 = 4.0;
 
 /// Screen value of a price (drawing only; prices themselves stay integers).
-fn value(p: Price) -> f64 {
+pub(crate) fn value(p: Price) -> f64 {
     p.mantissa as f64 / 10f64.powi(i32::from(p.scale))
 }
 
@@ -648,27 +671,112 @@ fn draw_order_lines(painter: &Painter, on_plot: &Painter, plot: Rect, lines: &[O
     }
 }
 
-/// Shapes of the arrow of a fill whose tip is at `tip`: pointing up for a buy (it sits below the
-/// price), down for a sell (above it), in the side's colour, framed in `halo` (the chart's
-/// background).
-fn fill_arrow(tip: Pos2, side: Side, halo: Color32) -> [Shape; 4] {
-    // Screen heights grow downwards: the head and the shaft of an arrow pointing up lie below its tip.
-    let dir = if side == Side::Buy { 1.0 } else { -1.0 };
-    let base = tip.y + dir * FILL_HEAD_LEN;
-    let ((w, len), x) = (FILL_SHAFT, tip.x);
-    let end = base + dir * len;
-    let head = vec![
-        tip,
-        Pos2::new(x + FILL_HEAD_HALF, base),
-        Pos2::new(x - FILL_HEAD_HALF, base),
-    ];
-    let shaft = vec![
-        Pos2::new(x - w / 2.0, base),
-        Pos2::new(x + w / 2.0, base),
-        Pos2::new(x + w / 2.0, end),
-        Pos2::new(x - w / 2.0, end),
-    ];
-    let color = theme::side(Some(side));
+/// Draws the lines a host asked for ([`ExtraLine`]): a line across the whole plot at each price
+/// whose height `y_of` puts on it (drawn with `on_plot`), solid or dashed in the line's colour, and
+/// the line's label in a box of that colour at the plot's left end, where the labels of the order
+/// lines are not. The label of a price above or below the plot sits at the left of its top or
+/// bottom edge with a triangle pointing towards the price, and the line itself is not drawn. A label
+/// that would cover one already placed moves right of it.
+fn draw_extra_lines(painter: &Painter, on_plot: &Painter, plot: Rect, lines: &[&ExtraLine], y_of: &dyn Fn(f64) -> f32) {
+    let pad = Vec2::new(4.0, 2.0);
+    let mut placed: Vec<Rect> = Vec::new();
+    for line in lines {
+        let color = Color32::from_rgb(line.rgb[0], line.rgb[1], line.rgb[2]);
+        let y = y_of(value(line.price));
+        // `Some(true)` above the plot, `Some(false)` below it.
+        let off = if y < plot.top() {
+            Some(true)
+        } else if y > plot.bottom() {
+            Some(false)
+        } else {
+            None
+        };
+        if off.is_none() {
+            let stroke = Stroke::new(1.0_f32, color);
+            if line.dashed {
+                on_plot.extend(Shape::dashed_line(
+                    &[Pos2::new(plot.left(), y), Pos2::new(plot.right(), y)],
+                    stroke,
+                    8.0,
+                    5.0,
+                ));
+            } else {
+                on_plot.hline(plot.x_range(), y, stroke);
+            }
+        }
+        let galley = painter.layout_no_wrap(line.label.clone(), FontId::monospace(11.0), theme::ORDER_LABEL_TEXT);
+        let arrow = if off.is_some() { ORDER_ARROW_W } else { 0.0 };
+        let size = galley.size() + 2.0 * pad + Vec2::new(arrow, 0.0);
+        let mid = y.clamp(
+            plot.top() + size.y / 2.0,
+            (plot.bottom() - size.y / 2.0).max(plot.top() + size.y / 2.0),
+        );
+        let mut r = Rect::from_min_size(Pos2::new(plot.left() + 4.0, mid - size.y / 2.0), size);
+        // Each move puts the label right of one it covered, so this ends.
+        while let Some(right) = placed
+            .iter()
+            .filter(|p| p.intersects(r))
+            .map(|p| p.right())
+            .reduce(f32::max)
+        {
+            r = r.translate(Vec2::new(right + 4.0 - r.left(), 0.0));
+        }
+        placed.push(r);
+        painter.rect_filled(r, 2.0, color);
+        painter.galley(r.min + pad + Vec2::new(arrow, 0.0), galley, theme::ORDER_LABEL_TEXT);
+        if let Some(up) = off {
+            let c = Pos2::new(r.left() + pad.x + 4.0, r.center().y);
+            let points = if up {
+                vec![
+                    Pos2::new(c.x, c.y - 4.0),
+                    Pos2::new(c.x + 4.0, c.y + 3.0),
+                    Pos2::new(c.x - 4.0, c.y + 3.0),
+                ]
+            } else {
+                vec![
+                    Pos2::new(c.x - 4.0, c.y - 3.0),
+                    Pos2::new(c.x + 4.0, c.y - 3.0),
+                    Pos2::new(c.x, c.y + 4.0),
+                ]
+            };
+            painter.add(Shape::convex_polygon(points, theme::ORDER_LABEL_TEXT, Stroke::NONE));
+        }
+    }
+}
+
+/// The way from the tip of an arrow pointing in `dir` to its end, one pixel long. Screen heights
+/// grow downwards: the head and the shaft of an arrow pointing up lie below its tip.
+fn arrow_back(dir: ArrowDir) -> Vec2 {
+    match dir {
+        ArrowDir::Up => Vec2::new(0.0, 1.0),
+        ArrowDir::Down => Vec2::new(0.0, -1.0),
+        ArrowDir::Left => Vec2::new(1.0, 0.0),
+        ArrowDir::Right => Vec2::new(-1.0, 0.0),
+    }
+}
+
+/// The corners of the head and of the shaft of an arrow pointing in `dir` with its tip at `tip`,
+/// `scale` times as large as a fill's.
+pub(super) fn arrow_parts(tip: Pos2, dir: ArrowDir, scale: f32) -> [Vec<Pos2>; 2] {
+    let back = arrow_back(dir);
+    let across = Vec2::new(back.y.abs(), back.x.abs());
+    let (half, (w, len)) = (FILL_HEAD_HALF * scale, FILL_SHAFT);
+    let (side, base) = (across * (w * scale / 2.0), tip + back * (FILL_HEAD_LEN * scale));
+    let end = base + back * (len * scale);
+    [
+        vec![tip, base + across * half, base - across * half],
+        vec![base - side, base + side, end + side, end - side],
+    ]
+}
+
+/// The tip of an arrow pointing in `dir` at `at`: just off it, on the side the arrow comes from.
+pub(super) fn arrow_tip(at: Pos2, dir: ArrowDir) -> Pos2 {
+    at + arrow_back(dir) * FILL_GAP
+}
+
+/// The shapes of an arrow ([`arrow_parts`]) in `color`, framed in `halo` (the chart's background).
+pub(super) fn arrow_shapes(tip: Pos2, (dir, scale): (ArrowDir, f32), color: Color32, halo: Color32) -> [Shape; 4] {
+    let [head, shaft] = arrow_parts(tip, dir, scale);
     // The frame: the same shapes in the background with a stroke around them, the arrow over it.
     [
         Shape::convex_polygon(head.clone(), halo, Stroke::new(2.0_f32, halo)),
@@ -678,10 +786,25 @@ fn fill_arrow(tip: Pos2, side: Side, halo: Color32) -> [Shape; 4] {
     ]
 }
 
+/// The way the arrow of a fill points: up for a buy (it sits below the price), down for a sell
+/// (above it).
+fn fill_dir(side: Side) -> ArrowDir {
+    if side == Side::Buy {
+        ArrowDir::Up
+    } else {
+        ArrowDir::Down
+    }
+}
+
+/// Shapes of the arrow of a fill whose tip is at `tip`, in the side's colour, framed in `halo`.
+fn fill_arrow(tip: Pos2, side: Side, halo: Color32) -> [Shape; 4] {
+    arrow_shapes(tip, (fill_dir(side), 1.0), theme::side(Some(side)), halo)
+}
+
 /// The tip of the arrow of a fill at height `y` (its price): just below it for a buy, just above
 /// it for a sell.
 fn fill_tip(x: f32, y: f32, side: Side) -> Pos2 {
-    Pos2::new(x, if side == Side::Buy { y + FILL_GAP } else { y - FILL_GAP })
+    arrow_tip(Pos2::new(x, y), fill_dir(side))
 }
 
 /// Draws the cost line `line` in `color` and `width` across the whole plot (with `on_plot`) at the
@@ -786,7 +909,8 @@ fn draw_cost_label(
 /// the wheel (and a pinch) zooms around the pointer (around the plot's right edge with
 /// `stick_right`), a horizontal scroll pans, and a double click goes back to `default_span` days
 /// at the newest day's end and the prices back to the middle of the bars' range. The scroll over
-/// the plot is taken, so nothing around it scrolls.
+/// the plot is taken, so nothing around it scrolls. What the host's objects `claim` is left alone:
+/// the buttons' drag and double click, the wheel and a pinch.
 fn navigate(
     chart: &mut ChartState,
     (default_span, stick_right): (f64, bool),
@@ -794,11 +918,12 @@ fn navigate(
     response: &Response,
     plot: Rect,
     now_us: u64,
+    claim: Claim,
 ) {
     let view = chart.viewport();
     let px_per_day = f64::from(plot.width()) / view.span;
     let mut next = view;
-    if response.dragged_by(PointerButton::Primary) {
+    if response.dragged_by(PointerButton::Primary) && !claim.pointer {
         let delta = response.drag_delta();
         next = next.pan_days(f64::from(delta.x) / px_per_day);
         chart.set_price_zoom(chart.price_zoom().panned(delta.y, plot.height()), now_us);
@@ -816,17 +941,17 @@ fn navigate(
             (scroll, pinch)
         });
         let notches = f64::from(scroll.y) / line;
-        if notches != 0.0 || (pinch != 1.0 && pinch > 0.0) {
+        if !claim.wheel && (notches != 0.0 || (pinch != 1.0 && pinch > 0.0)) {
             let pointer = response
                 .hover_pos()
                 .map(|p| f64::from((p.x - plot.left()) / plot.width()));
             next = next.zoom_at(WHEEL_ZOOM.powf(-notches) / f64::from(pinch), pointer, stick_right);
         }
-        if scroll.x != 0.0 {
+        if scroll.x != 0.0 && !claim.wheel {
             next = next.pan_days(f64::from(scroll.x) / px_per_day);
         }
     }
-    if response.double_clicked() {
+    if response.double_clicked() && !claim.pointer {
         next = ChartViewport::reset(default_span);
         chart.set_price_zoom(chart.price_zoom().unshifted(), now_us);
     }
@@ -1102,7 +1227,10 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
     // The plot senses clicks and drags but takes no keyboard focus, which would switch off the
     // arrow keys below.
     let response = usable.then(|| ui.interact(plot, ui.id().with("chart_plot"), Sense::CLICK | Sense::DRAG));
+    let mut claim = Claim::default();
     if let Some(response) = &response {
+        // The host's objects read the pointer first and keep from the viewport what they use.
+        claim = chart_objects::interact(&mut app.chart_objects, ui, response, app.chart.symbol.as_deref());
         navigate(
             &mut app.chart,
             (f64::from(app.chart_view.days), app.chart_view.stick_right),
@@ -1110,9 +1238,12 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             response,
             plot,
             now,
+            claim,
         );
         if response.dragged() {
-            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            if !claim.pointer {
+                ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            }
             ui.ctx().request_repaint();
         }
         // The left button held on the plot (a drag, also while the pointer rests) keeps "stick
@@ -1348,6 +1479,17 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
     let tick = 10f64.powi(-i32::from(scale));
     let (lo, hi) = chart.price_zoom().range(lo - pad, hi + pad, GRID_LINES as f64 * tick);
     let y_of = |v: f64| plot.bottom() - ((v - lo) / (hi - lo)) as f32 * plot.height();
+    // The objects of a host: those of the shown symbol, without the draft and the selection's
+    // handles while a screenshot is taken.
+    let shooting = app.screenshots.busy();
+    let objects = chart_objects::shown(&app.chart_objects, chart.symbol.as_deref(), shooting);
+    let object_frame = chart_objects::Frame {
+        plot,
+        axis: &axis,
+        from,
+        px_per_minute,
+        y_of: &y_of,
+    };
 
     for k in 0..=GRID_LINES {
         let v = lo + (hi - lo) * k as f64 / GRID_LINES as f64;
@@ -1384,6 +1526,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
         |ind| geo.profile(ind, view.vp_width, dark_mode, closed),
     );
     on_plot.extend(under);
+    chart_objects::draw_layer(&on_plot, &object_frame, &objects, Layer::Background);
 
     // The previous close belongs to the last day, so its line spans that day only.
     if let (Some(p), Some((start, stop))) = (prev_close, last_day) {
@@ -1438,6 +1581,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             ));
         }
     }
+    chart_objects::draw_layer(&on_plot, &object_frame, &objects, Layer::Foreground);
     // The EC, ECT and 1dEC lines lie under the order lines, so that a thin order line stays
     // visible across them, and their labels over them, so that an order line through a label
     // leaves its text readable.
@@ -1464,6 +1608,10 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             }
         }
         draw_order_lines(&painter, &on_plot, plot, &orders, &y_of);
+        if !app.chart_extra.is_empty() {
+            let extra: Vec<&ExtraLine> = app.chart_extra.of(symbol).collect();
+            draw_extra_lines(&painter, &on_plot, plot, &extra, &y_of);
+        }
         let mut placed = Vec::new();
         for (line, (color, ..)) in styled {
             if let Some(line) = line {
@@ -1479,6 +1627,13 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             }
         }
     }
+
+    chart_objects::draw_overlay(
+        (&painter, &on_plot),
+        &object_frame,
+        &objects,
+        app.chart_objects.selected().filter(|_| !shooting),
+    );
 
     // The crosshair: a horizontal line at the pointer with its price on the price axis, and a
     // vertical line on the nearest bar on the plot with its time on the time axis; the bar's line
@@ -1507,7 +1662,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
                 bounds,
             );
         }
-        if response.secondary_clicked() {
+        if response.secondary_clicked() && !claim.secondary {
             to_form = price.map(|p| (p, pos));
         }
         let near = SNAP_PX.max(slot);
@@ -1562,6 +1717,10 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             }
         }
     }
+    if let Some(cursor) = claim.cursor {
+        ui.ctx().set_cursor_icon(cursor);
+    }
+    chart_objects::record(&mut app.chart_objects, chart.symbol.as_deref(), &object_frame, (lo, hi));
     app.chart_plot = Some(scale);
     if let Some((p, pos)) = to_form {
         let time = ui.input(|i| i.time);
@@ -1669,5 +1828,30 @@ mod tests {
             down.iter().flat_map(|(p, _)| p).map(|p| p.y).fold(f32::MAX, f32::min),
             sell.y - FILL_HEAD_LEN - FILL_SHAFT.1
         );
+    }
+
+    #[test]
+    fn an_arrow_points_each_way_from_the_side_it_comes_from_and_grows_with_its_scale() {
+        let at = Pos2::new(50.0, 100.0);
+        let length = FILL_HEAD_LEN + FILL_SHAFT.1;
+        for (dir, tip, end) in [
+            (ArrowDir::Up, Pos2::new(50.0, 102.0), Pos2::new(50.0, 102.0 + length)),
+            (ArrowDir::Down, Pos2::new(50.0, 98.0), Pos2::new(50.0, 98.0 - length)),
+            (ArrowDir::Left, Pos2::new(52.0, 100.0), Pos2::new(52.0 + length, 100.0)),
+            (ArrowDir::Right, Pos2::new(48.0, 100.0), Pos2::new(48.0 - length, 100.0)),
+        ] {
+            assert_eq!(arrow_tip(at, dir), tip, "{dir:?}");
+            let [head, shaft] = arrow_parts(tip, dir, 1.0);
+            assert_eq!(head[0], tip, "{dir:?}");
+            assert_eq!(
+                shaft[2] + (shaft[3] - shaft[2]) / 2.0,
+                end,
+                "{dir:?}: the end of the shaft"
+            );
+            // The head is as wide whichever way it points, and twice as wide at twice the size.
+            assert_eq!((head[1] - head[2]).length(), 2.0 * FILL_HEAD_HALF);
+            let [large, _] = arrow_parts(tip, dir, 2.0);
+            assert_eq!((large[1] - large[2]).length(), 4.0 * FILL_HEAD_HALF);
+        }
     }
 }

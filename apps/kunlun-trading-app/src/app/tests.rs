@@ -96,6 +96,10 @@ use crate::model::bar_cache::{load_days, BarCache};
 use crate::model::chart::{
     day_text, weekdays_back, window_days, ChartLoad, ChartViewport, LoadFailure, TradingAxis, WINDOW_DEBOUNCE_US,
 };
+use crate::model::chart_objects::{
+    Anchor as ObjectAnchor, ArrowDir, ChartObject, DrawTool, Geometry, Gesture, LineStyle, ObjectEvent, ObjectStyle,
+    TextAlign,
+};
 use crate::model::cost_line::DayCosts;
 use crate::model::drawdown::{AccountWindow, DrawdownLine, DrawdownNode, DrawdownStatus, DrawdownView};
 use crate::model::fill_marks::{history_start, HISTORY_AHEAD_US};
@@ -7679,7 +7683,13 @@ fn the_codes_and_names_kept_on_this_computer_serve_the_next_run_until_the_server
 
     let day = shanghai_today();
     let gw = start_gateway();
-    gw.set(|s| s.instruments = InstrumentsAnswer::Master(FakeMaster::ready(day, 1, instrument_items())));
+    let first = crate::model::instruments::tests::classified(instrument_items());
+    gw.set(|s| s.instruments = InstrumentsAnswer::Master(FakeMaster::ready(day, 1, first)));
+    let industry = |app: &TradingApp| {
+        let set = app.instruments.set()?;
+        set.get("600519")?.industry.clone()
+    };
+    let distillery = Some("食品饮料·白酒".to_string());
     let dir = tempfile::tempdir().unwrap();
     let ca_file = dir.path().join("ca.pem");
     std::fs::write(&ca_file, &gw.ca_pem).unwrap();
@@ -7730,6 +7740,7 @@ fn the_codes_and_names_kept_on_this_computer_serve_the_next_run_until_the_server
         "nothing read yet"
     );
     assert_eq!(app.instruments.label("600519"), "贵州茅台 (600519)");
+    assert_eq!(industry(&app), distillery, "kept with the names");
     assert!(!app.instruments.prices_current(day));
     assert_eq!(status(&app), Some("8 个商品 (更新中)".to_string()));
 
@@ -7748,12 +7759,19 @@ fn the_codes_and_names_kept_on_this_computer_serve_the_next_run_until_the_server
         (None, Some((day, 2)))
     );
     assert_eq!(app.instruments.label("600519"), "XD贵州茅 (600519)");
+    assert_eq!(
+        industry(&app),
+        distillery,
+        "the server named none, so the one kept stays"
+    );
     assert!(app.instruments.prices_current(day));
     assert_eq!(status(&app), Some("8 个商品 (最新)".to_string()));
     let kept = kept_master(&file, |m| m.rev == 2);
     assert_eq!(
-        kept.into_set().get("600519").map(|i| i.name.clone()),
-        Some("XD贵州茅".to_string())
+        kept.into_set()
+            .get("600519")
+            .map(|i| (i.name.clone(), i.industry.clone())),
+        Some(("XD贵州茅".to_string(), distillery))
     );
     app.logout();
     drop(app);
@@ -7798,10 +7816,7 @@ fn the_order_form_searches_the_master_and_warns_only() {
     // A name typed lists what matches; Enter puts the highlighted code into the field.
     type_into(ctx, app, "EURUSD / 600519", "茅台");
     let texts_now = shown(ctx, app);
-    assert!(
-        texts_now.iter().any(|t| t == "贵州茅台 (600519) · 上证主板"),
-        "{texts_now:?}"
-    );
+    assert!(texts_now.iter().any(|t| t == "600519贵州茅台上证主板"), "{texts_now:?}");
     assert!(
         !texts_now.iter().any(|t| t == texts(Lang::ZhCn).err_symbol),
         "a name searched is no charset error"
@@ -7837,12 +7852,15 @@ fn the_order_form_searches_the_master_and_warns_only() {
     assert_eq!(app.order_form.symbol, "600000");
     app.order_form.set_symbol(String::new());
     type_into(ctx, app, "EURUSD / 600519", "3007");
-    click(ctx, app, "宁德时代 (300750) · 上证主板");
+    click(ctx, app, "300750宁德时代上证主板");
     assert_eq!(app.order_form.symbol, "300750");
 
     // The form names neither the instrument nor its close and limits, nor the price tick; a price
     // outside the limits warns, without blocking the order.
+    app.order_form.qty = "5".into();
     app.order_form.set_symbol("600519".into());
+    shown(ctx, app);
+    assert_eq!(app.order_form.qty, "", "another symbol starts without a quantity");
     app.order_form.price = "1900".into();
     app.order_form.qty = "1".into();
     let texts_now = shown(ctx, app);
@@ -7851,7 +7869,7 @@ fn the_order_form_searches_the_master_and_warns_only() {
         "{texts_now:?}"
     );
     for gone in [
-        "贵州茅台 (600519) · 上证主板 · A股",
+        "600519贵州茅台",
         "上证主板",
         "昨收",
         "涨停",
@@ -8159,14 +8177,14 @@ fn the_quantity_shortcuts_take_a_share_of_todays_target_quantity() {
     assert_eq!(app.order_form.qty, "5", "5.4 lots cut down");
     click(ctx, app, "100%");
     assert_eq!(app.order_form.qty, "18");
-    // Another symbol has no plan: the shortcuts are off and the quantity stays.
+    // Another symbol has no plan: the quantity of the last one is gone and the shortcuts are off.
     assert_eq!(
         app.qty_base("000001", now_us()),
         Err(crate::model::qty_shortcuts::BaseOff::NoPlan)
     );
     app.order_form.symbol = "000001".into();
     click(ctx, app, "10%");
-    assert_eq!(app.order_form.qty, "18");
+    assert_eq!(app.order_form.qty, "");
     // Tomorrow's target is no plan for today.
     gw.set(|s| {
         s.targets = vec![TargetSnapshot {
@@ -8182,6 +8200,196 @@ fn the_quantity_shortcuts_take_a_share_of_todays_target_quantity() {
         app.qty_base("600519", now_us()),
         Err(crate::model::qty_shortcuts::BaseOff::NoPlan)
     );
+}
+
+/// Clicks the `n`th text `label` from the top and returns the texts drawn afterwards.
+fn click_nth(ctx: &egui::Context, app: &mut TradingApp, label: &str, n: usize) -> Vec<String> {
+    let drawn = settled_frame(ctx, app);
+    let mut places: Vec<egui::Rect> = drawn.iter().filter(|(t, _)| t == label).map(|(_, r)| *r).collect();
+    places.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    let pos = places
+        .get(n)
+        .unwrap_or_else(|| panic!("no {label:?} number {n}: {drawn:?}"))
+        .center();
+    let button = |pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    run_frame(ctx, app, vec![egui::Event::PointerMoved(pos)]);
+    run_frame(ctx, app, vec![button(true)]);
+    run_frame(ctx, app, vec![button(false)]);
+    shown(ctx, app)
+}
+
+#[test]
+fn the_arrows_beside_the_price_move_it_by_the_step_typed_which_is_kept() {
+    let mut r = rig(example_account);
+    let file = crate::model::price_step::file_in(r._dir.path());
+    let mut app = std::mem::replace(
+        &mut r.app,
+        TradingApp::new(
+            &r.ctx,
+            uncached(AppConfig::for_test(|_| None, r._dir.path())),
+            Default::default(),
+            None,
+        ),
+    )
+    .with_price_step_file(Some(file.clone()));
+    let (app, gw, ctx) = (&mut app, &r.gw, &r.ctx);
+    set_price(app, gw, "600519", 171_000);
+    // Without a symbol the arrows do nothing.
+    click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "");
+    // The first click takes the latest price, the next ones move it.
+    app.order_form.symbol = "600519".into();
+    click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "1710.00");
+    click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "1710.01");
+    click_nth(ctx, app, "▼", 0);
+    click_nth(ctx, app, "▼", 0);
+    assert_eq!(app.order_form.price, "1709.99");
+    // Another step, typed between the arrows; it is kept once the field is left.
+    let select_all = egui::Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    let type_step = |app: &mut TradingApp, now: &str, text: &str| {
+        click_nth(ctx, app, now, 0);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(3200.0, 1200.0))),
+            modifiers: egui::Modifiers::COMMAND,
+            events: vec![select_all.clone()],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.frame(ctx));
+        run_frame(ctx, app, vec![egui::Event::Text(text.into())]);
+    };
+    type_step(app, "0.01", "0.5");
+    assert!(!file.exists(), "not at every key");
+    click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "1710.49");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("\"cna\":\"0.50\""));
+    // Below the tick it is one tick, above the most it is the most.
+    type_step(app, "0.50", "0.001");
+    let texts_now = click_nth(ctx, app, "▼", 0);
+    assert_eq!(app.order_form.price, "1710.48");
+    assert!(texts_now.iter().any(|t| t == "0.01"), "{texts_now:?}");
+    type_step(app, "0.01", "999");
+    click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "1720.48");
+    // FX has a step of its own, and a price without a latest one is needed first.
+    app.order_form.symbol = "EURUSD".into();
+    app.order_form.price = "1.08345".into();
+    let texts_now = click_nth(ctx, app, "▲", 0);
+    assert_eq!(app.order_form.price, "1.08355");
+    assert!(texts_now.iter().any(|t| t == "0.00010"), "{texts_now:?}");
+    app.order_form.symbol = "600519".into();
+    let texts_now = shown(ctx, app);
+    assert!(texts_now.iter().any(|t| t == "10.00"), "{texts_now:?}");
+    // The next run starts with what was kept.
+    let mut again = crate::model::price_step::load(&file).unwrap();
+    assert!(!again.take_changed());
+    let (market, tick) = crate::model::price_step::tick_of("600519").unwrap();
+    assert_eq!(again.step(market, tick).to_string(), "10.00");
+}
+
+#[test]
+fn the_replace_form_has_the_arrows_from_the_orders_price_and_the_quantity_shortcuts() {
+    let today = shanghai_day(now_us()).unwrap();
+    let mut r = rig(|s| {
+        example_account(s);
+        s.targets = vec![TargetSnapshot {
+            trading_day: today,
+            legs_day: today,
+            ..example_target()
+        }];
+        s.extra_orders = vec![other_order(920, "600519", Side::Buy, 100, 171_000, OrdStatus::New)];
+    });
+    let (app, gw, ctx) = (&mut r.app, &r.gw, &r.ctx);
+    wait_until(app, "the order", |a| a.orders.find(920).is_some());
+    set_price(app, gw, "600519", 171_500);
+    let cl = app.orders.find(920).unwrap().client_order_id.clone();
+    app.replace_form.select(&cl);
+    assert!(app.replace_form.target_client_order_id().is_ok());
+    app.order_form.symbol = "600519".into();
+    // The second pair of arrows is the replace form's: from the price of the order, not the latest.
+    click_nth(ctx, app, "▲", 1);
+    assert_eq!(app.replace_form.value, "1710.01");
+    click_nth(ctx, app, "▼", 1);
+    click_nth(ctx, app, "▼", 1);
+    assert_eq!(app.replace_form.value, "1709.99");
+    assert_eq!(app.order_form.price, "", "the new order form is as it was");
+    // A new quantity has the shortcuts over today's plan, 18 lots; a new price has none.
+    let shortcuts = |texts: &[String]| texts.iter().filter(|t| *t == "20%").count();
+    assert_eq!(shortcuts(&shown(ctx, app)), 1, "the new order form's");
+    app.replace_form.change = ReplaceKind::Qty;
+    app.replace_form.value.clear();
+    assert_eq!(shortcuts(&shown(ctx, app)), 2);
+    click_nth(ctx, app, "20%", 1);
+    assert_eq!(app.replace_form.value, "3", "3.6 lots cut down");
+    click_nth(ctx, app, "100%", 1);
+    assert_eq!(app.replace_form.value, "18");
+}
+
+#[test]
+fn the_finder_lists_the_instruments_by_industry_and_puts_the_one_picked_into_the_form() {
+    let day = shanghai_today();
+    let rows = crate::model::instruments::tests::classified(instrument_items());
+    let mut r = rig(|s| s.instruments = InstrumentsAnswer::Master(FakeMaster::ready(day, 1, rows)));
+    let (app, gw, ctx) = (&mut r.app, &r.gw, &r.ctx);
+    instruments_read(app, gw, 4);
+    app.order_form.symbol = "000002".into();
+    app.order_form.qty = "7".into();
+    let texts_now = click(ctx, app, "查询");
+    assert!(app.finder.open);
+    for part in ["查询商品", "全部产业 (8)", "银行 (2)", "未分类 (4)", "共 8 个"] {
+        assert!(texts_now.iter().any(|t| t == part), "{part}: {texts_now:?}");
+    }
+    // An industry narrows the list down; the text does so within it.
+    let texts_now = click(ctx, app, "银行 (2)");
+    assert!(
+        texts_now.iter().any(|t| t == "股份制银行 (1)"),
+        "the group opens: {texts_now:?}"
+    );
+    assert!(texts_now.iter().any(|t| t == "共 2 个"), "{texts_now:?}");
+    assert!(texts_now.iter().any(|t| t == "浦发银行") && !texts_now.iter().any(|t| t == "贵州茅台"));
+    type_into(ctx, app, "代码或名称", "浦发");
+    let texts_now = shown(ctx, app);
+    assert!(texts_now.iter().any(|t| t == "共 1 个"), "{texts_now:?}");
+    // A click on the row takes the code, and the quantity of the last symbol is gone.
+    click(ctx, app, "浦发银行");
+    assert_eq!((app.order_form.symbol.as_str(), app.finder.open), ("600000", false));
+    assert_eq!(app.order_form.qty, "");
+    // Opened again it is as it was left; Escape closes it.
+    click(ctx, app, "查询");
+    assert_eq!(app.finder.query, "浦发");
+    let escape = |pressed| egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    run_frame(ctx, app, vec![escape(true), escape(false)]);
+    assert!(!app.finder.open);
+    // From a server that sends no industries the instruments are found all the same.
+    let mut r = rig(|s| s.instruments = InstrumentsAnswer::Master(FakeMaster::ready(day, 1, instrument_items())));
+    let (app, gw, ctx) = (&mut r.app, &r.gw, &r.ctx);
+    instruments_read(app, gw, 4);
+    let texts_now = click(ctx, app, "查询");
+    assert!(texts_now.iter().any(|t| t == "服务器未提供产业资料"), "{texts_now:?}");
+    assert!(texts_now.iter().any(|t| t == "共 8 个"));
+    // Without a master there is nothing to find: the button is off.
+    let mut r = rig(|_| {});
+    assert!(r.app.instruments.set().is_none());
+    click(&r.ctx, &mut r.app, "查询");
+    assert!(!r.app.finder.open);
 }
 
 #[test]
@@ -9700,4 +9908,1231 @@ fn a_remembered_login_saves_its_account_and_password_and_an_unticked_one_clears_
         a.session().is_some_and(|s| s.state() == ConnState::LoggedIn)
     });
     assert!(!other.path().join(".env").exists());
+}
+
+/// The colour of the extra lines the tests of the chart's extra layer ask for.
+const EXTRA_RGB: [u8; 3] = [10, 200, 30];
+
+/// What one frame of the chart drew: the shapes in all, the horizontal line segments in the extra
+/// colour (height, left and right end), the boxes filled with it, every text, and the triangles
+/// of a label whose price lies off the plot.
+#[derive(Debug, Default)]
+struct ExtraDrawn {
+    shapes: usize,
+    segments: Vec<(f32, f32, f32)>,
+    boxes: Vec<egui::Rect>,
+    texts: Vec<(String, egui::Rect)>,
+    triangles: usize,
+}
+
+fn extra_drawn(ctx: &egui::Context, app: &mut TradingApp) -> ExtraDrawn {
+    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(v) => v.into_iter().for_each(|s| flatten(s, into)),
+            s => into.push(s),
+        }
+    }
+    let color = egui::Color32::from_rgb(EXTRA_RGB[0], EXTRA_RGB[1], EXTRA_RGB[2]);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let out = session_frame(
+        ctx,
+        app,
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+    );
+    let mut shapes = Vec::new();
+    for clipped in out.shapes {
+        flatten(clipped.shape, &mut shapes);
+    }
+    let mut drawn = ExtraDrawn {
+        shapes: shapes.len(),
+        ..Default::default()
+    };
+    for shape in shapes {
+        match shape {
+            egui::Shape::LineSegment { points, stroke } if points[0].y == points[1].y && stroke.color == color => {
+                drawn
+                    .segments
+                    .push((points[0].y, points[0].x.min(points[1].x), points[0].x.max(points[1].x)));
+            }
+            egui::Shape::Rect(r) if r.fill == color => drawn.boxes.push(r.rect),
+            egui::Shape::Text(t) => drawn.texts.push((
+                t.galley.text().to_string(),
+                egui::Rect::from_min_size(t.pos, t.galley.size()),
+            )),
+            egui::Shape::Path(p) if p.fill == crate::theme::ORDER_LABEL_TEXT && p.points.len() == 3 => {
+                drawn.triangles += 1;
+            }
+            _ => {}
+        }
+    }
+    drawn
+}
+
+/// A window with a year of bars in `600519` and a long position of 28 lots there with a buy order,
+/// the chart drawn once.
+fn extra_scene(dir: &std::path::Path) -> (egui::Context, TradingApp) {
+    let ctx = egui::Context::default();
+    let mut app = TradingApp::new(
+        &ctx,
+        uncached(AppConfig::for_test(|_| None, dir)),
+        Default::default(),
+        None,
+    );
+    let t = now_us();
+    let req = app.chart.follow(Some("600519".into()), MD_DAY, t).unwrap();
+    let loaded = kunlun_client::BarsCollection {
+        bars: a_year_of_bars(),
+        pages: 14,
+        end: kunlun_client::BarsEnd::Complete,
+        result: 0,
+        reject_code: 0,
+        next_cursor_us: 0,
+    };
+    assert!(app.chart.on_loaded(&req, Ok(loaded), t));
+    extra_drawn(&ctx, &mut app);
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let mid = ((scale.lo + scale.hi) * 50.0).round() as i64;
+    app.positions.snapshots = vec![held("600519", 2_800, mid)];
+    app.orders.on_order_sent(
+        9_001,
+        &NewOrderRequest::limit(Market::CnA, "600519", Side::Buy, px(mid + 500), 300),
+        now_us(),
+    );
+    (ctx, app)
+}
+
+fn extra_line(symbol: &str, cents: i64, label: &str, dashed: bool) -> crate::model::extra_layer::ExtraLine {
+    crate::model::extra_layer::ExtraLine {
+        symbol: symbol.into(),
+        price: px(cents),
+        label: label.into(),
+        rgb: EXTRA_RGB,
+        dashed,
+    }
+}
+
+#[test]
+fn extra_layer_is_empty_by_default_and_the_chart_draws_the_same_shapes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app) = extra_scene(dir.path());
+    assert!(app.chart_extra.is_empty() && app.row_marks.is_empty());
+    // The layout settles over a few frames.
+    for _ in 0..3 {
+        extra_drawn(&ctx, &mut app);
+    }
+    let untouched = extra_drawn(&ctx, &mut app);
+    app.chart_extra = Default::default();
+    app.chart_extra.set(Vec::new());
+    let cleared = extra_drawn(&ctx, &mut app);
+    assert_eq!(untouched.shapes, cleared.shapes);
+    assert!(untouched.segments.is_empty() && untouched.boxes.is_empty());
+    // The shapes of the position, order and bars scene measured once.
+    assert_eq!(untouched.shapes, EXTRA_SCENE_SHAPES, "{untouched:?}");
+}
+
+/// The shapes the chart of [`extra_scene`] draws.
+const EXTRA_SCENE_SHAPES: usize = 887;
+
+#[test]
+fn an_extra_line_adds_a_line_and_a_label_only_for_its_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app) = extra_scene(dir.path());
+    for _ in 0..3 {
+        extra_drawn(&ctx, &mut app);
+    }
+    let base = extra_drawn(&ctx, &mut app);
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let (plot, lo, hi) = (scale.rect, scale.lo, scale.hi);
+    let y_of = |cents: i64| plot.bottom() - ((cents as f64 / 100.0 - lo) / (hi - lo)) as f32 * plot.height();
+    let at = ((lo + hi) * 50.0).round() as i64 - ((hi - lo) * 10.0) as i64;
+
+    // A solid line across the plot at its price, its label in a box of its colour at the left end.
+    app.chart_extra.set(vec![extra_line("600519", at, "止损 solid", false)]);
+    let solid = extra_drawn(&ctx, &mut app);
+    let [(y, left, right)] = solid.segments[..] else {
+        panic!("one line: {solid:?}")
+    };
+    assert!(
+        (y - y_of(at)).abs() < 0.5 && left == plot.left() && right == plot.right(),
+        "{solid:?} in {plot:?}"
+    );
+    let [label_box] = solid.boxes[..] else {
+        panic!("one box: {solid:?}")
+    };
+    assert!(label_box.left() - plot.left() < 8.0 && (label_box.center().y - y).abs() < 1.0);
+    assert!(
+        solid
+            .texts
+            .iter()
+            .any(|(t, r)| t == "止损 solid" && label_box.contains_rect(*r)),
+        "{solid:?}"
+    );
+    assert_eq!(solid.triangles, base.triangles, "the price is on the plot: no arrow");
+    assert_eq!(
+        (app.chart_plot.unwrap().lo, app.chart_plot.unwrap().hi),
+        (lo, hi),
+        "the price range stays"
+    );
+
+    // Dashed, the line is many pieces at one height, all of its colour.
+    app.chart_extra.set(vec![extra_line("600519", at, "目标 dashed", true)]);
+    let dashed = extra_drawn(&ctx, &mut app);
+    assert!(dashed.segments.len() > 10, "{dashed:?}");
+    assert!(dashed.segments.iter().all(|(y, ..)| (y - y_of(at)).abs() < 0.5));
+    assert_eq!(dashed.boxes.len(), 1);
+
+    // Another symbol's line is not drawn on this chart.
+    app.chart_extra.set(vec![extra_line("000001", at, "other", false)]);
+    let other = extra_drawn(&ctx, &mut app);
+    assert_eq!(other.shapes, base.shapes);
+    assert!(other.segments.is_empty() && other.boxes.is_empty());
+
+    // Two labels at about one height do not cover each other.
+    app.chart_extra.set(vec![
+        extra_line("600519", at, "first", false),
+        extra_line("600519", at + 1, "second", false),
+    ]);
+    let two = extra_drawn(&ctx, &mut app);
+    let [one, two_box] = two.boxes[..] else {
+        panic!("two boxes: {two:?}")
+    };
+    assert!(
+        !one.intersects(two_box) && two_box.left() > one.right(),
+        "{one:?} {two_box:?}"
+    );
+
+    // Cleared, the chart is as before.
+    app.chart_extra.set(Vec::new());
+    assert_eq!(extra_drawn(&ctx, &mut app).shapes, base.shapes);
+}
+
+#[test]
+fn an_extra_line_outside_the_plot_shows_an_arrow_label_and_no_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app) = extra_scene(dir.path());
+    for _ in 0..3 {
+        extra_drawn(&ctx, &mut app);
+    }
+    let base = extra_drawn(&ctx, &mut app);
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let (plot, hi, lo) = (scale.rect, scale.hi, scale.lo);
+    for (cents, above) in [
+        ((hi * 100.0) as i64 + 20_000, true),
+        ((lo * 100.0) as i64 - 20_000, false),
+    ] {
+        app.chart_extra.set(vec![extra_line("600519", cents, "out", true)]);
+        let out = extra_drawn(&ctx, &mut app);
+        assert!(out.segments.is_empty(), "no line outside the plot: {out:?}");
+        let [label_box] = out.boxes[..] else {
+            panic!("one box: {out:?}")
+        };
+        assert!(
+            label_box.left() - plot.left() < 8.0
+                && if above {
+                    (label_box.top() - plot.top()).abs() < 1.0
+                } else {
+                    (plot.bottom() - label_box.bottom()).abs() < 1.0
+                },
+            "{label_box:?} in {plot:?}"
+        );
+        assert_eq!(out.triangles, base.triangles + 1, "the arrow towards the price");
+        assert_eq!(
+            (app.chart_plot.unwrap().lo, app.chart_plot.unwrap().hi),
+            (lo, hi),
+            "the price range stays"
+        );
+    }
+}
+
+/// An account holding `600519` with a buy order of another terminal, in the window's orders and
+/// positions tabs.
+fn marked_rig() -> Rig {
+    let mut r = rig(|s| {
+        example_account(s);
+        s.extra_orders = vec![other_order(920, "600519", Side::Buy, 100, 171_000, OrdStatus::New)];
+    });
+    // The status bar says how the instrument master's reading went: settled before anything is
+    // compared.
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while !r.app.instruments.not_served() {
+        run_frame(&r.ctx, &mut r.app, vec![]);
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(std::time::Instant::now() < end, "no answer about the instrument master");
+    }
+    r
+}
+
+fn row_mark(glyph: &'static str, hover: &str) -> crate::model::row_marks::RowMark {
+    crate::model::row_marks::RowMark {
+        glyph,
+        rgb: [200, 60, 50],
+        hover: hover.into(),
+    }
+}
+
+/// The texts of a frame with where they are, without the clock (which changes with the second)
+/// and the texts that have no place.
+fn steady_texts(shown: Vec<(String, egui::Rect)>) -> Vec<(String, egui::Rect)> {
+    shown
+        .into_iter()
+        .filter(|(t, r)| r.is_finite() && !t.starts_with("20"))
+        .collect()
+}
+
+#[test]
+fn empty_row_marks_leave_the_positions_table_as_it_was() {
+    let mut r = marked_rig();
+    let (app, ctx) = (&mut r.app, &r.ctx);
+    wait_until(app, "the order", |a| a.orders.find(920).is_some());
+    app.tab = Tab::Positions;
+    let before = steady_texts(settled_frame(ctx, app));
+    assert!(before.iter().any(|(t, _)| t.contains("600519")), "{before:?}");
+    app.row_marks.set(Default::default());
+    app.chart_extra.set(Vec::new());
+    assert_eq!(steady_texts(settled_frame(ctx, app)), before);
+}
+
+#[test]
+fn a_row_mark_adds_one_label_next_to_the_symbol_in_the_positions() {
+    use std::collections::BTreeMap;
+    let mut r = marked_rig();
+    let (app, ctx) = (&mut r.app, &r.ctx);
+    wait_until(app, "the order", |a| a.orders.find(920).is_some());
+    ctx.style_mut(|s| s.interaction.tooltip_delay = 0.0);
+    app.tab = Tab::Positions;
+    let before = steady_texts(settled_frame(ctx, app));
+    app.row_marks.set(BTreeMap::from([(
+        "600519".to_string(),
+        row_mark("她", "position mark"),
+    )]));
+    let after = steady_texts(settled_frame(ctx, app));
+    let marks: Vec<&(String, egui::Rect)> = after.iter().filter(|(t, _)| t == "她").collect();
+    let [(_, glyph)] = marks[..] else {
+        panic!("one mark: {after:?}")
+    };
+    assert_eq!(after.len(), before.len() + 1, "only the mark is new: {after:?}");
+    // The mark sits right of the symbol's text, on its line.
+    let symbol = after
+        .iter()
+        .find(|(t, r)| {
+            t.contains("600519") && (r.center().y - glyph.center().y).abs() < 6.0 && r.right() <= glyph.left()
+        })
+        .unwrap_or_else(|| panic!("the symbol left of the mark {glyph:?}: {after:?}"));
+    assert!(glyph.left() - symbol.1.right() < 24.0, "{glyph:?} beside {symbol:?}");
+    // Its text shows on hover.
+    run_frame(ctx, app, vec![egui::Event::PointerMoved(glyph.center())]);
+    let hovered = run_frame(ctx, app, vec![egui::Event::PointerMoved(glyph.center())]);
+    assert!(hovered.iter().any(|(t, _)| t == "position mark"), "{hovered:?}");
+    // The orders table has none.
+    app.tab = Tab::Orders;
+    let orders = steady_texts(settled_frame(ctx, app));
+    assert!(!orders.iter().any(|(t, _)| t == "她"), "{orders:?}");
+}
+
+#[test]
+fn a_host_tab_comes_first_selects_like_the_others_and_is_absent_without_a_host() {
+    use crate::model::host_tab::HostTab;
+    let mut r = marked_rig();
+    let (app, ctx) = (&mut r.app, &r.ctx);
+    wait_until(app, "the order", |a| a.orders.find(920).is_some());
+    let t = texts(app.lang());
+    let plain = steady_texts(settled_frame(ctx, app));
+    assert!(!plain.iter().any(|(s, _)| s == "host"), "{plain:?}");
+    app.select_host_tab();
+    assert!(!app.host_tab_selected(), "nothing to select without a host");
+
+    app.host_tab = Some(HostTab {
+        title: "host".into(),
+        alert: true,
+    });
+    let shown = steady_texts(settled_frame(ctx, app));
+    assert_eq!(shown.len(), plain.len() + 1, "only the title is new: {shown:?}");
+    let host = drawn_rect(&shown, "host");
+    for other in [t.tab_funds, t.tab_log] {
+        let r = drawn_rect(&shown, other);
+        assert!(
+            (host.center().y - r.center().y).abs() < 2.0,
+            "{other} on the bar's line"
+        );
+        assert!(host.right() <= r.left(), "the host's tab before {other}");
+    }
+
+    // Clicking it selects it; the bar's own content is left for the host to draw.
+    let selected = steady_texts(click_at(ctx, app, host.center()));
+    assert!(app.host_tab_selected());
+    assert!(selected.len() < shown.len(), "the orders table is gone: {selected:?}");
+    let log = drawn_rect(&selected, t.tab_log);
+    click_at(ctx, app, log.center());
+    assert!(!app.host_tab_selected(), "another tab takes the place");
+    app.select_host_tab();
+    assert!(app.host_tab_selected());
+
+    // A host that takes its tab away leaves the orders selected and the bar as it was.
+    app.host_tab = None;
+    let back = steady_texts(settled_frame(ctx, app));
+    assert!(!app.host_tab_selected());
+    assert_eq!(back, plain);
+
+    // A new session starts in the host's tab, and in the orders without one.
+    app.host_tab = Some(HostTab::default());
+    app.logout();
+    assert!(
+        app.host_tab_selected(),
+        "the session after a logout starts in the host's tab"
+    );
+    app.host_tab = None;
+    app.logout();
+    assert_eq!(app.tab, Tab::Orders);
+}
+
+#[test]
+fn a_host_brand_takes_the_place_of_the_logo_and_name_on_the_login_screen() {
+    use crate::model::brand::Brand;
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut app = TradingApp::new(
+        &ctx,
+        uncached(AppConfig::for_test(|_| None, dir.path())),
+        Default::default(),
+        None,
+    );
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1360.0, 860.0));
+    let run = |app: &mut TradingApp| {
+        drawn(&ctx.run(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ctx| app.frame(ctx),
+        ))
+        .0
+    };
+    let t = texts(app.lang());
+    run(&mut app);
+    let plain = run(&mut app);
+    assert!(drawn_at(&plain, t.app_title).is_some(), "{plain:?}");
+    assert!(drawn_at(&plain, "host name").is_none());
+
+    app.brand = Some(Brand {
+        name: "host name".into(),
+        logo_png: crate::ui::logo::ICON_PNG,
+    });
+    run(&mut app);
+    let branded = run(&mut app);
+    assert!(drawn_at(&branded, "host name").is_some(), "{branded:?}");
+    assert!(drawn_at(&branded, t.app_title).is_none(), "{branded:?}");
+    assert_eq!(
+        branded.len(),
+        plain.len(),
+        "the name takes the place of the App's, nothing else changes"
+    );
+}
+
+/// The colours of the objects the tests of the chart's object layer draw, one each.
+const OBJECT_BACK: [u8; 4] = [11, 222, 33, 255];
+const OBJECT_HLINE: [u8; 4] = [12, 221, 34, 255];
+const OBJECT_VLINE: [u8; 4] = [13, 220, 35, 255];
+const OBJECT_TREND: [u8; 4] = [14, 219, 36, 255];
+const OBJECT_RECT: [u8; 4] = [15, 218, 37, 255];
+const OBJECT_TEXT: [u8; 4] = [16, 217, 38, 255];
+const OBJECT_LABELLED: [u8; 4] = [17, 216, 39, 255];
+
+fn object_color(rgba: [u8; 4]) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(rgba[0], rgba[1], rgba[2], rgba[3])
+}
+
+/// The shapes of one frame of the chart in drawing order, nested ones flattened.
+fn chart_shapes(ctx: &egui::Context, app: &mut TradingApp) -> Vec<egui::Shape> {
+    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(v) => v.into_iter().for_each(|s| flatten(s, into)),
+            s => into.push(s),
+        }
+    }
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    let out = session_frame(
+        ctx,
+        app,
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+    );
+    let mut shapes = Vec::new();
+    for clipped in out.shapes {
+        flatten(clipped.shape, &mut shapes);
+    }
+    shapes
+}
+
+/// The scene of [`extra_scene`] drawn until its layout has settled, and the base frame's shapes.
+fn object_scene(dir: &std::path::Path) -> (egui::Context, TradingApp, Vec<egui::Shape>) {
+    let (ctx, mut app) = extra_scene(dir);
+    for _ in 0..3 {
+        chart_shapes(&ctx, &mut app);
+    }
+    let base = chart_shapes(&ctx, &mut app);
+    (ctx, app, base)
+}
+
+fn chart_object(id: u64, geometry: Geometry, rgba: [u8; 4]) -> ChartObject {
+    ChartObject {
+        id,
+        symbol: "600519".into(),
+        geometry,
+        style: ObjectStyle {
+            rgba,
+            width: 1,
+            line: LineStyle::Solid,
+            fill: false,
+            fill_alpha: 90,
+            background: false,
+        },
+        label: None,
+        show_price: false,
+        selectable: true,
+    }
+}
+
+/// The bar `back` bars before the newest one as an anchor at `cents`.
+fn object_anchor(app: &TradingApp, back: usize, cents: i64) -> ObjectAnchor {
+    let bars = &app.chart.bars;
+    ObjectAnchor {
+        time_us: bars[bars.len() - back].bar_end_us,
+        price: px(cents),
+    }
+}
+
+/// The price at the middle of the plot in cents.
+fn middle_cents(app: &TradingApp) -> i64 {
+    let scale = app.chart_plot.expect("the plot was drawn");
+    ((scale.lo + scale.hi) * 50.0).round() as i64
+}
+
+/// Where in `shapes` the first one that `is` holds is.
+fn first_where(shapes: &[egui::Shape], what: &str, is: impl Fn(&egui::Shape) -> bool) -> usize {
+    shapes
+        .iter()
+        .position(is)
+        .unwrap_or_else(|| panic!("no shape for {what} in {} shapes", shapes.len()))
+}
+
+fn is_segment_of(shape: &egui::Shape, rgba: [u8; 4]) -> bool {
+    matches!(shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == object_color(rgba))
+}
+
+fn is_outline_of(shape: &egui::Shape, rgba: [u8; 4]) -> bool {
+    matches!(shape, egui::Shape::Path(p) if p.stroke.color == egui::epaint::ColorMode::Solid(object_color(rgba)))
+}
+
+fn is_text(shape: &egui::Shape, text: &str) -> bool {
+    matches!(shape, egui::Shape::Text(t) if t.galley.text() == text)
+}
+
+#[test]
+fn an_empty_object_layer_leaves_the_chart_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, base) = object_scene(dir.path());
+    assert!(app.chart_objects.is_empty());
+    assert_eq!(base.len(), EXTRA_SCENE_SHAPES, "the shapes of the scene without a host");
+    // What the chart itself drew: its lines, boxes and paths, not the panels around it, whose
+    // heights still move by a fraction of a pixel from frame to frame.
+    let chart = app.screenshots.chart_rect.expect("the chart was drawn");
+    let drawn = |shapes: &[egui::Shape]| {
+        let inside: Vec<String> = shapes
+            .iter()
+            .filter(|s| match s {
+                egui::Shape::Rect(r) => chart.contains_rect(r.rect),
+                egui::Shape::LineSegment { points, .. } => points.iter().all(|p| chart.contains(*p)),
+                egui::Shape::Path(p) => p.points.iter().all(|p| chart.contains(*p)),
+                _ => false,
+            })
+            .map(|s| format!("{s:?}"))
+            .collect();
+        (shapes.len(), inside)
+    };
+    let same = |app: &mut TradingApp| drawn(&chart_shapes(&ctx, app)) == drawn(&base);
+    app.chart_objects = Default::default();
+    app.chart_objects.set(Vec::new());
+    assert!(same(&mut app), "set empty");
+    // A tool, a selection and the claim draw nothing by themselves.
+    app.chart_objects.set_tool(Some(DrawTool::Trend));
+    app.chart_objects.select(Some(3));
+    app.chart_objects.set_claimed_secondary(true);
+    assert!(same(&mut app), "a tool and a selection");
+    // Objects of another symbol are not drawn on this chart.
+    app.chart_objects.set_tool(None);
+    app.chart_objects.set(vec![ChartObject {
+        symbol: "000001".into(),
+        ..chart_object(
+            1,
+            Geometry::HLine {
+                price: px(middle_cents(&app)),
+            },
+            OBJECT_HLINE,
+        )
+    }]);
+    assert!(same(&mut app), "another symbol");
+    app.chart_objects.set(Vec::new());
+    assert!(same(&mut app), "cleared");
+}
+
+#[test]
+fn each_kind_of_object_is_drawn_on_its_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, base) = object_scene(dir.path());
+    let mid = middle_cents(&app);
+    // A tenth of the plot's half height, in cents: every object stays on the plot.
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let unit = ((scale.hi - scale.lo) * 5.0).round() as i64;
+    let (low, high) = (mid - 6 * unit, mid + 6 * unit);
+    let filled = ChartObject {
+        style: ObjectStyle {
+            fill: true,
+            background: true,
+            ..chart_object(0, Geometry::HLine { price: px(mid) }, OBJECT_BACK).style
+        },
+        ..chart_object(
+            1,
+            Geometry::Rect {
+                a: object_anchor(&app, 30, low),
+                b: object_anchor(&app, 10, high),
+            },
+            OBJECT_BACK,
+        )
+    };
+    let mut labelled = chart_object(
+        7,
+        Geometry::HLine {
+            price: px(mid - 8 * unit),
+        },
+        OBJECT_LABELLED,
+    );
+    labelled.label = Some("OVERLAY".into());
+    labelled.show_price = true;
+    app.chart_objects.set(vec![
+        filled,
+        chart_object(
+            2,
+            Geometry::HLine {
+                price: px(mid + 2 * unit),
+            },
+            OBJECT_HLINE,
+        ),
+        chart_object(
+            3,
+            Geometry::VLine {
+                time_us: object_anchor(&app, 20, mid).time_us,
+            },
+            OBJECT_VLINE,
+        ),
+        chart_object(
+            4,
+            Geometry::Trend {
+                a: object_anchor(&app, 25, low),
+                b: object_anchor(&app, 15, high),
+                ray_left: false,
+                ray_right: false,
+            },
+            OBJECT_TREND,
+        ),
+        chart_object(
+            5,
+            Geometry::Rect {
+                a: object_anchor(&app, 28, mid - 4 * unit),
+                b: object_anchor(&app, 12, mid + 4 * unit),
+            },
+            OBJECT_RECT,
+        ),
+        chart_object(
+            6,
+            Geometry::Text {
+                at: object_anchor(&app, 22, mid),
+                text: "memo".into(),
+                size: 13,
+                align: TextAlign::BottomLeft,
+                boxed: false,
+            },
+            OBJECT_TEXT,
+        ),
+        labelled,
+    ]);
+    let shapes = chart_shapes(&ctx, &mut app);
+    // The landmarks: the candles' bodies, the order line and the label of the EC line.
+    let candle_colors: Vec<egui::Color32> = [true, false]
+        .into_iter()
+        .flat_map(|rose| {
+            [None, Some(Tone::Normal), Some(Tone::Heavy), Some(Tone::Light)]
+                .into_iter()
+                .flat_map(move |tone| [true, false].map(|dark| crate::theme::candle(rose, tone, dark)))
+        })
+        .collect();
+    let is_candle = |s: &egui::Shape| matches!(s, egui::Shape::Rect(r) if candle_colors.contains(&r.fill));
+    let first_candle = first_where(&shapes, "a candle", is_candle);
+    let last_candle = shapes.iter().rposition(is_candle).expect("candles");
+    let cost_line = first_where(&shapes, "the EC line", |s| {
+        matches!(s, egui::Shape::LineSegment { stroke, points }
+            if [true, false].map(crate::theme::cost_line).contains(&stroke.color) && points[0].y == points[1].y)
+    });
+    let cost_label = first_where(
+        &shapes,
+        "the EC label",
+        |s| matches!(s, egui::Shape::Text(t) if t.galley.text().starts_with("EC ")),
+    );
+    // The background object is under the candles: its fill and its outline.
+    let back_fill = first_where(
+        &shapes,
+        "the filled rectangle",
+        |s| matches!(s, egui::Shape::Rect(r) if r.fill == object_color([11, 222, 33, 90])),
+    );
+    let back_outline = first_where(&shapes, "its outline", |s| is_outline_of(s, OBJECT_BACK));
+    assert!(
+        back_fill < back_outline && back_outline < first_candle,
+        "{back_fill} {back_outline} {first_candle}"
+    );
+    // The others are over the candles, under the cost line, in the order they were set.
+    let front: Vec<usize> = [
+        first_where(&shapes, "the horizontal line", |s| is_segment_of(s, OBJECT_HLINE)),
+        first_where(&shapes, "the vertical line", |s| is_segment_of(s, OBJECT_VLINE)),
+        first_where(&shapes, "the trend line", |s| is_segment_of(s, OBJECT_TREND)),
+        first_where(&shapes, "the rectangle", |s| is_outline_of(s, OBJECT_RECT)),
+        first_where(&shapes, "the text", |s| is_text(s, "memo")),
+    ]
+    .to_vec();
+    assert!(front.windows(2).all(|w| w[0] < w[1]), "in the order set: {front:?}");
+    assert!(
+        last_candle < front[0] && front[4] < cost_line,
+        "over the candles {last_candle}, under the cost line {cost_line}: {front:?}"
+    );
+    // The label and the price box are over the cost lines' labels.
+    let label = first_where(&shapes, "the label", |s| is_text(s, "OVERLAY"));
+    let price_box = first_where(
+        &shapes,
+        "the price box",
+        |s| matches!(s, egui::Shape::Text(t) if t.galley.text() == crate::model::input::cna_price(px(mid - 8 * unit)).to_string()),
+    );
+    assert!(
+        cost_label < label && cost_label < price_box,
+        "{cost_label} {label} {price_box}"
+    );
+    // The line the label belongs to lies with the others, under the cost line.
+    let labelled_line = first_where(&shapes, "the labelled line", |s| is_segment_of(s, OBJECT_LABELLED));
+    assert!(last_candle < labelled_line && labelled_line < cost_line);
+    // Without them the chart is as before, and they never changed the price range.
+    let range = app.chart_plot.map(|p| (p.lo, p.hi));
+    app.chart_objects.set(Vec::new());
+    assert_eq!(chart_shapes(&ctx, &mut app).len(), base.len());
+    assert_eq!(app.chart_plot.map(|p| (p.lo, p.hi)), range);
+}
+
+#[test]
+fn an_object_before_the_first_day_is_not_drawn_and_a_price_off_the_plot_has_an_arrow_and_no_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, base) = object_scene(dir.path());
+    let mid = middle_cents(&app);
+    let before = app.chart.bars[0].bar_end_us - 30 * 86_400_000_000;
+    let early = ObjectAnchor {
+        time_us: before,
+        price: px(mid),
+    };
+    app.chart_objects.set(vec![
+        chart_object(1, Geometry::VLine { time_us: before }, OBJECT_VLINE),
+        chart_object(
+            2,
+            Geometry::Trend {
+                a: early,
+                b: object_anchor(&app, 10, mid),
+                ray_left: true,
+                ray_right: true,
+            },
+            OBJECT_TREND,
+        ),
+        chart_object(
+            3,
+            Geometry::Rect {
+                a: early,
+                b: object_anchor(&app, 10, mid),
+            },
+            OBJECT_RECT,
+        ),
+    ]);
+    assert_eq!(chart_shapes(&ctx, &mut app).len(), base.len());
+    // A horizontal line far above the plot: no line, its price and a triangle at the top edge.
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let above = (scale.hi * 100.0) as i64 + 20_000;
+    app.chart_objects.set(vec![chart_object(
+        4,
+        Geometry::HLine { price: px(above) },
+        OBJECT_HLINE,
+    )]);
+    let shapes = chart_shapes(&ctx, &mut app);
+    assert!(!shapes.iter().any(|s| is_segment_of(s, OBJECT_HLINE)));
+    let price = crate::model::input::cna_price(px(above)).to_string();
+    assert!(shapes.iter().any(|s| is_text(s, &price)));
+    let triangles = |shapes: &[egui::Shape]| {
+        shapes
+            .iter()
+            .filter(|s| matches!(s, egui::Shape::Path(p) if p.points.len() == 3))
+            .count()
+    };
+    assert_eq!(triangles(&shapes), triangles(&base) + 1);
+    assert_eq!(
+        (app.chart_plot.unwrap().lo, app.chart_plot.unwrap().hi),
+        (scale.lo, scale.hi)
+    );
+}
+
+#[test]
+fn the_draft_and_the_handles_are_not_in_a_screenshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, base) = object_scene(dir.path());
+    let mid = middle_cents(&app);
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let unit = ((scale.hi - scale.lo) * 5.0).round() as i64;
+    let stored = chart_object(
+        1,
+        Geometry::Rect {
+            a: object_anchor(&app, 30, mid - 4 * unit),
+            b: object_anchor(&app, 10, mid + 4 * unit),
+        },
+        OBJECT_RECT,
+    );
+    app.chart_objects.set(vec![stored.clone()]);
+    app.chart_objects.select(Some(1));
+    let drafted = ChartObject {
+        style: ObjectStyle {
+            rgba: OBJECT_TREND,
+            ..stored.style
+        },
+        ..stored.clone()
+    };
+    app.chart_objects.set_preview(Some(drafted));
+    let handles = |shapes: &[egui::Shape]| {
+        shapes
+            .iter()
+            .filter(|s| matches!(s, egui::Shape::Rect(r) if r.rect.size() == egui::Vec2::splat(7.0)))
+            .count()
+    };
+    let editing = chart_shapes(&ctx, &mut app);
+    assert!(editing.iter().any(|s| is_outline_of(s, OBJECT_TREND)));
+    assert_eq!(handles(&editing), 8, "four handles, each a square and its frame");
+    crate::ui::screenshot::pick(&mut app, ShotTarget::Chart, ShotAction::Copy, &ctx);
+    assert!(app.screenshots.busy());
+    let shot = chart_shapes(&ctx, &mut app);
+    assert_eq!(handles(&shot), 0);
+    assert!(!shot.iter().any(|s| is_outline_of(s, OBJECT_TREND)));
+    assert!(
+        shot.iter().any(|s| is_outline_of(s, OBJECT_RECT)),
+        "the stored object is drawn"
+    );
+    assert!(shot.len() > base.len());
+}
+
+thread_local! {
+    /// The time the frames of [`pointer_frame`] carry, in seconds; egui counts a click as a double
+    /// or a triple click by the time between clicks.
+    static POINTER_CLOCK: std::cell::Cell<f64> = const { std::cell::Cell::new(100.0) };
+}
+
+/// Lets `seconds` go by before the next frame of [`pointer_frame`].
+fn pointer_wait(seconds: f64) {
+    POINTER_CLOCK.with(|c| c.set(c.get() + seconds));
+}
+
+/// One frame of the chart scene with `events` of the pointer or keys, 50 ms after the last.
+fn pointer_frame(ctx: &egui::Context, app: &mut TradingApp, events: Vec<egui::Event>) {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+    pointer_wait(0.05);
+    let _ = session_frame(
+        ctx,
+        app,
+        egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(POINTER_CLOCK.with(std::cell::Cell::get)),
+            events,
+            ..Default::default()
+        },
+    );
+}
+
+/// The screen point of the bar `back` bars before the newest at `cents`, from where the chart
+/// drew its plot in the last frame.
+fn object_point(app: &TradingApp, back: usize, cents: i64) -> egui::Pos2 {
+    let p = app
+        .chart_objects
+        .projection()
+        .expect("the chart was drawn with something in the object layer");
+    let bar = app.chart.bars[app.chart.bars.len() - back].bar_end_us;
+    let pos = p.axis.bar_center(bar).expect("the bar is on the axis");
+    let x = p.plot[0] + ((pos - p.from) * p.px_per_minute) as f32;
+    let y = p.plot[3] - ((cents as f64 / 100.0 - p.lo) / (p.hi - p.lo)) as f32 * (p.plot[3] - p.plot[1]);
+    egui::pos2(x, y)
+}
+
+fn pointer_to(pos: egui::Pos2) -> egui::Event {
+    egui::Event::PointerMoved(pos)
+}
+
+fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// The left button pressed at `from`, dragged in two steps to `to` and released there.
+fn drag_pointer(ctx: &egui::Context, app: &mut TradingApp, from: egui::Pos2, to: egui::Pos2) {
+    let left = egui::PointerButton::Primary;
+    pointer_frame(ctx, app, vec![pointer_to(from)]);
+    pointer_frame(ctx, app, vec![pointer_button(from, left, true)]);
+    pointer_frame(ctx, app, vec![pointer_to(from + (to - from) * 0.5)]);
+    pointer_frame(ctx, app, vec![pointer_to(to)]);
+    pointer_frame(ctx, app, vec![pointer_button(to, left, false)]);
+}
+
+/// A point of the plot well above the middle, `back` bars before the newest: nothing is there.
+fn empty_point(app: &TradingApp, back: usize) -> egui::Pos2 {
+    let scale = app.chart_plot.expect("the plot was drawn");
+    object_point(app, back, ((scale.lo + 0.85 * (scale.hi - scale.lo)) * 100.0) as i64)
+}
+
+/// The scene with a horizontal line at the middle price and a rectangle, and where each is.
+fn drawing_scene(dir: &std::path::Path) -> (egui::Context, TradingApp, i64) {
+    let (ctx, mut app, _) = object_scene(dir);
+    let mid = middle_cents(&app);
+    let scale = app.chart_plot.expect("the plot was drawn");
+    let unit = ((scale.hi - scale.lo) * 5.0).round() as i64;
+    let rect = chart_object(
+        2,
+        Geometry::Rect {
+            a: object_anchor(&app, 40, mid - 6 * unit),
+            b: object_anchor(&app, 30, mid - 3 * unit),
+        },
+        OBJECT_RECT,
+    );
+    app.chart_objects.set(vec![
+        chart_object(1, Geometry::HLine { price: px(mid) }, OBJECT_HLINE),
+        rect,
+    ]);
+    for _ in 0..3 {
+        pointer_frame(&ctx, &mut app, vec![]);
+    }
+    (ctx, app, unit)
+}
+
+#[test]
+fn a_drag_with_a_tool_draws_an_object_and_does_not_pan_or_move_the_prices() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, unit) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let (view, zoom) = (app.chart.viewport(), app.chart.price_zoom());
+    for tool in [DrawTool::Rect, DrawTool::FilledRect, DrawTool::Trend] {
+        app.chart_objects.set_tool(Some(tool));
+        app.chart_objects.take_events();
+        let from = object_point(&app, 25, mid + 3 * unit);
+        let to = object_point(&app, 15, mid + 6 * unit);
+        drag_pointer(&ctx, &mut app, from, to);
+        assert_eq!(app.chart.viewport(), view, "{tool:?}: the chart did not pan");
+        assert_eq!(app.chart.price_zoom(), zoom, "{tool:?}: the prices did not move");
+        let events = app.chart_objects.take_events();
+        assert_eq!(events.len(), 2, "{tool:?}: {events:?}");
+        let ObjectEvent::Created {
+            tool: made,
+            symbol,
+            geometry,
+        } = &events[0]
+        else {
+            panic!("{events:?}")
+        };
+        assert_eq!((*made, symbol.as_str()), (tool, "600519"));
+        let (a, b) = match geometry {
+            Geometry::Rect { a, b } | Geometry::Trend { a, b, .. } => (a, b),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(a.time_us, app.chart.bars[app.chart.bars.len() - 25].bar_end_us);
+        assert_eq!(b.time_us, app.chart.bars[app.chart.bars.len() - 15].bar_end_us);
+        assert!(a.price != b.price);
+        assert_eq!(events[1], ObjectEvent::ToolDone);
+        assert_eq!(app.chart_objects.tool(), None, "{tool:?}: the tool is let go of");
+    }
+}
+
+#[test]
+fn a_click_with_a_line_or_text_tool_draws_it_and_the_draft_stands_until_the_events_are_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, unit) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    for (tool, kind) in [
+        (DrawTool::HLine, "HLine"),
+        (DrawTool::VLine, "VLine"),
+        (DrawTool::Text, "Text"),
+        (DrawTool::Arrow(ArrowDir::Down), "Arrow"),
+    ] {
+        app.chart_objects.set_tool(Some(tool));
+        app.chart_objects.take_events();
+        let at = object_point(&app, 20, mid + 5 * unit);
+        let left = egui::PointerButton::Primary;
+        pointer_frame(&ctx, &mut app, vec![pointer_to(at)]);
+        pointer_frame(&ctx, &mut app, vec![pointer_button(at, left, true)]);
+        pointer_frame(&ctx, &mut app, vec![pointer_button(at, left, false)]);
+        assert!(
+            app.chart_objects.sketch().is_some(),
+            "{kind}: the draft stands in the object's place"
+        );
+        let events = app.chart_objects.take_events();
+        assert!(
+            matches!(&events[0], ObjectEvent::Created { tool: t, .. } if *t == tool),
+            "{kind}: {events:?}"
+        );
+        assert_eq!(app.chart_objects.sketch(), None);
+        assert_eq!(app.chart_objects.tool(), None);
+    }
+}
+
+#[test]
+fn dragging_an_object_moves_it_and_neither_pans_nor_moves_the_prices_but_empty_space_still_pans() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, unit) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let (view, zoom) = (app.chart.viewport(), app.chart.price_zoom());
+    // The horizontal line, dragged by its body two units up.
+    let on = object_point(&app, 20, mid);
+    let to = egui::pos2(on.x, on.y - 8.0);
+    drag_pointer(&ctx, &mut app, on, to);
+    assert_eq!((app.chart.viewport(), app.chart.price_zoom()), (view, zoom));
+    let events = app.chart_objects.take_events();
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[0], ObjectEvent::Selected(Some(1)));
+    let ObjectEvent::Changed { id: 1, geometry } = &events[1] else {
+        panic!("{events:?}")
+    };
+    let Geometry::HLine { price } = geometry else {
+        panic!("{geometry:?}")
+    };
+    assert!(
+        crate::ui::chart::value(*price) > f64::from(i32::try_from(mid).unwrap()) / 100.0,
+        "dragged up: {price:?}"
+    );
+    assert_eq!(app.chart_objects.selected(), Some(1));
+    assert!(unit > 0);
+    // Empty space between the objects: the chart pans with the drag.
+    let empty = empty_point(&app, 100);
+    drag_pointer(&ctx, &mut app, empty, empty + egui::vec2(60.0, 0.0));
+    assert_ne!(app.chart.viewport(), view, "the drag over empty space panned the chart");
+    assert!(app
+        .chart_objects
+        .take_events()
+        .iter()
+        .all(|e| matches!(e, ObjectEvent::Selected(None))));
+}
+
+#[test]
+fn a_double_click_on_an_object_asks_for_its_properties_and_leaves_the_view_where_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, _) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let now = now_us();
+    let away = ChartViewport { span: 4.0, offset: 0.0 };
+    app.chart.set_viewport(away, now);
+    pointer_frame(&ctx, &mut app, vec![]);
+    pointer_frame(&ctx, &mut app, vec![]);
+    let left = egui::PointerButton::Primary;
+    let click = |ctx: &egui::Context, app: &mut TradingApp, at: egui::Pos2, times: usize| {
+        pointer_frame(ctx, app, vec![pointer_to(at)]);
+        for _ in 0..times {
+            pointer_frame(ctx, app, vec![pointer_button(at, left, true)]);
+            pointer_frame(ctx, app, vec![pointer_button(at, left, false)]);
+        }
+    };
+    let on = object_point(&app, 20, mid);
+    app.chart_objects.take_events();
+    click(&ctx, &mut app, on, 2);
+    assert_eq!(app.chart.viewport(), away, "the double click did not reset the view");
+    let events = app.chart_objects.take_events();
+    assert!(events.contains(&ObjectEvent::OpenProperties { id: 1 }), "{events:?}");
+    // On empty space the double click resets the view as ever.
+    let empty = empty_point(&app, 15);
+    pointer_wait(1.0);
+    click(&ctx, &mut app, empty, 2);
+    assert_eq!(
+        app.chart.viewport(),
+        ChartViewport::reset(f64::from(app.chart_view.days))
+    );
+}
+
+#[test]
+fn a_right_click_on_an_object_asks_for_its_menu_and_puts_no_price_in_the_order_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, _) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let right = egui::PointerButton::Secondary;
+    app.order_form.price.clear();
+    let on = object_point(&app, 20, mid);
+    app.chart_objects.take_events();
+    pointer_frame(&ctx, &mut app, vec![pointer_to(on)]);
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, right, true)]);
+    assert!(
+        app.chart_objects.claimed_secondary(),
+        "held from the press, for the host to read first"
+    );
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, right, false)]);
+    assert!(app.chart_objects.claimed_secondary());
+    assert!(
+        app.order_form.price.is_empty(),
+        "no price in the form: {:?}",
+        app.order_form.price
+    );
+    let events = app.chart_objects.take_events();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, ObjectEvent::ContextMenu { id: 1, .. })),
+        "{events:?}"
+    );
+    pointer_frame(&ctx, &mut app, vec![]);
+    assert!(!app.chart_objects.claimed_secondary(), "let go the frame after");
+    // On empty space it is the chart's right click: the price goes into the form.
+    let empty = empty_point(&app, 15);
+    pointer_frame(&ctx, &mut app, vec![pointer_to(empty)]);
+    pointer_frame(&ctx, &mut app, vec![pointer_button(empty, right, true)]);
+    assert!(!app.chart_objects.claimed_secondary());
+    pointer_frame(&ctx, &mut app, vec![pointer_button(empty, right, false)]);
+    assert!(
+        !app.order_form.price.is_empty(),
+        "the price at the pointer is in the form"
+    );
+    assert!(app.chart_objects.take_events().is_empty());
+}
+
+#[test]
+fn with_a_tool_picked_a_right_click_puts_no_price_in_the_order_form_either() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, _) = drawing_scene(dir.path());
+    let right = egui::PointerButton::Secondary;
+    app.chart_objects.set_tool(Some(DrawTool::Rect));
+    app.order_form.price.clear();
+    let at = empty_point(&app, 15);
+    pointer_frame(&ctx, &mut app, vec![pointer_to(at)]);
+    pointer_frame(&ctx, &mut app, vec![pointer_button(at, right, true)]);
+    pointer_frame(&ctx, &mut app, vec![pointer_button(at, right, false)]);
+    assert!(app.order_form.price.is_empty());
+    assert_eq!(app.chart_objects.tool(), Some(DrawTool::Rect), "the tool stays");
+}
+
+#[test]
+fn escape_gives_up_a_gesture_and_is_left_alone_when_there_is_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, unit) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let left = egui::PointerButton::Primary;
+    let escape = |pressed| egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    // Whether Escape was still there after the chart had its frame.
+    let seen = std::cell::Cell::new(false);
+    let frame_with = |app: &mut TradingApp, events: Vec<egui::Event>| {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0));
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                app.trading_panels(ctx);
+                seen.set(ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+            },
+        );
+    };
+    // Drawing a rectangle: Escape ends it and the chart keeps it.
+    app.chart_objects.set_tool(Some(DrawTool::Rect));
+    app.chart_objects.take_events();
+    let from = object_point(&app, 25, mid + 3 * unit);
+    let to = object_point(&app, 15, mid + 6 * unit);
+    frame_with(&mut app, vec![pointer_to(from)]);
+    frame_with(&mut app, vec![pointer_button(from, left, true)]);
+    frame_with(&mut app, vec![pointer_to(to)]);
+    assert!(app.chart_objects.sketch().is_some());
+    frame_with(&mut app, vec![escape(true)]);
+    assert!(!seen.get(), "the chart used Escape up");
+    assert_eq!(app.chart_objects.gesture(), &Gesture::Idle);
+    assert_eq!((app.chart_objects.sketch(), app.chart_objects.tool()), (None, None));
+    assert_eq!(app.chart_objects.take_events(), [ObjectEvent::ToolDone]);
+    frame_with(&mut app, vec![escape(false), pointer_button(to, left, false)]);
+    // An object being dragged goes back.
+    let on = object_point(&app, 20, mid);
+    frame_with(&mut app, vec![pointer_to(on)]);
+    frame_with(&mut app, vec![pointer_button(on, left, true)]);
+    frame_with(&mut app, vec![pointer_to(egui::pos2(on.x, on.y - 30.0))]);
+    assert!(app.chart_objects.sketch().is_some());
+    frame_with(&mut app, vec![escape(true)]);
+    assert!(!seen.get());
+    assert_eq!(
+        (app.chart_objects.gesture(), app.chart_objects.sketch()),
+        (&Gesture::Idle, None)
+    );
+    frame_with(&mut app, vec![escape(false), pointer_button(on, left, false)]);
+    assert!(!app
+        .chart_objects
+        .take_events()
+        .iter()
+        .any(|e| matches!(e, ObjectEvent::Changed { .. })));
+    // No gesture: Escape is the host's.
+    frame_with(&mut app, vec![escape(true)]);
+    assert!(seen.get(), "Escape is left for the host when nothing is going on");
+}
+
+#[test]
+fn a_press_on_a_locked_object_is_the_charts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, _) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let view = app.chart.viewport();
+    let mut locked = chart_object(1, Geometry::HLine { price: px(mid) }, OBJECT_HLINE);
+    locked.selectable = false;
+    app.chart_objects.set(vec![locked]);
+    pointer_frame(&ctx, &mut app, vec![]);
+    pointer_frame(&ctx, &mut app, vec![]);
+    let on = object_point(&app, 20, mid);
+    drag_pointer(&ctx, &mut app, on, on + egui::vec2(60.0, 0.0));
+    assert_ne!(
+        app.chart.viewport(),
+        view,
+        "the drag on a locked object panned the chart"
+    );
+    assert_eq!(app.chart_objects.gesture(), &Gesture::Idle);
+    assert!(app.chart_objects.take_events().is_empty());
+}
+
+#[test]
+fn a_press_picks_nothing_while_the_frame_before_was_of_another_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, mut app, _) = drawing_scene(dir.path());
+    let mid = middle_cents(&app);
+    let left = egui::PointerButton::Primary;
+    let on = object_point(&app, 20, mid);
+    pointer_frame(&ctx, &mut app, vec![pointer_to(on)]);
+    let mut stale = app.chart_objects.take_projection().expect("the chart was drawn");
+    stale.symbol = "000001".into();
+    app.chart_objects.set_projection(Some(stale));
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, left, true)]);
+    assert_eq!(
+        app.chart_objects.gesture(),
+        &Gesture::Idle,
+        "nothing is picked without this symbol's frame"
+    );
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, left, false)]);
+    // The frame after had the right projection again.
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, left, true)]);
+    assert!(matches!(app.chart_objects.gesture(), Gesture::Moving { id: 1, .. }));
+    pointer_frame(&ctx, &mut app, vec![pointer_button(on, left, false)]);
 }

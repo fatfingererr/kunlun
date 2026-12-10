@@ -211,7 +211,6 @@ impl MarketSubs {
     }
 
     /// The symbols in the SDK's desired set.
-    #[cfg(test)]
     pub fn sent(&self) -> &BTreeSet<String> {
         &self.sent
     }

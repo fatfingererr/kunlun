@@ -4,6 +4,9 @@
 //! count), system log. The FIX reports tab
 //! ("Reply") is commented out of the bar; its view and the report log behind it are kept.
 //!
+//! A host program may add a tab of its own in front of them (`TradingApp::host_tab`); the bar
+//! selects it like the others and the host draws its content below the bar.
+//!
 //! The tabs' top edge can be dragged like the left panel's right one: up makes the tabs taller,
 //! down lower, between [`TABS_MIN_HEIGHT`] and what leaves the chart [`CHART_MIN_HEIGHT`]
 //! ([`resize_edge`]). The height dragged is kept for the session; a window too low for it draws
@@ -18,6 +21,10 @@ use crate::theme;
 
 /// Draws the tab bar and the selected tab.
 pub fn show(app: &mut TradingApp, ui: &mut Ui) {
+    // A host tab that is gone leaves the orders selected.
+    if app.tab == Tab::Host && app.host_tab.is_none() {
+        app.tab = Tab::Orders;
+    }
     let t = app.t();
     ui.horizontal(|ui| {
         // The count is the number of orders not finished yet; none shows the bare title.
@@ -47,6 +54,14 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
         } else {
             RichText::new(t.tab_notices)
         };
+        if let Some(host) = &app.host_tab {
+            let title = if host.alert && app.tab != Tab::Host {
+                RichText::new(host.title.clone()).color(theme::WARN)
+            } else {
+                RichText::new(host.title.clone())
+            };
+            ui.selectable_value(&mut app.tab, Tab::Host, title);
+        }
         ui.selectable_value(&mut app.tab, Tab::Orders, orders);
         ui.selectable_value(&mut app.tab, Tab::Positions, positions);
         ui.selectable_value(&mut app.tab, Tab::Plan, plan);
@@ -67,6 +82,7 @@ pub fn show(app: &mut TradingApp, ui: &mut Ui) {
             super::notices::show(app, ui);
         }
         Tab::Log => super::log_view::show(app, ui),
+        Tab::Host => {}
     }
 }
 

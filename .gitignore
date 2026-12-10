@@ -107,3 +107,12 @@ __pycache__/
 /site/data/glossary.json
 /site/data/media-manifest.json
 /site/public/
+
+# kunlun-chan: the character's art (animations, stills of her eyes and of her pointing hand, thought
+# bubble, portrait) and the sounds stay on the computer; apps/kunlun-chan/tools makes placeholders
+/apps/kunlun-chan/characters/kunlun-chan/clips/
+/apps/kunlun-chan/characters/kunlun-chan/gaze/
+/apps/kunlun-chan/characters/kunlun-chan/point/
+/apps/kunlun-chan/characters/kunlun-chan/bubble/
+/apps/kunlun-chan/characters/kunlun-chan/portrait.png
+/apps/kunlun-chan/characters/kunlun-chan/sounds/

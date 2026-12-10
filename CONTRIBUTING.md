@@ -105,7 +105,7 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `ty
   version commits. A breaking change adds `!` after the scope and a `BREAKING CHANGE:` footer.
 - **Scopes** name the part of the repository: a service (`gateway`, `dispatch`, `account`, `order`, `reply`, `system`,
   `data`, `position`, `quote`), a library (`common`, `risk`, `sim-core`, `db`), a tool or App (`cli`, `secret`,
-  `trading-app`, `manager-app`), `sdk`, `e2e`, `configs`, `scripts`, `docs`, `deps`.
+  `trading-app`, `manager-app`, `chan`), `sdk`, `e2e`, `configs`, `scripts`, `docs`, `deps`.
 - **Subject**: imperative, lower case, no final period, at most about 72 characters; for example
   `fix(quote): keep the breaker open after a 429 answer`. The body explains why the change is needed.
 

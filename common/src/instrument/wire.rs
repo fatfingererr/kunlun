@@ -7,20 +7,21 @@
 //!      [u8 name_len][name UTF-8]
 //!      [i64 prev_close_m][i64 limit_up_m][i64 limit_down_m]   i64::MIN when absent
 //!      [u32 min_qty][u32 qty_step][u32 list_date]             list_date 0 when unknown
+//!      [u8 industry_len][industry UTF-8]                      empty when unknown
 //! ```
 //!
 //! `limit_pct` is 0 without limits. A reader takes `row_len` bytes, reads the fields it knows
 //! from them and skips the rest, so a writer may append fields to a row without breaking older
-//! readers. Codes are those of [`super`]; a code a reader does not know stays as it is.
+//! readers; a row that ends after `list_date` (an older writer) has no industry. Codes are those of [`super`]; a code a reader does not know stays as it is.
 
 use super::{Board, Flags, InstrumentExchange, InstrumentRow, InstrumentStatus, LimitSource};
 use crate::wire::codec::{validate_symbol, Reader, WireError, WriteExt};
 
 /// Value of an absent price.
 pub const NO_PRICE: i64 = i64::MIN;
-/// Bytes of a row besides its symbol and name: the length prefix, the two string lengths, seven
-/// bytes of codes and flags, three prices and three `u32` fields.
-pub const ROW_FIXED_LEN: usize = 2 + 1 + 7 + 1 + 3 * 8 + 3 * 4;
+/// Bytes of a row besides its symbol, name and industry: the length prefix, the three string
+/// lengths, seven bytes of codes and flags, three prices and three `u32` fields.
+pub const ROW_FIXED_LEN: usize = 2 + 1 + 7 + 1 + 3 * 8 + 3 * 4 + 1;
 
 /// One instrument as the client wire carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +54,13 @@ pub struct InstrumentItem {
     pub qty_step: u32,
     /// Listing date (`YYYYMMDD`); 0 when unknown.
     pub list_date: u32,
+    /// Industry, as the source classifies it; `None` when unknown.
+    pub industry: Option<String>,
+}
+
+/// Bytes of `industry` on the wire, its length byte not included.
+fn industry_len(industry: Option<&str>) -> usize {
+    industry.map_or(0, str::len)
 }
 
 fn put_price(out: &mut Vec<u8>, p: Option<i64>) {
@@ -67,7 +75,7 @@ fn get_price(r: &mut Reader<'_>) -> Result<Option<i64>, WireError> {
 impl InstrumentItem {
     /// Bytes of the row on the wire, its length prefix included.
     pub fn wire_len(&self) -> usize {
-        ROW_FIXED_LEN + self.symbol.len() + self.name.len()
+        ROW_FIXED_LEN + self.symbol.len() + self.name.len() + industry_len(self.industry.as_deref())
     }
 
     /// Typed `exchange`.
@@ -108,6 +116,7 @@ impl InstrumentItem {
         body.put_u32(self.min_qty);
         body.put_u32(self.qty_step);
         body.put_u32(self.list_date);
+        body.put_str_u8("industry", self.industry.as_deref().unwrap_or_default())?;
         let len = u16::try_from(body.len()).map_err(|_| WireError::TooLong {
             field: "row",
             max: u16::MAX as usize,
@@ -137,6 +146,11 @@ impl InstrumentItem {
             min_qty: row.u32()?,
             qty_step: row.u32()?,
             list_date: row.u32()?,
+            industry: if row.remaining() > 0 {
+                Some(row.str_u8("industry")?).filter(|s| !s.is_empty())
+            } else {
+                None
+            },
         };
         let _ = row.rest();
         Ok(item)
@@ -160,6 +174,7 @@ impl From<&InstrumentRow> for InstrumentItem {
             min_qty: r.min_qty,
             qty_step: r.qty_step,
             list_date: r.list_date.unwrap_or(0),
+            industry: r.industry.clone(),
         }
     }
 }
@@ -167,6 +182,6 @@ impl From<&InstrumentRow> for InstrumentItem {
 impl InstrumentRow {
     /// Bytes of the row on the client wire ([`InstrumentItem::wire_len`]).
     pub fn wire_len(&self) -> usize {
-        ROW_FIXED_LEN + self.symbol.len() + self.name.len()
+        ROW_FIXED_LEN + self.symbol.len() + self.name.len() + industry_len(self.industry.as_deref())
     }
 }

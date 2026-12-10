@@ -5,14 +5,14 @@
 //! is read, which takes a few seconds.
 //!
 //! Only what seldom changes from one day to the next is kept: per instrument its code, its short
-//! name, its exchange, its board, its smallest order, its step and its listing date; with them the
-//! trading day and the revision of the master they come from, and when they were saved. The
+//! name, its exchange, its board, its smallest order, its step, its listing date and its industry
+//! (left out of the row while unknown); with them the trading day and the revision of the master they come from, and when they were saved. The
 //! previous close, the price limits, the trading status (`停牌`, `待上市`) and the flags (risk
 //! warnings, no price limit) are the day's own and are not kept.
 //!
 //! ```text
 //! {"version":1,"trading_day":20261126,"rev":2,"saved_us":1795652400000000,"items":[
-//! {"symbol":"000001","name":"平安银行","exchange":2,"board":3,"min_qty":100,"qty_step":100,"list_date":19910403},
+//! {"symbol":"000001","name":"平安银行","exchange":2,"board":3,"min_qty":100,"qty_step":100,"list_date":19910403,"industry":"银行·股份制银行"},
 //! …
 //! ]}
 //! ```
@@ -55,6 +55,8 @@ struct SavedRow {
     qty_step: u32,
     #[serde(default)]
     list_date: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    industry: Option<String>,
 }
 
 impl SavedRow {
@@ -67,6 +69,7 @@ impl SavedRow {
             min_qty: item.min_qty,
             qty_step: item.qty_step,
             list_date: item.list_date,
+            industry: item.industry.clone(),
         }
     }
 
@@ -92,6 +95,7 @@ impl SavedRow {
             min_qty: self.min_qty,
             qty_step: self.qty_step,
             list_date: self.list_date,
+            industry: self.industry.filter(|i| !i.trim().is_empty()),
         }
     }
 }
@@ -108,7 +112,7 @@ struct SavedFile {
     items: Vec<SavedRow>,
 }
 
-/// What is kept of a master: its rows reduced to their codes and names, the day and revision they
+/// What is kept of a master: its rows reduced to their codes, names and industries, the day and revision they
 /// come from, and when they were saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedMaster {
@@ -177,7 +181,7 @@ impl SavedMaster {
         ))
     }
 
-    /// The A-share master of the codes and names kept, in code order: every instrument trading
+    /// The A-share master of the codes, names and industries kept, in code order: every instrument trading
     /// normally, without flags, prices or limits.
     pub fn into_set(self) -> InstrumentSet {
         InstrumentSet::from_items(
@@ -229,6 +233,9 @@ mod tests {
         odd.status = InstrumentStatus::Suspended.as_u8();
         odd.flags = Flags::RISK_WARNING;
         let mut all = items();
+        all.iter_mut()
+            .filter(|i| i.symbol == "600519")
+            .for_each(|i| i.industry = Some("食品饮料·白酒".into()));
         all.push(odd);
         InstrumentSet::from_items(Market::CnA, DAY, 3, all)
     }
@@ -247,6 +254,11 @@ mod tests {
         );
         assert_eq!(lines[1], "{\"symbol\":\"000001\",\"name\":\"平安银行\",\"exchange\":1,\"board\":1,\"min_qty\":100,\"qty_step\":100,\"list_date\":20010827},");
         assert_eq!(lines[9], "{\"symbol\":\"830799\",\"name\":\"艾融软件\",\"exchange\":3,\"board\":7,\"min_qty\":100,\"qty_step\":1,\"list_date\":20211115}");
+        assert!(
+            lines.iter().any(|l| l.starts_with("{\"symbol\":\"600519\"")
+                && l.ends_with("\"list_date\":20010827,\"industry\":\"食品饮料·白酒\"},")),
+            "{text}"
+        );
         assert_eq!(lines[10], "]}");
         assert!(
             !text.contains("prev_close")
@@ -268,8 +280,8 @@ mod tests {
                 (&read.symbol, &read.name, read.exchange, read.board)
             );
             assert_eq!(
-                (kept.min_qty, kept.qty_step, kept.list_date),
-                (read.min_qty, read.qty_step, read.list_date)
+                (kept.min_qty, kept.qty_step, kept.list_date, &kept.industry),
+                (read.min_qty, read.qty_step, read.list_date, &read.industry)
             );
             assert_eq!(
                 (

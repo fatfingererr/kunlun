@@ -71,6 +71,7 @@ enabled = true
 source = "eastmoney"
 fallback = "sina"
 exdiv = "eastmoney"
+industries = "sina"
 min_rows = 4000
 
 [markets.cna.instruments.eastmoney]
@@ -81,6 +82,7 @@ exdiv_referer = ""
 
 [markets.cna.instruments.sina]
 node_url = "<sina-node-list-endpoint>"
+tree_url = "<sina-node-tree-endpoint>"
 referer = ""
 
 # The trading calendar crawled from the exchanges' holiday notices and month calendar.

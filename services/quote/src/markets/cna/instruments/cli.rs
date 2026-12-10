@@ -5,6 +5,7 @@
 //! | `instruments status` | The stored days, newest first: status, revision, phase, rows per board, source, computed limits, differences, attempts, the last error | 0, 6 when the store cannot be read |
 //! | `instruments show <symbol> [--day YYYYMMDD]` | One row of the day (default: the newest ready day) | 0, 1 when the day has no such row, 6 |
 //! | `instruments fetch [--phase preopen\|confirm] [--force]` | Fetch now: through the running service (`POST /admin/instruments/fetch` on `[admin] bind`, which also pushes the version to the subscribers), or, when no service answers there, in this process (the version is stored but nobody is told until the clients look again) | 0, 5 when the attempt fails or the day does not trade without `--force`, 6 |
+//! | `instruments industries` | Read the industries now through the running service (`POST /admin/instruments/industries`), which puts them into the newest ready version and tells the subscribers; some minutes | 0, 5 when nothing was taken or no service answers |
 //!
 //! `status` and `show` read the primary database directly and work whether the service runs or
 //! not.
@@ -187,14 +188,9 @@ fn admin_addr(bind: &str) -> String {
     }
 }
 
-/// `instruments fetch [--phase] [--force]`.
-pub async fn fetch(cfg: &QuoteConfig, confirm: bool, force: bool) -> Result<Outcome, QuoteError> {
-    let url = format!(
-        "http://{}/admin/instruments/fetch?market=cna&phase={}{}",
-        admin_addr(&cfg.admin.bind),
-        if confirm { "confirm" } else { "preopen" },
-        if force { "&force=1" } else { "" }
-    );
+/// Posts `path` to the running service and says what it answered; `None` when no service answers.
+async fn ask_service(cfg: &QuoteConfig, path: &str) -> Result<Option<Outcome>, QuoteError> {
+    let url = format!("http://{}{path}", admin_addr(&cfg.admin.bind));
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(FETCH_TIMEOUT)
@@ -204,14 +200,39 @@ pub async fn fetch(cfg: &QuoteConfig, confirm: bool, force: bool) -> Result<Outc
         Ok(resp) => {
             let status = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
-            Ok(Outcome {
+            Ok(Some(Outcome {
                 lines: vec![format!("service answered {status}: {body}")],
                 code: if status == 200 { 0 } else { 5 },
-            })
+            }))
         }
-        Err(e) if e.is_connect() => in_process(cfg, confirm, force).await,
+        Err(e) if e.is_connect() => Ok(None),
         Err(e) => Err(QuoteError::Listener(format!("{url}: {e}"))),
     }
+}
+
+/// `instruments fetch [--phase] [--force]`.
+pub async fn fetch(cfg: &QuoteConfig, confirm: bool, force: bool) -> Result<Outcome, QuoteError> {
+    let path = format!(
+        "/admin/instruments/fetch?market=cna&phase={}{}",
+        if confirm { "confirm" } else { "preopen" },
+        if force { "&force=1" } else { "" }
+    );
+    match ask_service(cfg, &path).await? {
+        Some(answer) => Ok(answer),
+        None => in_process(cfg, confirm, force).await,
+    }
+}
+
+/// `instruments industries`.
+pub async fn industries(cfg: &QuoteConfig) -> Result<Outcome, QuoteError> {
+    let answer = ask_service(cfg, "/admin/instruments/industries").await?;
+    Ok(answer.unwrap_or_else(|| Outcome {
+        lines: vec![format!(
+            "no service answered at {}; start kunlun-quote first",
+            cfg.admin.bind
+        )],
+        code: 5,
+    }))
 }
 
 async fn in_process(cfg: &QuoteConfig, confirm: bool, force: bool) -> Result<Outcome, QuoteError> {
@@ -245,6 +266,7 @@ async fn in_process(cfg: &QuoteConfig, confirm: bool, force: bool) -> Result<Out
         primary: sources.primary,
         fallback: sources.fallback,
         exdiv: sources.exdiv,
+        industries: sources.industries,
         jitter: Arc::new(crate::calendar::schedule::random_jitter),
     });
     let result = job.fetch_now(confirm, force).await;

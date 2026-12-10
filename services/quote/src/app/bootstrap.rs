@@ -14,6 +14,7 @@
 //! kunlun-quote instruments status [--config <path>]
 //! kunlun-quote instruments show <code> [--day YYYYMMDD] [--config <path>]
 //! kunlun-quote instruments fetch [--phase preopen|confirm] [--force] [--config <path>]
+//! kunlun-quote instruments industries [--config <path>]
 //! ```
 //!
 //! The store subcommands (see [`crate::store::cli`] and, for `bars-refetch`,
@@ -124,6 +125,8 @@ pub enum InstrumentsAction {
         /// Also on a day that does not trade (`--force`).
         force: bool,
     },
+    /// Read the industries now.
+    Industries,
 }
 
 impl CliCommand {
@@ -146,7 +149,7 @@ impl CliCommand {
 
 /// Help text.
 pub const USAGE: &str =
-    "kunlun-quote: Kunlun quote service\n\nUsage: kunlun-quote [--config <path>]\n       kunlun-quote --probe-only [--symbol <code>] [--config <path>]\n       kunlun-quote subs list [--subscriber <name>] [--config <path>]\n       kunlun-quote subs remove --subscriber <name> [--symbol <code>] [--market cna|fx] [--config <path>]\n       kunlun-quote db-check [--config <path>]\n       kunlun-quote db-copy [--from <sqlite file>] [--config <path>]\n       kunlun-quote bars-reset [--symbol <code>] --yes [--config <path>]\n       kunlun-quote bars-refetch [--source tencent|eastmoney|sina|sse] [--from YYYYMMDD] [--to YYYYMMDD] [--bars <n>] [--symbol <code>[,<code>...]] [--replace <source>[,<source>...]|all] [--dry-run | --yes] [--config <path>]\n       kunlun-quote instruments status [--config <path>]\n       kunlun-quote instruments show <code> [--day YYYYMMDD] [--config <path>]\n       kunlun-quote instruments fetch [--phase preopen|confirm] [--force] [--config <path>]\n\n  --config <path>      Configuration file path (default: {KUNLUN_CONFIG_DIR}/quote/quote.toml, or ./configs/dev/quote/quote.toml when unset)\n  --probe-only         Send one request to every data source of the chain (the primary, then each fallback in rank order); print the outcomes and latencies, and exit (0 when bars came back from every source)\n  --symbol <code>      Symbol of --probe-only (default: the first watchlist symbol, else the first A-share instrument, else 600519), or the one symbol of subs remove or bars-reset, or the symbols of bars-refetch (repeatable, or a comma list)\n  subs list           Print the stored subscriptions and each subscriber's last session (also while the service is stopped)\n  subs remove          Remove stored subscriptions of --subscriber (all, or --symbol of --market, default cna); a running service keeps them until its next start\n  db-check             Connect to the store once, print its settings, migration status and buffer, and exit (0 when the service could run against it, 6 otherwise)\n  db-copy              Copy the local SQLite store (--from, default [database] sqlite_path) into the MySQL database of [database]; repeatable\n  bars-reset           With the service stopped: delete the stored bars (all, or --symbol) so that the next start fetches the history again from the source in use; without --yes only counts them (exit 2)\n  bars-refetch         With the service stopped: fetch the bars of past trading days again from --source (default: the primary source of [markets.cna.source] when it is an HTTP source, else --source is required) and rewrite the stored bars of the --replace sources (default sina, or every other source for sse; all = every other source but sse); without --dry-run or --yes only lists the symbols (exit 2); exit 5 when a symbol's request failed\n  --source <kind>      Source of bars-refetch: tencent, eastmoney, sina, or sse (the SSE's own bars, Shanghai-listed symbols only; the others are skipped as not served)\n  --from, --to         First and last trading day (YYYYMMDD) of bars-refetch (default: the oldest day the source sends whole, the newest day complete by its clock); --from of db-copy is a file\n  --bars <n>           Bars one bars-refetch request asks for, at most what the source serves (default: enough for --from plus a day, else 800)\n  --replace <sources>  Sources whose stored bars bars-refetch rewrites: a comma list, or all\n  --dry-run            Compare and report (with the largest price differences), write nothing\n  --yes                Confirm bars-reset or bars-refetch\n  instruments status   Print the stored days of the instrument master (status, revision, phase, rows per board, source, errors)\n  instruments show     Print one row of the instrument master (--day, default the newest ready day)\n  instruments fetch    Fetch the instrument master now: through the running service (which also tells its subscribers), else in this process; --phase confirm takes the primary source's values, --force also fetches on a day that does not trade\n  -h, --help           Show help\n  -V, --version        Show version\n";
+    "kunlun-quote: Kunlun quote service\n\nUsage: kunlun-quote [--config <path>]\n       kunlun-quote --probe-only [--symbol <code>] [--config <path>]\n       kunlun-quote subs list [--subscriber <name>] [--config <path>]\n       kunlun-quote subs remove --subscriber <name> [--symbol <code>] [--market cna|fx] [--config <path>]\n       kunlun-quote db-check [--config <path>]\n       kunlun-quote db-copy [--from <sqlite file>] [--config <path>]\n       kunlun-quote bars-reset [--symbol <code>] --yes [--config <path>]\n       kunlun-quote bars-refetch [--source tencent|eastmoney|sina|sse] [--from YYYYMMDD] [--to YYYYMMDD] [--bars <n>] [--symbol <code>[,<code>...]] [--replace <source>[,<source>...]|all] [--dry-run | --yes] [--config <path>]\n       kunlun-quote instruments status [--config <path>]\n       kunlun-quote instruments show <code> [--day YYYYMMDD] [--config <path>]\n       kunlun-quote instruments fetch [--phase preopen|confirm] [--force] [--config <path>]\n       kunlun-quote instruments industries [--config <path>]\n\n  --config <path>      Configuration file path (default: {KUNLUN_CONFIG_DIR}/quote/quote.toml, or ./configs/dev/quote/quote.toml when unset)\n  --probe-only         Send one request to every data source of the chain (the primary, then each fallback in rank order); print the outcomes and latencies, and exit (0 when bars came back from every source)\n  --symbol <code>      Symbol of --probe-only (default: the first watchlist symbol, else the first A-share instrument, else 600519), or the one symbol of subs remove or bars-reset, or the symbols of bars-refetch (repeatable, or a comma list)\n  subs list           Print the stored subscriptions and each subscriber's last session (also while the service is stopped)\n  subs remove          Remove stored subscriptions of --subscriber (all, or --symbol of --market, default cna); a running service keeps them until its next start\n  db-check             Connect to the store once, print its settings, migration status and buffer, and exit (0 when the service could run against it, 6 otherwise)\n  db-copy              Copy the local SQLite store (--from, default [database] sqlite_path) into the MySQL database of [database]; repeatable\n  bars-reset           With the service stopped: delete the stored bars (all, or --symbol) so that the next start fetches the history again from the source in use; without --yes only counts them (exit 2)\n  bars-refetch         With the service stopped: fetch the bars of past trading days again from --source (default: the primary source of [markets.cna.source] when it is an HTTP source, else --source is required) and rewrite the stored bars of the --replace sources (default sina, or every other source for sse; all = every other source but sse); without --dry-run or --yes only lists the symbols (exit 2); exit 5 when a symbol's request failed\n  --source <kind>      Source of bars-refetch: tencent, eastmoney, sina, or sse (the SSE's own bars, Shanghai-listed symbols only; the others are skipped as not served)\n  --from, --to         First and last trading day (YYYYMMDD) of bars-refetch (default: the oldest day the source sends whole, the newest day complete by its clock); --from of db-copy is a file\n  --bars <n>           Bars one bars-refetch request asks for, at most what the source serves (default: enough for --from plus a day, else 800)\n  --replace <sources>  Sources whose stored bars bars-refetch rewrites: a comma list, or all\n  --dry-run            Compare and report (with the largest price differences), write nothing\n  --yes                Confirm bars-reset or bars-refetch\n  instruments status   Print the stored days of the instrument master (status, revision, phase, rows per board, source, errors)\n  instruments show     Print one row of the instrument master (--day, default the newest ready day)\n  instruments fetch    Fetch the instrument master now: through the running service (which also tells its subscribers), else in this process; --phase confirm takes the primary source's values, --force also fetches on a day that does not trade\n  instruments industries  Read the industries of the shares now through the running service, which puts them into the newest ready day (some minutes)\n  -h, --help           Show help\n  -V, --version        Show version\n";
 
 /// Parse command-line arguments excluding the program name.
 pub fn parse_args<I, S>(args: I) -> Result<CliCommand, String>
@@ -344,6 +347,13 @@ where
             Ok(CliCommand::Instruments {
                 config,
                 action: InstrumentsAction::Fetch { confirm, force },
+            })
+        }
+        (false, ["instruments", "industries"]) => {
+            only(&[])?;
+            Ok(CliCommand::Instruments {
+                config,
+                action: InstrumentsAction::Industries,
             })
         }
         (_, words) => Err(format!("unrecognized command: {}", words.join(" "))),
@@ -669,6 +679,14 @@ mod tests {
                 }
             }
         );
+        assert_eq!(
+            parse_args(["instruments", "industries", "-c", "q.toml"]).unwrap(),
+            CliCommand::Instruments {
+                config: cfg(),
+                action: InstrumentsAction::Industries
+            }
+        );
+        assert!(parse_args(["instruments", "industries", "--force"]).is_err());
         assert!(parse_args(["instruments", "fetch", "--phase", "noon"]).is_err());
         assert!(parse_args(["instruments", "show"]).is_err(), "a code is required");
         assert!(parse_args(["instruments", "show", "600519", "--day", "2026-11-12"]).is_err());
@@ -783,7 +801,7 @@ mod tests {
             // The instrument master: the recorded lists of the four traded boards (no BSE), the
             // default schedule and limits; on in the development template, off on the compose
             // host (whose kunlun-data cannot read this store).
-            use crate::config::{ExdivSourceKind, InstrumentSourceKind, InstrumentsConfig};
+            use crate::config::{ExdivSourceKind, IndustrySourceKind, InstrumentSourceKind, InstrumentsConfig};
             let inst = &cfg.markets.cna.instruments;
             assert_eq!(
                 inst.boards,
@@ -791,11 +809,12 @@ mod tests {
                 "{file}"
             );
             assert_eq!(
-                (inst.source, inst.fallback, inst.exdiv, inst.min_rows),
+                (inst.source, inst.fallback, inst.exdiv, inst.industries, inst.min_rows),
                 (
                     InstrumentSourceKind::File,
                     InstrumentSourceKind::None,
                     ExdivSourceKind::File,
+                    IndustrySourceKind::File,
                     10
                 ),
                 "{file}"
@@ -806,9 +825,16 @@ mod tests {
                     "{file}: {board}"
                 );
             }
+            assert!(
+                cfg.instruments_dir()
+                    .join(crate::markets::cna::instruments::file::INDUSTRIES_FILE)
+                    .is_file(),
+                "{file}"
+            );
             assert_eq!(
                 InstrumentsConfig {
                     enabled: false,
+                    industries: IndustrySourceKind::None,
                     min_rows: 4_000,
                     ..inst.clone()
                 },

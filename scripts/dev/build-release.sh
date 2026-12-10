@@ -101,7 +101,7 @@ else
     HOST="$(rustc -vV | awk '/^host:/ { print $2 }')"
     TARGET="${TARGET:-$HOST}"
     TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}"
-    build_args=(build --release --locked --workspace --bins --exclude kunlun-trading-app)
+    build_args=(build --release --locked --workspace --bins --exclude kunlun-trading-app --exclude kunlun-chan)
     if [ "$TARGET" != "$HOST" ]; then
         build_args+=(--target "$TARGET")
         STAGE_BIN="$TARGET_DIR/$TARGET/release"

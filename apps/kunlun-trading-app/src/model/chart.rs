@@ -1519,6 +1519,148 @@ impl TradingAxis {
         };
         Some((at(first)?, at(last)?))
     }
+
+    /// Number of bar slots of a day (48 for A-shares).
+    fn slots(&self) -> usize {
+        self.segments
+            .iter()
+            .map(|(s, e)| ((e - s) / BAR_MINUTES) as usize)
+            .sum()
+    }
+
+    /// Where the local time `minute` (minutes since midnight, seconds as a fraction) lies in a day:
+    /// its position in the day's axis minutes, why it does not lie in a bar slot (`None` when it
+    /// does), and the index of the slot it is counted with.
+    ///
+    /// The slot ending at `e` holds the times after `e - 5 min` up to `e`. A time in a slot is
+    /// placed at the slot's centre. The open (and before it) is the first slot, the close and after
+    /// it the last, and a time in a break is placed where the sessions join and counted with the
+    /// slot before the break.
+    fn locate(&self, minute: f64) -> (f64, Option<SnapReason>, usize) {
+        let bar = f64::from(BAR_MINUTES);
+        let mut base = 0;
+        for (k, ((s, e), off)) in self.segments.iter().zip(self.offsets()).enumerate() {
+            let (s, e) = (f64::from(*s), f64::from(*e));
+            if minute <= s {
+                return if k == 0 {
+                    (off + bar / 2.0, Some(SnapReason::BeforeOpen), 0)
+                } else {
+                    (off, Some(SnapReason::LunchBreak), base - 1)
+                };
+            }
+            let slots = ((e - s) / bar) as usize;
+            if minute <= e {
+                let slot = (((minute - s) / bar).ceil() as usize).clamp(1, slots) - 1;
+                return (off + slot as f64 * bar + bar / 2.0, None, base + slot);
+            }
+            base += slots;
+        }
+        let last = base.saturating_sub(1);
+        (self.span() - bar / 2.0, Some(SnapReason::AfterClose), last)
+    }
+
+    /// The slot of the day that axis minute `within` of the day lies in.
+    fn slot_at(&self, within: f64) -> usize {
+        ((within / f64::from(BAR_MINUTES)).floor().max(0.0) as usize).min(self.slots().saturating_sub(1))
+    }
+}
+
+/// Where a time falls on the axis of the shown days.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Placement {
+    /// In a bar slot of a shown day: the axis position of the slot's centre
+    At(f64),
+    /// Not in a bar slot of a shown day: the position it is drawn at instead
+    Snapped {
+        /// Axis position
+        pos: f64,
+        /// Why the time is not in a slot
+        why: SnapReason,
+    },
+    /// Before the first shown day: no place on the axis
+    Before,
+}
+
+impl Placement {
+    /// The axis position, `None` for a time before the axis.
+    pub fn pos(self) -> Option<f64> {
+        match self {
+            Self::At(pos) | Self::Snapped { pos, .. } => Some(pos),
+            Self::Before => None,
+        }
+    }
+}
+
+/// Why a time is drawn away from where it lies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapReason {
+    /// Between the sessions of a shown day: where they join
+    LunchBreak,
+    /// At or before the open of a shown day: the first slot of the day
+    BeforeOpen,
+    /// After the close of a shown day: the last slot of the day
+    AfterClose,
+    /// On a day between two shown days that is not shown (a weekend, a holiday, a day without
+    /// bars): where the shown day before ends and the next begins
+    NotATradingDay,
+    /// After the newest shown day: counted in the weekdays that follow it, of which holidays are
+    /// not known
+    Future,
+}
+
+/// Furthest ahead of the newest shown day, in days, that [`DaysAxis::time_at`] answers.
+const MAX_AHEAD_DAYS: f64 = 36_500.0;
+
+/// Whether `date` is a Monday to Friday.
+fn is_weekday(date: NaiveDate) -> bool {
+    date.weekday().num_days_from_monday() < 5
+}
+
+/// Number of `date` among the weekdays counted from 0001-01-01 (a Monday); a Saturday or Sunday has
+/// the number of the Friday before it.
+fn weekday_ordinal(date: NaiveDate) -> i64 {
+    let days = i64::from(date.num_days_from_ce()) - 1;
+    days.div_euclid(7) * 5 + days.rem_euclid(7).min(4)
+}
+
+/// The weekday that has number `ordinal` ([`weekday_ordinal`]); `None` outside the calendar.
+fn weekday_of_ordinal(ordinal: i64) -> Option<NaiveDate> {
+    let days = ordinal
+        .div_euclid(5)
+        .checked_mul(7)?
+        .checked_add(ordinal.rem_euclid(5) + 1)?;
+    NaiveDate::from_num_days_from_ce_opt(i32::try_from(days).ok()?)
+}
+
+/// `time_us` moved by `n` 5-minute bar slots of the A-share sessions, back for a negative `n`:
+/// breaks, nights and weekends hold no slot, so 11:20 moved by 3 is 13:05 and Friday 14:55 moved by
+/// 2 is Monday 09:35. Holidays are not known and count as weekdays. A time that is not in a slot is
+/// first counted as [`DaysAxis::position_at`] places it (a time in the midday break is the slot
+/// ending 11:30, one after the close the last slot, one before the open the first, one on a weekend
+/// the Friday's last); a time that cannot be converted, or a result outside the calendar, comes
+/// back unchanged.
+pub fn shift_slots(time_us: i64, n: i64) -> i64 {
+    let axis = TradingAxis::cna();
+    let Some(local) = utc_to_market_local(Market::CnA, time_us) else {
+        return time_us;
+    };
+    let per_day = axis.slots() as i64;
+    let slot = if is_weekday(local.date()) {
+        let time = local.time();
+        let minute = f64::from(time.num_seconds_from_midnight()) / 60.0 + f64::from(time.nanosecond()) / 6e10;
+        axis.locate(minute).2 as i64
+    } else {
+        per_day - 1
+    };
+    let index = weekday_ordinal(local.date()) * per_day + slot;
+    let moved = index.saturating_add(n);
+    weekday_of_ordinal(moved.div_euclid(per_day))
+        .and_then(|date| {
+            axis.bar_ends(day_number(date))
+                .get(moved.rem_euclid(per_day) as usize)
+                .copied()
+        })
+        .unwrap_or(time_us)
 }
 
 /// Least distance in pixels between the starts of two labelled days on an axis of several days
@@ -1594,7 +1736,6 @@ impl DaysAxis {
     }
 
     /// Days on the axis after the placeholder days, `YYYYMMDD` ascending.
-    #[cfg(test)]
     pub fn days(&self) -> &[u32] {
         &self.days
     }
@@ -1664,6 +1805,78 @@ impl DaysAxis {
     pub fn bar_end(&self, bar_end_us: i64) -> Option<f64> {
         self.bar_center(bar_end_us)
             .map(|center| center + f64::from(BAR_MINUTES) / 2.0)
+    }
+
+    /// Where `time_us` (UTC microseconds, a time of a bar's end or any other) falls on the axis: in
+    /// the slot `(end - 5 min, end]` it belongs to on a shown day ([`Placement::At`]), snapped to
+    /// the nearest place the axis has for it otherwise ([`SnapReason`]), or [`Placement::Before`]
+    /// when it lies before the first shown day (or the axis has no day).
+    ///
+    /// After the newest shown day the axis goes on over the weekdays that follow, each as long as a
+    /// shown day (the viewport's room right of the newest bar lies there after the close), and those
+    /// times are [`SnapReason::Future`]. Placeholder days only lie before the first shown day.
+    pub fn position_at(&self, time_us: i64) -> Placement {
+        let (Some(local), Some(&first), Some(&last)) = (
+            utc_to_market_local(Market::CnA, time_us),
+            self.days.first(),
+            self.days.last(),
+        ) else {
+            return Placement::Before;
+        };
+        let date = local.date();
+        let day = day_number(date);
+        if day < first {
+            return Placement::Before;
+        }
+        let time = local.time();
+        let minute = f64::from(time.num_seconds_from_midnight()) / 60.0 + f64::from(time.nanosecond()) / 6e10;
+        let (within, why, _) = self.day.locate(minute);
+        let day_len = self.day.span();
+        if let Ok(k) = self.days.binary_search(&day) {
+            let pos = (self.lead + k) as f64 * day_len + within;
+            return why.map_or(Placement::At(pos), |why| Placement::Snapped { pos, why });
+        }
+        if day < last {
+            let next = self.days.partition_point(|d| *d < day);
+            let pos = (self.lead + next) as f64 * day_len;
+            return Placement::Snapped {
+                pos,
+                why: SnapReason::NotATradingDay,
+            };
+        }
+        let Some(last_date) = day_date(last) else {
+            return Placement::Before;
+        };
+        let between = weekday_ordinal(date) - weekday_ordinal(last_date) - i64::from(is_weekday(date));
+        let within = if is_weekday(date) { within } else { 0.0 };
+        Placement::Snapped {
+            pos: self.span() + between as f64 * day_len + within,
+            why: SnapReason::Future,
+        }
+    }
+
+    /// The end of the bar slot at axis position `pos` (UTC microseconds), the inverse of
+    /// [`DaysAxis::position_at`] for a slot's position; a position at the join of two sessions is
+    /// the first slot of the second. Past the newest shown day the slots are those of the weekdays
+    /// that follow it. `None` for a position before the first shown day (the placeholder days
+    /// included), without a day on the axis, or absurdly far ahead.
+    pub fn time_at(&self, pos: f64) -> Option<i64> {
+        let last = *self.days.last()?;
+        let day_len = self.day.span();
+        let rel = pos - self.lead as f64 * day_len;
+        if !rel.is_finite() || rel < 0.0 || rel / day_len > MAX_AHEAD_DAYS {
+            return None;
+        }
+        let k = (rel / day_len).floor() as usize;
+        let day = match self.days.get(k) {
+            Some(day) => *day,
+            None => {
+                let ahead = i64::try_from(k - self.days.len()).ok()? + 1;
+                day_number(weekday_of_ordinal(weekday_ordinal(day_date(last)?) + ahead)?)
+            }
+        };
+        let slot = self.day.slot_at(rel - k as f64 * day_len);
+        self.day.bar_ends(day).get(slot).copied()
     }
 
     /// `[start, end]` of `day` on the axis; `None` for a day not on it.
@@ -3464,5 +3677,278 @@ mod tests {
         c.follow(Some("000001".into()), DAY, at(2));
         assert!(c.rev() > follow);
         assert_eq!(c.indicators(&vp, &tone), None, "another symbol has no bars yet");
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use kunlun_client::{market_local_to_utc, Market};
+
+    use super::*;
+
+    /// Shown days: a Friday, the Monday after the weekend and the Tuesday after it.
+    const FRIDAY: u32 = 20_261_204;
+    const MONDAY: u32 = 20_261_207;
+    const TUESDAY: u32 = 20_261_208;
+
+    /// Axis minutes of the start of each shown day.
+    const FRIDAY_AT: f64 = 0.0;
+    const MONDAY_AT: f64 = 240.0;
+    const TUESDAY_AT: f64 = 480.0;
+    /// The end of the axis.
+    const END: f64 = 720.0;
+
+    fn axis() -> DaysAxis {
+        DaysAxis::new(vec![FRIDAY, MONDAY, TUESDAY])
+    }
+
+    /// UTC microseconds of `h:m:s` Shanghai time on `YYYYMMDD`.
+    fn at(day: u32, h: u32, m: u32, s: u32) -> i64 {
+        let local = day_date(day).unwrap().and_hms_opt(h, m, s).unwrap();
+        market_local_to_utc(Market::CnA, local).unwrap()
+    }
+
+    fn snapped(pos: f64, why: SnapReason) -> Placement {
+        Placement::Snapped { pos, why }
+    }
+
+    #[test]
+    fn a_time_in_a_slot_is_at_the_slots_centre() {
+        let axis = axis();
+        // The slot ending 10:35 starts 60 minutes after the open and is 5 long.
+        assert_eq!(
+            axis.position_at(at(TUESDAY, 10, 35, 0)),
+            Placement::At(TUESDAY_AT + 62.5)
+        );
+        // Any time in (10:30, 10:35] is in that slot, the end included.
+        assert_eq!(
+            axis.position_at(at(TUESDAY, 10, 30, 1)),
+            Placement::At(TUESDAY_AT + 62.5)
+        );
+        assert_eq!(
+            axis.position_at(at(TUESDAY, 10, 34, 59)),
+            Placement::At(TUESDAY_AT + 62.5)
+        );
+        assert_eq!(
+            axis.position_at(at(TUESDAY, 10, 35, 1)),
+            Placement::At(TUESDAY_AT + 67.5)
+        );
+        // The first and the last slot of each session.
+        assert_eq!(axis.position_at(at(MONDAY, 9, 35, 0)), Placement::At(MONDAY_AT + 2.5));
+        assert_eq!(
+            axis.position_at(at(MONDAY, 11, 30, 0)),
+            Placement::At(MONDAY_AT + 117.5)
+        );
+        assert_eq!(axis.position_at(at(MONDAY, 13, 5, 0)), Placement::At(MONDAY_AT + 122.5));
+        assert_eq!(axis.position_at(at(MONDAY, 15, 0, 0)), Placement::At(MONDAY_AT + 237.5));
+        // The first shown day is on the axis like the others.
+        assert_eq!(axis.position_at(at(FRIDAY, 9, 35, 0)), Placement::At(FRIDAY_AT + 2.5));
+    }
+
+    #[test]
+    fn the_midday_break_is_where_the_sessions_join() {
+        let axis = axis();
+        let join = TUESDAY_AT + 120.0;
+        for (h, m, s) in [(11, 30, 1), (12, 5, 0), (13, 0, 0)] {
+            assert_eq!(
+                axis.position_at(at(TUESDAY, h, m, s)),
+                snapped(join, SnapReason::LunchBreak),
+                "{h}:{m}:{s}"
+            );
+        }
+        assert_eq!(axis.position_at(at(TUESDAY, 13, 0, 1)), Placement::At(join + 2.5));
+    }
+
+    #[test]
+    fn before_the_open_is_the_first_slot_and_after_the_close_the_last() {
+        let axis = axis();
+        for (h, m) in [(0, 0), (9, 15), (9, 20), (9, 30)] {
+            assert_eq!(
+                axis.position_at(at(MONDAY, h, m, 0)),
+                snapped(MONDAY_AT + 2.5, SnapReason::BeforeOpen),
+                "{h}:{m}"
+            );
+        }
+        assert_eq!(axis.position_at(at(MONDAY, 9, 30, 1)), Placement::At(MONDAY_AT + 2.5));
+        for (h, m, s) in [(15, 0, 1), (15, 30, 0), (23, 59, 59)] {
+            assert_eq!(
+                axis.position_at(at(MONDAY, h, m, s)),
+                snapped(MONDAY_AT + 237.5, SnapReason::AfterClose),
+                "{h}:{m}:{s}"
+            );
+        }
+        // The first shown day before its open is on the axis too.
+        assert_eq!(
+            axis.position_at(at(FRIDAY, 9, 0, 0)),
+            snapped(FRIDAY_AT + 2.5, SnapReason::BeforeOpen)
+        );
+    }
+
+    #[test]
+    fn a_day_between_shown_days_is_the_seam_between_them() {
+        let axis = axis();
+        // Saturday and Sunday between Friday and Monday.
+        for day in [20_261_205, 20_261_206] {
+            assert_eq!(
+                axis.position_at(at(day, 10, 0, 0)),
+                snapped(MONDAY_AT, SnapReason::NotATradingDay)
+            );
+        }
+        // A weekday that has no bars (a holiday, a day not loaded) between two shown days too.
+        let gap = DaysAxis::new(vec![FRIDAY, TUESDAY]);
+        assert_eq!(
+            gap.position_at(at(MONDAY, 10, 0, 0)),
+            snapped(240.0, SnapReason::NotATradingDay)
+        );
+        // Placeholder days in front move every position by their length.
+        let led = DaysAxis::new(vec![FRIDAY, TUESDAY]).with_lead(2);
+        assert_eq!(led.position_at(at(FRIDAY, 9, 35, 0)), Placement::At(480.0 + 2.5));
+        assert_eq!(
+            led.position_at(at(MONDAY, 10, 0, 0)),
+            snapped(720.0, SnapReason::NotATradingDay)
+        );
+    }
+
+    #[test]
+    fn a_time_before_the_first_day_has_no_place() {
+        let axis = axis();
+        assert_eq!(axis.position_at(at(20_261_203, 10, 0, 0)), Placement::Before);
+        assert_eq!(axis.position_at(at(20_251_203, 10, 0, 0)), Placement::Before);
+        assert_eq!(axis.position_at(i64::MIN), Placement::Before);
+        assert_eq!(Placement::Before.pos(), None);
+        // No day at all: nothing has a place, and no position has a time.
+        let empty = DaysAxis::new(Vec::new());
+        assert_eq!(empty.position_at(at(MONDAY, 10, 0, 0)), Placement::Before);
+        assert_eq!(empty.time_at(10.0), None);
+    }
+
+    #[test]
+    fn times_after_the_newest_day_count_the_weekdays_that_follow() {
+        let axis = axis();
+        // Wednesday 12-09 follows the newest shown day at once.
+        assert_eq!(
+            axis.position_at(at(20_261_209, 10, 35, 0)),
+            snapped(END + 62.5, SnapReason::Future)
+        );
+        assert_eq!(
+            axis.position_at(at(20_261_210, 9, 35, 0)),
+            snapped(END + 240.0 + 2.5, SnapReason::Future)
+        );
+        // The time of a day still gets its break and its open snapped.
+        assert_eq!(
+            axis.position_at(at(20_261_209, 12, 0, 0)),
+            snapped(END + 120.0, SnapReason::Future)
+        );
+        // The weekend takes no room: Monday 12-14 is the fourth weekday after Tuesday.
+        assert_eq!(
+            axis.position_at(at(20_261_214, 9, 35, 0)),
+            snapped(END + 3.0 * 240.0 + 2.5, SnapReason::Future)
+        );
+        assert_eq!(
+            axis.position_at(at(20_261_212, 9, 35, 0)),
+            snapped(END + 3.0 * 240.0, SnapReason::Future),
+            "a Saturday is the seam before Monday"
+        );
+        assert_eq!(
+            axis.position_at(at(20_261_213, 9, 35, 0)),
+            axis.position_at(at(20_261_212, 9, 35, 0))
+        );
+        // A year ahead is far, but has a place.
+        let far = axis.position_at(at(20_271_208, 10, 0, 0));
+        assert!(far.pos().unwrap() > END + 200.0 * 240.0, "{far:?}");
+    }
+
+    #[test]
+    fn a_slot_position_is_one_time_and_back() {
+        let axis = axis();
+        let days = [FRIDAY, MONDAY, TUESDAY];
+        for day in days {
+            for end in TradingAxis::cna().bar_ends(day) {
+                let Placement::At(pos) = axis.position_at(end) else {
+                    panic!("{end} is a slot")
+                };
+                assert_eq!(axis.time_at(pos), Some(end));
+            }
+        }
+        // The same over days after the shown ones, where the weekend is skipped.
+        for day in [20_261_209, 20_261_211, 20_261_214, 20_261_215] {
+            for end in TradingAxis::cna().bar_ends(day) {
+                let pos = axis.position_at(end).pos().unwrap();
+                assert_eq!(axis.time_at(pos), Some(end), "{day} {end}");
+            }
+        }
+        // With placeholder days in front.
+        let led = DaysAxis::new(vec![MONDAY, TUESDAY]).with_lead(3);
+        let end = at(TUESDAY, 14, 0, 0);
+        assert_eq!(led.time_at(led.position_at(end).pos().unwrap()), Some(end));
+    }
+
+    #[test]
+    fn a_position_is_the_slot_it_lies_in() {
+        let axis = axis();
+        // 10:35 of Tuesday, from the slot's start to just before its end.
+        for pos in [TUESDAY_AT + 60.0, TUESDAY_AT + 62.5, TUESDAY_AT + 64.99] {
+            assert_eq!(axis.time_at(pos), Some(at(TUESDAY, 10, 35, 0)), "{pos}");
+        }
+        // The join of the sessions is the first slot of the afternoon, the end of the axis the first
+        // slot of the next weekday.
+        assert_eq!(axis.time_at(TUESDAY_AT + 120.0), Some(at(TUESDAY, 13, 5, 0)));
+        assert_eq!(axis.time_at(END), Some(at(20_261_209, 9, 35, 0)));
+        assert_eq!(axis.time_at(END + 3.0 * 240.0 + 100.0), Some(at(20_261_214, 11, 15, 0)));
+        assert_eq!(axis.time_at(FRIDAY_AT), Some(at(FRIDAY, 9, 35, 0)));
+        // No time before the axis, none for a position that is not a number or absurdly far.
+        assert_eq!(axis.time_at(-0.5), None);
+        assert_eq!(axis.time_at(f64::NAN), None);
+        assert_eq!(axis.time_at(f64::INFINITY), None);
+        assert_eq!(axis.time_at(1e12), None);
+        let led = DaysAxis::new(vec![MONDAY, TUESDAY]).with_lead(2);
+        assert_eq!(led.time_at(479.0), None, "in the placeholder days");
+        assert_eq!(led.time_at(480.0), Some(at(MONDAY, 9, 35, 0)));
+    }
+
+    #[test]
+    fn slots_are_counted_over_breaks_nights_and_weekends() {
+        // 11:20 is the slot ending 11:20; 11:25, 11:30, then the afternoon's first slot.
+        assert_eq!(shift_slots(at(TUESDAY, 11, 20, 0), 3), at(TUESDAY, 13, 5, 0));
+        assert_eq!(shift_slots(at(FRIDAY, 14, 55, 0), 2), at(MONDAY, 9, 35, 0));
+        assert_eq!(shift_slots(at(MONDAY, 9, 35, 0), -1), at(FRIDAY, 15, 0, 0));
+        assert_eq!(shift_slots(at(TUESDAY, 13, 5, 0), -1), at(TUESDAY, 11, 30, 0));
+        // Zero keeps a slot's end.
+        assert_eq!(shift_slots(at(TUESDAY, 10, 35, 0), 0), at(TUESDAY, 10, 35, 0));
+        // A whole week of slots is a week.
+        assert_eq!(shift_slots(at(TUESDAY, 10, 35, 0), 5 * 48), at(20_261_215, 10, 35, 0));
+        assert_eq!(shift_slots(at(TUESDAY, 10, 35, 0), -5 * 48), at(20_261_201, 10, 35, 0));
+        // A time inside a slot is counted in it.
+        assert_eq!(shift_slots(at(TUESDAY, 10, 32, 10), 1), at(TUESDAY, 10, 40, 0));
+    }
+
+    #[test]
+    fn a_time_outside_the_slots_is_counted_where_the_axis_places_it() {
+        // A break counts as the slot ending 11:30, the open as the first slot, the close as the last.
+        assert_eq!(shift_slots(at(TUESDAY, 12, 0, 0), 1), at(TUESDAY, 13, 5, 0));
+        assert_eq!(shift_slots(at(TUESDAY, 9, 0, 0), 1), at(TUESDAY, 9, 40, 0));
+        assert_eq!(shift_slots(at(TUESDAY, 15, 30, 0), 1), at(20_261_209, 9, 35, 0));
+        // A weekend is the Friday's close.
+        assert_eq!(shift_slots(at(20_261_205, 10, 0, 0), 1), at(MONDAY, 9, 35, 0));
+        assert_eq!(shift_slots(at(20_261_206, 10, 0, 0), -1), at(FRIDAY, 14, 55, 0));
+        // A time that cannot be converted, and a result outside the calendar, stay.
+        assert_eq!(shift_slots(i64::MAX, 1), i64::MAX);
+        assert_eq!(shift_slots(at(TUESDAY, 10, 35, 0), i64::MAX), at(TUESDAY, 10, 35, 0));
+        assert_eq!(shift_slots(at(TUESDAY, 10, 35, 0), i64::MIN), at(TUESDAY, 10, 35, 0));
+    }
+
+    #[test]
+    fn weekdays_are_numbered_without_weekends() {
+        let date = |day| day_date(day).unwrap();
+        let (friday, monday) = (weekday_ordinal(date(FRIDAY)), weekday_ordinal(date(MONDAY)));
+        assert_eq!(monday, friday + 1);
+        for day in [20_261_205, 20_261_206] {
+            assert_eq!(weekday_ordinal(date(day)), friday, "a weekend day counts as the Friday");
+        }
+        for day in [FRIDAY, MONDAY, TUESDAY, 20_000_103, 20_291_231] {
+            assert_eq!(weekday_of_ordinal(weekday_ordinal(date(day))), Some(date(day)), "{day}");
+        }
+        assert_eq!(weekday_ordinal(date(10_101)), 0, "0001-01-01 is the first Monday");
+        assert_eq!(weekday_of_ordinal(i64::MAX), None);
     }
 }

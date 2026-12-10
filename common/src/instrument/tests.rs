@@ -451,7 +451,8 @@ fn rows_on_the_client_wire() {
     item.encode(&mut out).unwrap();
     assert_eq!(out.len(), item.wire_len());
     assert_eq!(out.len(), r.wire_len());
-    assert_eq!(out.len(), ROW_FIXED_LEN + 6 + "万  科Ａ".len());
+    assert_eq!(out.len(), ROW_FIXED_LEN + 6 + "万  科Ａ".len() + "银行Ⅱ".len());
+    assert_eq!(item.industry.as_deref(), Some("银行Ⅱ"));
     assert_eq!(
         u16::from_be_bytes([out[0], out[1]]) as usize,
         out.len() - 2,
@@ -472,6 +473,20 @@ fn rows_on_the_client_wire() {
     let mut rd = Reader::new(&longer);
     assert_eq!(InstrumentItem::decode(&mut rd).unwrap(), item);
     assert_eq!(rd.rest(), b"next");
+    // Without an industry the row ends with a zero length; a row of a writer that knows no
+    // industry ends before it. Both read as none.
+    let none = InstrumentItem {
+        industry: None,
+        ..item.clone()
+    };
+    let mut bare = Vec::new();
+    none.encode(&mut bare).unwrap();
+    assert_eq!((bare.len(), bare.last()), (none.wire_len(), Some(&0)));
+    assert_eq!(InstrumentItem::decode(&mut Reader::new(&bare)).unwrap(), none);
+    bare.pop();
+    let n = u16::from_be_bytes([bare[0], bare[1]]) - 1;
+    bare[..2].copy_from_slice(&n.to_be_bytes());
+    assert_eq!(InstrumentItem::decode(&mut Reader::new(&bare)).unwrap(), none);
     // A row shorter than its fields, and a bad symbol.
     let mut short = out.clone();
     short[..2].copy_from_slice(&10u16.to_be_bytes());

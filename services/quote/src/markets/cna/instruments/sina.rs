@@ -1,5 +1,6 @@
 //! [`SinaNode`]: the fallback of the instrument master, Sina's node list of the Shanghai,
-//! Shenzhen and Beijing A shares (`hs_a`), 100 rows a page, in code order.
+//! Shenzhen and Beijing A shares (`hs_a`), 100 rows a page, in code order; and [`SinaIndustries`],
+//! the industries of the shares from the nodes of the Shenwan classification.
 //!
 //! ```text
 //! GET {node_url}?page=1&num=100&sort=symbol&asc=1&node=hs_a&symbol=&_s_r_a=init
@@ -17,19 +18,92 @@
 //! The list has no limits, listing dates or trading status: the board comes from the code
 //! ([`kunlun_common::instrument::board_of`]), codes of boards not collected are dropped, and
 //! kunlun computes the limits. A page shorter than 100 rows (or `null`, or `[]`) ends the list.
+//!
+//! # Industries
+//!
+//! ```text
+//! GET {tree_url}
+//!
+//! 200 ["行情中心",[["A股",[ ... ["申万一级",[["有色金属","","sw1_240000"], ...],""],
+//!                           ["申万二级",[["工业金属","","sw2_240300"], ...],""], ... ]], ... ]]
+//! ```
+//!
+//! The tree nests lists of `[name, children]` down to leaves `[name, "", node]`. The nodes `sw1_…` and
+//! `sw2_…` are the first and the second level of the classification; the two digits after the prefix
+//! say which first level a second level belongs to. The shares of a second-level node come from the
+//! node list above with its name in place of `hs_a`, and their industry is written
+//! `有色金属·工业金属` ([`industry_nodes`]).
 
 use async_trait::async_trait;
 use kunlun_common::instrument::Board;
 use serde_json::Value;
 
 use super::eastmoney::{decimal, get, http_client, text};
-use super::source::{PageOutcome, PageSource, Paging, RawInstrument, PAGE_ROWS};
+use super::source::{
+    IndustryNode, IndustrySource, NodesOutcome, PageOutcome, PageSource, Paging, RawInstrument, PAGE_ROWS,
+};
 use crate::markets::cna::source::sina::snippet;
 use crate::markets::cna::source::AnomalyKind;
 
-/// Request URL of page `page`.
-pub fn node_url(base_url: &str, page: u32) -> String {
-    format!("{base_url}?page={page}&num={PAGE_ROWS}&sort=symbol&asc=1&node=hs_a&symbol=&_s_r_a=init")
+/// The node of every A share.
+pub const ALL_SHARES: &str = "hs_a";
+/// What the first and the second level of the classification begin with.
+const LEVELS: (&str, &str) = ("sw1_", "sw2_");
+/// What stands between the two levels of an industry's name.
+pub const LEVEL_SEPARATOR: &str = "·";
+
+/// Request URL of page `page` of `node`.
+pub fn node_url(base_url: &str, node: &str, page: u32) -> String {
+    format!("{base_url}?page={page}&num={PAGE_ROWS}&sort=symbol&asc=1&node={node}&symbol=&_s_r_a=init")
+}
+
+/// Collects the leaves `[name, _, node]` of the two levels below `v`.
+fn leaves<'a>(v: &'a Value, out: &mut Vec<(&'a str, &'a str)>) {
+    let Value::Array(items) = v else {
+        return;
+    };
+    if let [Value::String(name), _, Value::String(node), ..] = items.as_slice() {
+        if node.starts_with(LEVELS.0) || node.starts_with(LEVELS.1) {
+            out.push((name.trim(), node));
+            return;
+        }
+    }
+    items.iter().for_each(|i| leaves(i, out));
+}
+
+/// The industries of the tree `body`: every node of the second level, in the order of the tree, named
+/// after both levels; one name where both are the same. An error for a body that is not the tree, or
+/// one without the second level.
+pub fn industry_nodes(body: &str) -> Result<Vec<IndustryNode>, String> {
+    let tree: Value = serde_json::from_str(body.trim()).map_err(|e| format!("{e}: {}", snippet(body.trim())))?;
+    let mut found = Vec::new();
+    leaves(&tree, &mut found);
+    let group_of = |node: &str| node.get(4..6).map(str::to_string);
+    let groups: std::collections::BTreeMap<String, &str> = found
+        .iter()
+        .filter(|(_, node)| node.starts_with(LEVELS.0))
+        .filter_map(|(name, node)| Some((group_of(node)?, *name)))
+        .collect();
+    let mut nodes: Vec<IndustryNode> = Vec::new();
+    for (name, node) in found.iter().filter(|(_, n)| n.starts_with(LEVELS.1)) {
+        // `银行Ⅱ` is the second level that has the name of the first.
+        let own = name.trim_end_matches(['Ⅱ', 'Ⅲ']);
+        let group = group_of(node).and_then(|g| groups.get(&g).copied());
+        let name = match group.filter(|g| *g != own) {
+            Some(group) => format!("{group}{LEVEL_SEPARATOR}{own}"),
+            None => own.to_string(),
+        };
+        if !own.is_empty() && !nodes.iter().any(|n| n.id == *node) {
+            nodes.push(IndustryNode {
+                id: node.to_string(),
+                name,
+            });
+        }
+    }
+    if nodes.is_empty() {
+        return Err(format!("no industries in the tree: {}", snippet(body.trim())));
+    }
+    Ok(nodes)
 }
 
 /// A price of a node entry; `None` when missing or zero.
@@ -130,8 +204,74 @@ impl PageSource for SinaNode {
     }
 
     async fn page(&self, _board: Option<Board>, page: u32) -> PageOutcome {
-        match get(&self.client, &node_url(&self.base_url, page)).await {
+        match get(&self.client, &node_url(&self.base_url, ALL_SHARES, page)).await {
             Ok((status, body, elapsed_ms)) => classify(status, &body, &self.block_statuses, elapsed_ms),
+            Err(o) => o,
+        }
+    }
+}
+
+/// The industries of the shares from Sina's tree and node lists over HTTP(S).
+pub struct SinaIndustries {
+    list: SinaNode,
+    tree_url: String,
+}
+
+impl SinaIndustries {
+    /// The source of the tree at `tree_url` whose shares `list` gives; makes no request.
+    pub fn new(list: SinaNode, tree_url: &str) -> Self {
+        Self {
+            list,
+            tree_url: tree_url.to_string(),
+        }
+    }
+}
+
+#[async_trait]
+impl IndustrySource for SinaIndustries {
+    fn name(&self) -> &'static str {
+        "sina"
+    }
+
+    async fn nodes(&self) -> NodesOutcome {
+        let failed = |o: PageOutcome| match o {
+            PageOutcome::Anomaly {
+                kind,
+                http_status,
+                detail,
+            } => NodesOutcome::Anomaly {
+                kind,
+                http_status,
+                detail,
+            },
+            PageOutcome::Rows { http_status, .. } => NodesOutcome::Anomaly {
+                kind: AnomalyKind::Body,
+                http_status,
+                detail: "not the tree".into(),
+            },
+        };
+        let (status, body, elapsed_ms) = match get(&self.list.client, &self.tree_url).await {
+            Ok(answer) => answer,
+            Err(o) => return failed(o),
+        };
+        let text = String::from_utf8_lossy(&body);
+        if status != 200 {
+            // The statuses mean the same as for a page.
+            return failed(classify(status, &body, &self.list.block_statuses, elapsed_ms));
+        }
+        match industry_nodes(&text) {
+            Ok(nodes) => NodesOutcome::Nodes { nodes, elapsed_ms },
+            Err(detail) => NodesOutcome::Anomaly {
+                kind: AnomalyKind::Body,
+                http_status: status,
+                detail,
+            },
+        }
+    }
+
+    async fn page(&self, node: &IndustryNode, page: u32) -> PageOutcome {
+        match get(&self.list.client, &node_url(&self.list.base_url, &node.id, page)).await {
+            Ok((status, body, elapsed_ms)) => classify(status, &body, &self.list.block_statuses, elapsed_ms),
             Err(o) => o,
         }
     }
@@ -186,8 +326,40 @@ mod tests {
             }
         ));
         assert_eq!(
-            node_url("https://example.invalid/node", 2),
+            node_url("https://example.invalid/node", ALL_SHARES, 2),
             "https://example.invalid/node?page=2&num=100&sort=symbol&asc=1&node=hs_a&symbol=&_s_r_a=init"
+        );
+    }
+
+    /// A tree shaped like the source's: other groups beside the two levels, leaves with and without
+    /// more fields, the second level before and after its first.
+    pub(crate) const TREE: &str = r#"["行情中心",[["A股",[
+        ["新浪行业",[["玻璃行业","","new_blhy"]],""],
+        ["申万一级",[["银行","","sw1_480000"],["有色金属","","sw1_240000"],["综合","","sw1_510000"]],"","x"],
+        ["申万二级",[["工业金属","","sw2_240300"],["股份制银行Ⅱ","","sw2_480300"],["综合Ⅱ","","sw2_510100"],
+                    ["没有上级","","sw2_990100"],["工业金属","","sw2_240300"]],""],
+        ["申万三级",[["铜","","sw3_240303"]],""]]],["指数",[]]]]"#;
+
+    #[test]
+    fn the_second_level_is_named_after_both() {
+        let nodes = industry_nodes(TREE).unwrap();
+        let named: Vec<(&str, &str)> = nodes.iter().map(|n| (n.id.as_str(), n.name.as_str())).collect();
+        assert_eq!(
+            named,
+            [
+                ("sw2_240300", "有色金属·工业金属"),
+                ("sw2_480300", "银行·股份制银行"),
+                ("sw2_510100", "综合"),
+                ("sw2_990100", "没有上级")
+            ]
+        );
+        assert!(industry_nodes("null").is_err());
+        assert!(industry_nodes("<html>").is_err());
+        assert!(
+            industry_nodes(r#"["行情中心",[["A股",[]]]]"#)
+                .unwrap_err()
+                .contains("no industries"),
+            "a tree without them"
         );
     }
 }

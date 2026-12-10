@@ -231,7 +231,10 @@ give_up_at = "18:00"
 # kunlun-data's [instruments]) and pushed to the subscribers that declare the instruments feature
 # (the gateway tells every logged-in client). State and a fetch by hand: GET /admin/instruments,
 # POST /admin/instruments/fetch?market=cna&phase=preopen|confirm on the admin port, or
-# kunlun-quote instruments status|show|fetch (--force also on a day that does not trade). Here the
+# kunlun-quote instruments status|show|fetch (--force also on a day that does not trade). The
+# industries of the shares are read apart, at industries_at and then every industries_days days
+# (POST /admin/instruments/industries, kunlun-quote instruments industries), and stay in every
+# later version. Here the
 # lists come from the recorded files in instruments_fixture/ (16 shares of the four boards, hence
 # min_rows = 10).
 [markets.cna.instruments]
@@ -253,7 +256,10 @@ min_rows = 10                           # a version with fewer rows is not publi
 max_change_pct = 5                      # a larger change of the row count from the previous ready day is logged
 suspended_codes = []                    # trading status (f292) values of a suspended share
 rolled_cleared_pct = 90                 # share of rows without a last price that marks the source's new day before the open
-files_dir = "instruments_fixture"       # "file" sources: clist_{board}.json, exdiv_{YYYYMMDD}.json, relative to this file
+files_dir = "instruments_fixture"       # "file" sources: clist_{board}.json, exdiv_{YYYYMMDD}.json, industries.json, relative to this file
+industries = "file"                     # industries of the shares: file | sina (feature cn-vendor-sources) | none
+industries_at = "16:30"                 # local time they are read at, after the deadline
+industries_days = 7                     # days until they are read again
 
 # Price limit percentages and the trading days without a limit after a listing; a rule change of
 # the exchanges is a change here.

@@ -1,7 +1,7 @@
 //! The daily instrument master: the job on a clock the test sets (the pre-open version at
 //! 08:00 with computed limits, the confirmation at 09:20 with the source's values, retries with
 //! their waits, the fallback, giving up at the deadline, days that do not trade, a start after
-//! the open, the retention over several days), the HTTP sources against a loopback stub serving
+//! the open, the retention over several days, the industries read after the close), the HTTP sources against a loopback stub serving
 //! hand-built answers (pages per board, a blocked primary handing over to Sina, the ex-dividend
 //! list), and the service with `source = "file"` (the catch-up at startup, the push to a
 //! subscriber that declared `instruments`, `/admin/instruments*`, the gauges).
@@ -24,12 +24,12 @@ use common::*;
 use kunlun_common::instrument::{Board, DayStatus, Flags, InstrumentPhase, InstrumentRow, LimitSource};
 use kunlun_common::quote::client::SubscriptionEvent;
 use kunlun_common::quote::sub::{MarketEvent, FEATURE_INSTRUMENTS};
-use kunlun_quote::config::{ExdivSourceKind, InstrumentSourceKind, InstrumentsConfig, QuoteConfig};
+use kunlun_quote::config::{ExdivSourceKind, IndustrySourceKind, InstrumentSourceKind, InstrumentsConfig, QuoteConfig};
 use kunlun_quote::core::clock::Clock;
 use kunlun_quote::markets::cna::calendar::CnaCalendar;
-use kunlun_quote::markets::cna::instruments::file::{FileClist, FileExdiv};
+use kunlun_quote::markets::cna::instruments::file::{FileClist, FileExdiv, FileIndustries, INDUSTRIES_FILE};
 use kunlun_quote::markets::cna::instruments::job::{FetchRefused, InstrumentJob, JobParts};
-use kunlun_quote::markets::cna::instruments::source::{ExdivSource, PageOutcome, PageSource, Paging};
+use kunlun_quote::markets::cna::instruments::source::{ExdivSource, IndustrySource, PageOutcome, PageSource, Paging};
 #[cfg(feature = "cn-vendor-sources")]
 use kunlun_quote::markets::cna::instruments::{build_sources, sina};
 use kunlun_quote::markets::cna::source::scripted::ScriptedBars;
@@ -142,6 +142,17 @@ async fn harness(
     exdiv: Option<Arc<dyn ExdivSource>>,
     at: i64,
 ) -> Harness {
+    harness_with(cfg, primary, fallback, exdiv, None, at).await
+}
+
+async fn harness_with(
+    cfg: InstrumentsConfig,
+    primary: Arc<dyn PageSource>,
+    fallback: Option<Arc<dyn PageSource>>,
+    exdiv: Option<Arc<dyn ExdivSource>>,
+    industries: Option<Arc<dyn IndustrySource>>,
+    at: i64,
+) -> Harness {
     let db = tempfile::tempdir().unwrap();
     let mut qc = QuoteConfig::default();
     qc.database.sqlite_path = db.path().join("quote.sqlite3");
@@ -162,6 +173,7 @@ async fn harness(
         primary,
         fallback,
         exdiv,
+        industries,
         jitter: Arc::new(|| 0.0),
     });
     Harness {
@@ -482,6 +494,102 @@ async fn failures_wait_fall_back_and_give_up() {
     h.close().await;
 }
 
+/// The industries are read once after the close, put into the day's version as its next revision and
+/// carried into every later version, also one whose list names none.
+#[tokio::test]
+async fn the_industries_are_put_into_the_version_and_stay() {
+    let dir = files();
+    let mut h = harness_with(
+        cfg(),
+        Arc::new(FileClist::new(dir.path().to_path_buf())),
+        None,
+        files_exdiv(dir.path()),
+        Some(Arc::new(FileIndustries::new(dir.path().to_path_buf()))),
+        sh(2026, 11, 12, 9, 25, 0),
+    )
+    .await;
+    h.job.poll().await;
+    assert!(h.event().is_some());
+    let before = h.rows(DAY).await;
+    assert_eq!(
+        row(&before, "000001").industry.as_deref(),
+        Some("银行Ⅱ"),
+        "the list's own"
+    );
+    assert_eq!(h.head(DAY).await.rev, 1);
+    // Nothing is due before the hour, the deadline included.
+    assert_eq!(h.job.poll().await, sh(2026, 11, 12, 16, 30, 0));
+    h.clock.set(sh(2026, 11, 12, 15, 0, 0));
+    assert_eq!(h.job.poll().await, sh(2026, 11, 12, 16, 30, 0));
+    h.clock.set(sh(2026, 11, 12, 16, 30, 0));
+    h.job.poll().await;
+    let head = h.head(DAY).await;
+    assert_eq!((head.rev, head.row_count), (2, 16));
+    assert!(
+        matches!(h.event(), Some(MarketEvent::Instruments { head }) if head.rev == 2),
+        "the readers hear of it"
+    );
+    let after = h.rows(DAY).await;
+    assert_eq!(row(&after, "000001").industry.as_deref(), Some("银行·股份制银行"));
+    assert_eq!(row(&after, "688981").industry.as_deref(), Some("电子·半导体"));
+    for (b, a) in before.iter().zip(&after) {
+        let mut b = b.clone();
+        b.industry = a.industry.clone();
+        assert_eq!(&b, a, "only the industry changes");
+    }
+    assert_eq!(h.job.poll().await, sh(2026, 11, 13, 0, 0, 0), "once");
+    // By hand nothing has changed, so nothing is published.
+    let again = h.job.read_industries().await.unwrap();
+    assert_eq!((again.rev, again.changed, again.trading_day), (None, 0, Some(DAY)));
+    assert!(h.event().is_none());
+    // The next day starts with them, and they are not due again for a week.
+    h.clock.set(sh(2026, 11, 13, 8, 0, 0));
+    h.job.poll().await;
+    let next = h.rows(20261113).await;
+    assert_eq!(row(&next, "000001").industry.as_deref(), Some("银行·股份制银行"));
+    assert_eq!(h.head(20261113).await.rev, 1);
+    h.clock.set(sh(2026, 11, 13, 16, 30, 0));
+    h.job.poll().await;
+    assert_eq!(h.job.poll().await, sh(2026, 11, 14, 0, 0, 0));
+    assert_eq!(h.head(20261113).await.rev, 1);
+    h.close().await;
+}
+
+/// A reading that fails or covers too little changes nothing, and is tried again the next trading
+/// day.
+#[tokio::test]
+async fn a_reading_without_the_industries_changes_nothing() {
+    let dir = files();
+    std::fs::remove_file(dir.path().join(INDUSTRIES_FILE)).unwrap();
+    let mut h = harness_with(
+        cfg(),
+        Arc::new(FileClist::new(dir.path().to_path_buf())),
+        None,
+        files_exdiv(dir.path()),
+        Some(Arc::new(FileIndustries::new(dir.path().to_path_buf()))),
+        sh(2026, 11, 12, 9, 25, 0),
+    )
+    .await;
+    h.job.poll().await;
+    assert!(h.event().is_some());
+    let rev = h.head(DAY).await.rev;
+    h.clock.set(sh(2026, 11, 12, 16, 30, 0));
+    h.job.poll().await;
+    assert_eq!(h.job.poll().await, sh(2026, 11, 13, 0, 0, 0), "not again on this day");
+    let e = h.job.read_industries().await.unwrap_err();
+    assert!(e.contains(INDUSTRIES_FILE), "{e}");
+    std::fs::write(
+        dir.path().join(INDUSTRIES_FILE),
+        r#"{"industries":{"银行·股份制银行":["000001","600000"]}}"#,
+    )
+    .unwrap();
+    let e = h.job.read_industries().await.unwrap_err();
+    assert!(e.contains("2 codes cover 2 of 16 rows"), "{e}");
+    assert_eq!(h.head(DAY).await.rev, rev);
+    assert!(h.event().is_none());
+    h.close().await;
+}
+
 /// With Sina as the fallback the day is published from it, limits computed (the node list in its
 /// recorded format, cargo feature cn-vendor-sources).
 #[cfg(feature = "cn-vendor-sources")]
@@ -714,10 +822,23 @@ fn answer(path: &str, block: bool) -> (u16, String) {
         };
     }
     if path.starts_with("/node") {
-        return match query(path, "page") {
-            Some("1") => (200, fixture("sina_hs_a.json")),
+        return match (query(path, "node"), query(path, "page")) {
+            (Some("hs_a"), Some("1")) => (200, fixture("sina_hs_a.json")),
+            (Some("sw2_480300"), Some("1")) => (200, fixture("sina_hs_a.json")),
+            (Some("sw2_270100"), Some("1")) => (
+                200,
+                r#"[{"symbol":"sh688981","code":"688981","name":"中芯国际"}]"#.to_string(),
+            ),
             _ => (200, "null".to_string()),
         };
+    }
+    if path.starts_with("/tree") {
+        return (
+            200,
+            r#"["行情中心",[["A股",[["申万一级",[["银行","","sw1_480000"],["电子","","sw1_270000"]],""],
+                ["申万二级",[["股份制银行Ⅱ","","sw2_480300"],["半导体","","sw2_270100"]],""]]]]]"#
+                .to_string(),
+        );
     }
     (404, String::new())
 }
@@ -729,6 +850,7 @@ fn stub_config(dir: &Path, addr: SocketAddr) -> QuoteConfig {
         source: InstrumentSourceKind::Eastmoney,
         fallback: InstrumentSourceKind::Sina,
         exdiv: ExdivSourceKind::Eastmoney,
+        industries: IndustrySourceKind::Sina,
         request_timeout_ms: 2_000,
         ..cfg()
     };
@@ -736,6 +858,7 @@ fn stub_config(dir: &Path, addr: SocketAddr) -> QuoteConfig {
     inst.eastmoney.clist_url = format!("http://{addr}/api/qt/clist/get");
     inst.eastmoney.exdiv_url = format!("http://{addr}/api/data/v1/get");
     inst.sina.node_url = format!("http://{addr}/node");
+    inst.sina.tree_url = format!("http://{addr}/tree");
     c
 }
 
@@ -757,11 +880,12 @@ async fn the_http_sources_against_a_local_stub() {
         ),
         ("eastmoney", Some("sina"), Some("eastmoney"))
     );
-    let h = harness(
+    let h = harness_with(
         qc.markets.cna.instruments.clone(),
         src.primary,
         src.fallback,
         src.exdiv,
+        src.industries,
         sh(2026, 11, 12, 8, 0, 0),
     )
     .await;
@@ -808,6 +932,26 @@ async fn the_http_sources_against_a_local_stub() {
         .any(|p| p.starts_with("/node?page=1&num=100&sort=symbol&asc=1&node=hs_a")));
     let rows = h.rows(DAY).await;
     assert_eq!(limits(row(&rows, "000001")), (Some(1171), Some(1288), Some(1054)));
+    // The industries: the tree, then every second-level node until a short page.
+    seen.lock().unwrap().clear();
+    let r = h.job.read_industries().await.unwrap();
+    assert_eq!((r.source.as_str(), r.rev, r.trading_day), ("sina", Some(3), Some(DAY)));
+    let asked: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            format!(
+                "{}:{}",
+                p.split('?').next().unwrap_or_default(),
+                query(p, "node").unwrap_or("-")
+            )
+        })
+        .collect();
+    assert_eq!(asked, ["/tree:-", "/node:sw2_480300", "/node:sw2_270100"]);
+    let rows = h.rows(DAY).await;
+    assert_eq!(row(&rows, "000001").industry.as_deref(), Some("银行·股份制银行"));
+    assert_eq!(row(&rows, "688981").industry.as_deref(), Some("电子·半导体"));
     h.close().await;
 }
 
@@ -819,6 +963,7 @@ async fn the_service_publishes_and_tells_its_subscribers() {
     let mut qc = config(dir.path());
     qc.markets.cna.instruments = InstrumentsConfig {
         files_dir: fixtures(),
+        industries: IndustrySourceKind::File,
         ..cfg()
     };
     let clock = Clock::starting_at(sh(2026, 11, 12, 8, 30, 0));
@@ -883,6 +1028,42 @@ async fn the_service_publishes_and_tells_its_subscribers() {
         (head.trading_day, head.rev, head.phase, head.rows),
         (DAY, 2, InstrumentPhase::Manual, 16)
     );
+    // The industries by hand: the next revision, and a second time nothing to change.
+    let (status, body) = post(svc.admin, "/admin/instruments/industries").await;
+    assert_eq!(status, 200, "{body}");
+    let read: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (
+            read["industries"]["source"].as_str(),
+            read["industries"]["rev"].as_u64(),
+            read["industries"]["trading_day"].as_u64()
+        ),
+        (Some("file"), Some(3), Some(u64::from(DAY)))
+    );
+    let head = next_matching(&mut rx, |e| match e {
+        SubscriptionEvent::Events(evs) => evs.iter().find_map(|ev| match ev {
+            MarketEvent::Instruments { head } => Some(head.clone()),
+            _ => None,
+        }),
+        _ => None,
+    })
+    .await;
+    assert_eq!((head.rev, head.phase), (3, InstrumentPhase::Manual));
+    let v = get_json(svc.admin, "/admin/instruments").await;
+    assert_eq!(
+        (
+            v["industries"]["source"].as_str(),
+            v["industries"]["at"].as_str(),
+            v["industries"]["codes"].as_u64(),
+            v["today"]["rev"].as_u64()
+        ),
+        (
+            Some("file"),
+            Some("16:30"),
+            read["industries"]["codes"].as_u64(),
+            Some(3)
+        )
+    );
     for t in tasks {
         t.abort();
     }
@@ -910,6 +1091,7 @@ async fn the_service_publishes_and_tells_its_subscribers() {
         "kunlun_quote_instrument_day_status 2",
         "kunlun_quote_instrument_rows{board=\"star\"} 4",
         "kunlun_quote_instrument_fetch_total{source=\"file\",result=\"published\"} 2",
+        "kunlun_quote_instrument_industries_total{source=\"file\",result=\"read\"} 1",
     ] {
         assert!(metrics.contains(line), "{line}\n{metrics}");
     }

@@ -20,6 +20,7 @@ members = [
     "tools/kunlun-cli",
     "tools/kunlun-secret",
     "apps/kunlun-trading-app",
+    "apps/kunlun-chan",
     "tests/e2e",
     "sdk/client/rust",
     "sdk/manager/rust",
@@ -58,6 +59,7 @@ kunlun-sim-core = { path = "libs/kunlun-sim-core" }
 kunlun-sim-fx = { path = "libs/kunlun-sim-fx" }
 kunlun-sim-cna = { path = "libs/kunlun-sim-cna" }
 kunlun-client = { path = "sdk/client/rust" }
+kunlun-trading-app = { path = "apps/kunlun-trading-app" }
 kunlun-manager-client = { path = "sdk/manager/rust" }
 
 # Async runtime and networking
@@ -165,6 +167,14 @@ ab_glyph = "0.2"
 # Testing
 tempfile = "3.8"
 proptest = "1"
+
+# kunlun-chan: the AI link (agent protocol client) and the pieces around it (the tool server and the direct API client are written on tokio and reqwest)
+agent-client-protocol = "=5.6.1"
+which = "8"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
+libc = "0.2"
 
 [profile.release]
 # The hot paths (shard workers, FIX encode/decode, channel frame decoding) are CPU-bound, so speed takes priority over binary size.

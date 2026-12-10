@@ -1,5 +1,5 @@
 # cargo-about configuration of the root workspace: the license texts of the third-party crates that
-# the services, the command-line tools and the trading App are built from, rendered by about.hbs
+# the services, the command-line tools and the egui Apps are built from, rendered by about.hbs
 # into THIRD_PARTY_LICENSES.html (scripts/dev/third-party-licenses.ps1 and .sh run it).
 #
 # The accepted licenses are the ones deny.toml allows. Their order is the order of preference: of a

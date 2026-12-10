@@ -494,6 +494,7 @@ mod tests {
             min_qty: 100,
             qty_step: 100,
             list_date: 20_010_827,
+            industry: None,
         }
     }
 

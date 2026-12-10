@@ -32,26 +32,14 @@
 //! ([`update::apply::main`]); it reads no `.env` of its own and logs into the `logs/` of the
 //! installation it updates. Options that are not known are ignored and noted in the log.
 
-mod app;
-mod bridge;
-mod build_info;
-mod config;
-mod fonts;
-mod i18n;
-mod logging;
-mod model;
-mod theme;
-mod ui;
-mod update;
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use kunlun_common::config::env::ENV_FILE_VAR;
-
-use crate::model::log::LogLevel;
-use crate::ui::logo::ICON_PNG;
+use kunlun_trading_app::model::log::LogLevel;
+use kunlun_trading_app::ui::logo::ICON_PNG;
+use kunlun_trading_app::{app, build_info, config, i18n, logging, model, ui, update};
 
 fn main() -> ExitCode {
     let args = config::parse_args(std::env::args_os().skip(1));
@@ -152,6 +140,7 @@ fn main() -> ExitCode {
     let export_dir = exe_dir.as_deref().map(ui::export::dir_in);
     let column_file = exe_dir.as_deref().map(model::column_store::file_in);
     let instrument_file = exe_dir.as_deref().map(model::instrument_store::file_in);
+    let price_step_file = exe_dir.as_deref().map(model::price_step::file_in);
     let options = eframe::NativeOptions {
         viewport,
         ..Default::default()
@@ -168,7 +157,8 @@ fn main() -> ExitCode {
                 .with_screenshot_dir(shot_dir)
                 .with_export_dir(export_dir)
                 .with_column_file(column_file)
-                .with_instrument_file(instrument_file);
+                .with_instrument_file(instrument_file)
+                .with_price_step_file(price_step_file);
             Ok(Box::new(app))
         }),
     );

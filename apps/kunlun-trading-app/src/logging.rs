@@ -83,14 +83,24 @@ pub fn open_log_file(dirs: &[PathBuf], file_name: &str) -> (Option<(PathBuf, Fil
     (None, failures)
 }
 
-/// Installs the global subscriber: the log file (if one can be created) and the screen.
+/// Prefix of the trading App's log file names.
+const FILE_PREFIX: &str = "kunlun-trading-app";
+
+/// Name of a log file: `<prefix>-<stamp>-<pid>.log`.
+fn file_name(prefix: &str, stamp: &str, pid: u32) -> String {
+    format!("{prefix}-{stamp}-{pid}.log")
+}
+
+/// Installs the global subscriber with the trading App's file name prefix.
 pub fn init(tz: &str, exe_dir: Option<&Path>, cwd: &Path) -> Logging {
+    init_named(FILE_PREFIX, tz, exe_dir, cwd)
+}
+
+/// Installs the global subscriber: the log file `<prefix>-<stamp>-<pid>.log` (if one can be
+/// created) and the screen.
+pub fn init_named(prefix: &str, tz: &str, exe_dir: Option<&Path>, cwd: &Path) -> Logging {
     let buffer: SharedLog = Arc::new(Mutex::new(LogBuffer::default()));
-    let file_name = format!(
-        "kunlun-trading-app-{}-{}.log",
-        file_stamp(now_us(), tz),
-        std::process::id()
-    );
+    let file_name = file_name(prefix, &file_stamp(now_us(), tz), std::process::id());
     let dirs = log_dirs(exe_dir, cwd);
     let (opened, failures) = open_log_file(&dirs, &file_name);
 
@@ -218,6 +228,16 @@ mod tests {
         assert_eq!(path, tmp.path().join("logs").join("run.log"));
         assert_eq!(failures.len(), 1);
         assert!(failures[0].contains("blocked"), "{failures:?}");
+    }
+
+    #[test]
+    fn the_log_file_name_starts_with_the_given_prefix() {
+        assert_eq!(
+            file_name("kunlun-chan", "20261207-101500", 42),
+            "kunlun-chan-20261207-101500-42.log"
+        );
+        // `init` keeps the trading App's own prefix.
+        assert!(file_name(FILE_PREFIX, "20261207-101500", 7).starts_with("kunlun-trading-app-"));
     }
 
     #[test]
