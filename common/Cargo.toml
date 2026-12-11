@@ -98,7 +98,7 @@ client-update = ["dep:minisign-verify", "dep:base64"]
 rustls = { workspace = true }
 tempfile = { workspace = true }
 proptest = { workspace = true }
-serial_test = "3"
+serial_test = "4"
 tokio = { version = "1", features = ["test-util", "full"] }
 # Signs test manifests for the client-update tests
 minisign = { workspace = true }
