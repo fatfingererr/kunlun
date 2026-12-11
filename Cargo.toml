@@ -169,7 +169,7 @@ tempfile = "3.8"
 proptest = "1"
 
 # kunlun-chan: the AI link (agent protocol client) and the pieces around it (the tool server and the direct API client are written on tokio and reqwest)
-agent-client-protocol = "=5.6.1"
+agent-client-protocol = "=5.7.0"
 which = "8"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tar = "0.4"
