@@ -130,7 +130,7 @@ pem = "3"
 # Hashing, signing, and encoding
 argon2 = "0.5"
 # Salts come from password_hash::rand_core::OsRng, which the getrandom feature provides.
-password-hash = { version = "0.5", features = ["getrandom"] }
+password-hash = { version = "0.6", features = ["getrandom"] }
 hmac = "0.13"
 sha2 = "0.11"
 subtle = "2.5"
